@@ -7,8 +7,7 @@ namespace ElderCare.Api.Dtos;
 public record RegisterRequest(
     [Required, StringLength(100, MinimumLength = 2)] string FullName,
     [Required, EmailAddress] string Email,
-    // CR-018: +91 / +971 or plain local digits (spaces and dashes allowed).
-    [Required, RegularExpression(PhoneRules.Pattern, ErrorMessage = PhoneRules.Message)] string Phone,
+    [Required, Phone] string Phone,
     // CR-007: at least 8 characters with at least one letter and one digit.
     [Required, StringLength(100, MinimumLength = 8, ErrorMessage = "Password must be at least 8 characters"),
      RegularExpression(@"^(?=.*[A-Za-z])(?=.*\d).+$", ErrorMessage = "Password must include at least one letter and one number")]

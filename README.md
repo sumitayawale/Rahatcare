@@ -28,9 +28,12 @@ cd backend && dotnet test
 Demo accounts (only when `Demo:Enabled` is true — on in Development; password `Demo@123`):
 - India (Pune): `elder@rahatcare.demo`, `caregiver@rahatcare.demo`
 - UAE (Dubai): `elder.dubai@rahatcare.demo`, `caregiver.dubai@rahatcare.demo`
-- Admin: `admin@rahatcare.demo`
+- Admin: `admin@rahatcare.demo`, created only if `Demo:AdminPassword` is set. Local development uses the dev-only
+  password `DevAdmin@123` from `appsettings.Development.json`; on a hosted demo set `Demo__AdminPassword` as a secret
+  app setting (see `docs/DEPLOY.md`).
 
-The login page shows one-tap demo buttons when the server reports demo mode (`GET /api/config`).
+The login page shows one-tap elder/caregiver demo buttons when the server reports demo mode (`GET /api/config`).
+The approved service catalogue (9 services, INR and AED prices) is always created by a database migration, demo mode or not.
 
 ## One deployable (shareable demo)
 In a production-style build the API also serves the built React app (one origin). Build it with the `Dockerfile` at the

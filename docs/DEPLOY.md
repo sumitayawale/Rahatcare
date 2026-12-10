@@ -15,13 +15,18 @@ from configuration.
 | `Jwt__Key` | **yes** | 32+ random characters | Secret. Generate with `openssl rand -base64 48`. Never commit it. |
 | `ConnectionStrings__Default` | no | `Data Source=/data/rahatcare.db` | SQLite file path (default in the image). |
 | `Database__MigrateOnStartup` | no | `false` (image default) | `true` applies migrations at startup. OK for the demo; see "Migrations". |
-| `Demo__Enabled` | no | `false` | `true` seeds demo users/services (India + UAE) and shows demo-login buttons and a "Demo version" banner. |
+| `Demo__Enabled` | no | `false` | `true` seeds demo elder/caregiver accounts (India + UAE, password `Demo@123`) and shows demo-login buttons and a "Demo version" banner. The approved service catalogue is always present (it comes from a migration). |
+| `Demo__AdminPassword` | no (secret) | strong random password | Demo mode only: creates `admin@rahatcare.demo` with this password. Not set → no demo admin is created (a warning is logged). There is no one-tap admin button. |
 | `Cors__Origins__0` | no | `http://localhost:5173` | Only needed if the frontend is served from another origin (not the case in the container). |
 | `RateLimiting__Auth__PermitLimit` | no | `10` | Login/register attempts per minute per client IP. |
 | `Jwt__AccessTokenMinutes` / `Jwt__RefreshTokenDays` | no | `30` / `7` | Session lifetimes. |
-| `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | behind a proxy | `true` | **Needed on Azure** so rate limiting sees each visitor's IP instead of the load balancer's. |
 
 The container listens on port **8080** and has a health check on `GET /api/health`.
+
+> **Rate limiting behind a proxy:** login/register limits are per client IP. Behind Azure's front end (or any reverse
+> proxy) the app currently sees the proxy's address, so all visitors may share one limit. Trusting forwarded IP headers
+> safely is **CR-012 (not yet approved)**; until then, if demo visitors hit "Too many attempts", raise
+> `RateLimiting__Auth__PermitLimit` for the demo instead.
 
 ## Run locally with Docker
 
@@ -31,9 +36,10 @@ docker run --rm -p 8080:8080 \
   -e Jwt__Key="$(openssl rand -base64 48)" \
   -e Demo__Enabled=true \
   -e Database__MigrateOnStartup=true \
+  -e Demo__AdminPassword="$(openssl rand -base64 18)" \
   -v rahatcare-data:/data \
   rahatcare
-# open http://localhost:8080  (demo password: Demo@123)
+# open http://localhost:8080  (demo elder/caregiver password: Demo@123; the admin password is the one you passed in)
 ```
 
 Notes:
@@ -70,13 +76,13 @@ az role assignment create --assignee "$(az webapp identity show -g rg-rahatcare-
   --role AcrPull --scope "$(az acr show -n rahatcaredemoacr --query id -o tsv)"
 az webapp config set -g rg-rahatcare-demo -n rahatcare-demo --generic-configurations '{"acrUseManagedIdentityCreds": true}'
 
-# 3. Settings (Jwt__Key is a secret: for anything beyond a demo, keep it in Key Vault and use a Key Vault reference)
+# 3. Settings (Jwt__Key and Demo__AdminPassword are secrets: for anything beyond a demo, keep it in Key Vault and use a Key Vault reference)
 az webapp config appsettings set -g rg-rahatcare-demo -n rahatcare-demo --settings \
   WEBSITES_PORT=8080 \
   Jwt__Key="$(openssl rand -base64 48)" \
   Demo__Enabled=true \
   Database__MigrateOnStartup=true \
-  ASPNETCORE_FORWARDEDHEADERS_ENABLED=true \
+  Demo__AdminPassword="<strong password, share only with the people running the demo>" \
   WEBSITES_ENABLE_APP_SERVICE_STORAGE=false
 
 # 4. HTTPS only + health check
@@ -117,4 +123,4 @@ move to a managed database (e.g. Azure SQL / PostgreSQL) first — that needs it
 - [ ] `Demo__Enabled=true` and the "Demo version" banner shows; no real personal data loaded.
 - [ ] `Jwt__Key` is random and not reused anywhere else.
 - [ ] HTTPS only; `/api/health` returns `{"status":"ok"}`.
-- [ ] `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` (otherwise all visitors share one login rate limit).
+- [ ] `Demo__AdminPassword` is a strong password known only to the demo team (or not set, if no admin is needed).

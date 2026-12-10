@@ -1,6 +1,8 @@
 # CR-020: one deployable for the shareable demo. The API serves the built React app from wwwroot (single origin).
 #   docker build -t rahatcare .
-#   docker run -p 8080:8080 -e Jwt__Key=<32+ random chars> -e Demo__Enabled=true -v rahatcare-data:/data rahatcare
+#   docker run --rm -p 8080:8080 -e Jwt__Key="$(openssl rand -base64 48)" -e Demo__Enabled=true \
+#     -e Database__MigrateOnStartup=true -v rahatcare-data:/data rahatcare
+#   (add -e Demo__AdminPassword=<strong password> if you need the demo admin account; see docs/DEPLOY.md)
 # Secrets come only from environment variables; nothing secret is baked into the image.
 
 # ---- 1. Frontend build -------------------------------------------------------

@@ -54,7 +54,7 @@ export default function Register() {
         </fieldset>
         <label>Phone<input type="tel" required value={form.phone} onChange={set('phone')} aria-describedby="phone-hint"
           placeholder={isIndia ? 'e.g. 98765 43210' : 'e.g. +971 50 123 4567'} /></label>
-        <p className="muted" id="phone-hint">Mobile number, with or without {isIndia ? '+91' : '+971'}.</p>
+        <p className="muted" id="phone-hint">Mobile number. Include the country code (e.g. +91, +971, +44) if it is from another country.</p>
         <label>Password
           <input type="password" required minLength={8} pattern="(?=.*[A-Za-z])(?=.*\d).{8,}" aria-describedby="pw-hint"
             title="At least 8 characters, with a letter and a number" value={form.password} onChange={set('password')} />

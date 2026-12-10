@@ -3,13 +3,12 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth, homeFor } from '../auth'
 import Alert from '../components/Alert'
 
-// CR-018: demo users in Pune (India) and Dubai (UAE).
+// CR-018: demo users in Pune (India) and Dubai (UAE). No one-tap admin: the demo admin's password is a server secret.
 const DEMO = [
   ['🇮🇳 Elder (Pune)', 'elder@rahatcare.demo'],
   ['🇮🇳 Caregiver (Pune)', 'caregiver@rahatcare.demo'],
   ['🇦🇪 Elder (Dubai)', 'elder.dubai@rahatcare.demo'],
   ['🇦🇪 Caregiver (Dubai)', 'caregiver.dubai@rahatcare.demo'],
-  ['Admin', 'admin@rahatcare.demo'],
 ]
 
 export default function Login() {

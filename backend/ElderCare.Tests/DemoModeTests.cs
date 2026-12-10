@@ -7,6 +7,13 @@ namespace ElderCare.Tests;
 public class DemoApiFactory : ApiFactory
 {
     protected override bool DemoEnabled => true;
+    protected override string? DemoAdminPassword => "Test-Admin-Pass-42";
+}
+
+/// <summary>Demo mode without Demo:AdminPassword: demo users exist, but no admin is created.</summary>
+public class DemoNoAdminApiFactory : ApiFactory
+{
+    protected override bool DemoEnabled => true;
 }
 
 /// <summary>CR-018 / CR-020: demo mode exposes the flag and seeds demo users and the launch catalogue in both countries.</summary>
@@ -24,7 +31,6 @@ public class DemoModeTests(DemoApiFactory factory) : IClassFixture<DemoApiFactor
     [InlineData("caregiver@rahatcare.demo", "India", "INR")]
     [InlineData("elder.dubai@rahatcare.demo", "UAE", "AED")]
     [InlineData("caregiver.dubai@rahatcare.demo", "UAE", "AED")]
-    [InlineData("admin@rahatcare.demo", "India", "INR")]
     public async Task DemoUsers_CanLogIn(string email, string country, string currency)
     {
         var res = await factory.Browser().PostAsync("/api/auth/login", Json($$"""{"email":"{{email}}","password":"Demo@123"}"""));
@@ -53,5 +59,44 @@ public class DemoModeTests(DemoApiFactory factory) : IClassFixture<DemoApiFactor
         var prices = s.GetProperty("prices").EnumerateArray().ToDictionary(p => p.GetProperty("currency").GetString()!, p => p.GetProperty("amount").GetDecimal());
         Assert.Equal(inr, prices["INR"]);
         Assert.Equal(aed, prices["AED"]);
+    }
+
+    [Fact]
+    public async Task DemoAdmin_UsesConfiguredPassword_NotTheSharedDemoPassword()
+    {
+        var shared = await factory.Browser().PostAsync("/api/auth/login", Json("""{"email":"admin@rahatcare.demo","password":"Demo@123"}"""));
+        Assert.Equal(HttpStatusCode.Unauthorized, shared.StatusCode);
+        var configured = await factory.Browser().PostAsync("/api/auth/login", Json("""{"email":"admin@rahatcare.demo","password":"Test-Admin-Pass-42"}"""));
+        Assert.Equal(HttpStatusCode.OK, configured.StatusCode);
+    }
+}
+
+public class DemoNoAdminTests(DemoNoAdminApiFactory factory) : IClassFixture<DemoNoAdminApiFactory>
+{
+    [Fact]
+    public async Task WithoutAdminPassword_NoAdminIsCreated_ButDemoUsersAre()
+    {
+        Assert.Equal(HttpStatusCode.OK, (await factory.Browser().PostAsync("/api/auth/login",
+            Json("""{"email":"elder@rahatcare.demo","password":"Demo@123"}"""))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await factory.Browser().PostAsync("/api/auth/login",
+            Json("""{"email":"admin@rahatcare.demo","password":"Demo@123"}"""))).StatusCode);
+    }
+}
+
+/// <summary>CR-018 fix 3: the catalogue exists even with demo mode off (own fixture, so no other test adds services).</summary>
+public class CatalogueWithoutDemoTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    [Fact]
+    public async Task DemoOff_ServicesList_HasTheNineApprovedServicesWithBothPrices()
+    {
+        Assert.False(JsonDocument.Parse(await factory.Browser().GetStringAsync("/api/config")).RootElement.GetProperty("demoMode").GetBoolean());
+        var list = JsonDocument.Parse(await factory.Browser().GetStringAsync("/api/services")).RootElement.EnumerateArray().ToList();
+        Assert.Equal(9, list.Count);
+        Assert.All(list, s => Assert.Equal(new[] { "INR", "AED" },
+            s.GetProperty("prices").EnumerateArray().Select(p => p.GetProperty("currency").GetString()).ToArray()));
+        Assert.All(list, s => Assert.All(s.GetProperty("prices").EnumerateArray(), p => Assert.True(p.GetProperty("amount").GetDecimal() > 0)));
+        // No demo users when demo mode is off.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await factory.Browser().PostAsync("/api/auth/login",
+            Json("""{"email":"elder@rahatcare.demo","password":"Demo@123"}"""))).StatusCode);
     }
 }

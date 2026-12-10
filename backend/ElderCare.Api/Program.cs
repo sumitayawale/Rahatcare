@@ -91,7 +91,10 @@ using (var scope = app.Services.CreateScope())
     DatabaseStartup.Prepare(db, app.Configuration.GetValue("Database:MigrateOnStartup", false),
         scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DatabaseStartup"));
     // CR-020: demo mode seeds demo data (and lets the frontend show demo-login buttons). Off by default.
-    if (app.Configuration.GetValue("Demo:Enabled", false)) SeedData.Seed(db);
+    // The service catalogue comes from the LaunchCatalogue migration; only demo users depend on demo mode.
+    if (app.Configuration.GetValue("Demo:Enabled", false))
+        SeedData.Seed(db, app.Configuration["Demo:AdminPassword"],
+            scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("SeedData"));
 }
 
 if (app.Environment.IsDevelopment())

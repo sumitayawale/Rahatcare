@@ -24,12 +24,16 @@ public class ApiFactory : WebApplicationFactory<Program>
     /// <summary>CR-020: demo mode (seed data + demo-login buttons). Off unless a test factory turns it on.</summary>
     protected virtual bool DemoEnabled => false;
 
+    /// <summary>Demo:AdminPassword (null = not set, so no demo admin is created).</summary>
+    protected virtual string? DemoAdminPassword => null;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Default", $"Data Source={_dbPath};Pooling=False");
         builder.UseSetting("Jwt:Key", "test-only-jwt-key-0123456789abcdef-0123456789");
         builder.UseSetting("Demo:Enabled", DemoEnabled ? "true" : "false");
+        if (DemoAdminPassword is not null) builder.UseSetting("Demo:AdminPassword", DemoAdminPassword);
         builder.UseSetting("Database:MigrateOnStartup", "true"); // CR-010
         builder.UseSetting("RateLimiting:Auth:PermitLimit", AuthPermitLimit.ToString());
     }
@@ -100,7 +104,7 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var s = new ServiceOffering { Category = ServiceCategory.Bathing, Name = "Assisted Bath", Description = "d", DurationMinutes = 60, PriceInr = 499, PriceAed = 129 };
+        var s = new ServiceOffering { Category = ServiceCategory.Bathing, Name = "Test Bath", Description = "d", DurationMinutes = 60, PriceInr = 499, PriceAed = 129 };
         db.Services.Add(s);
         await db.SaveChangesAsync();
         return s.Id;
@@ -297,13 +301,14 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
     }
 
+    /// <summary>Standard [Phone] check: international numbers (e.g. UK family members) must be able to register.</summary>
     [Theory]
     [InlineData("9876543210", true)]
     [InlineData("+91 98765 43210", true)]
     [InlineData("+971 50 123 4567", true)]
     [InlineData("050-123-4567", true)]
-    [InlineData("+44 7700 900123", false)]
-    [InlineData("12345", false)]
+    [InlineData("+44 7700 900123", true)]
+    [InlineData("+1 (415) 555-0100", true)]
     [InlineData("call me", false)]
     public async Task Register_PhoneFormats(string phone, bool ok)
     {
@@ -315,11 +320,11 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task ServicesList_ReturnsPricesWithCurrency()
     {
-        await SeedService();
         var json = JsonDocument.Parse(await _client.GetStringAsync("/api/services")).RootElement;
-        var prices = json.EnumerateArray().First().GetProperty("prices").EnumerateArray()
+        var bath = json.EnumerateArray().First(s => s.GetProperty("name").GetString() == "Assisted Bath");
+        var prices = bath.GetProperty("prices").EnumerateArray()
             .Select(p => (p.GetProperty("currency").GetString(), p.GetProperty("amount").GetDecimal())).ToList();
-        Assert.Equal(new[] { ("INR", 499m), ("AED", 129m) }, prices);
+        Assert.Equal(new[] { ("INR", 599m), ("AED", 129m) }, prices);
     }
 
     // ---------- CR-020 ----------

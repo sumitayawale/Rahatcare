@@ -55,10 +55,10 @@ public class MigrationTests : IDisposable
     public async Task FullBookingFlow_WorksOnMigratedDatabase()
     {
         DatabaseStartup.Prepare(_db, migrateOnStartup: true, NullLogger.Instance);
-        SeedData.Seed(_db);
+        SeedData.Seed(_db, adminPassword: null, NullLogger.Instance);
         var elder = await _db.Users.SingleAsync(u => u.Email == "elder@rahatcare.demo");
         var cg = await _db.Users.SingleAsync(u => u.Email == "caregiver@rahatcare.demo");
-        var service = await _db.Services.FirstAsync(s => s.Category == ServiceCategory.Bathing);
+        var service = await _db.Services.SingleAsync(s => s.Name == "Assisted Bath"); // from the LaunchCatalogue migration
         var clock = new FakeClock(new DateTimeOffset(2026, 12, 10, 6, 0, 0, TimeSpan.Zero));
         var svc = new BookingService(_db, clock);
 
@@ -92,5 +92,44 @@ public class MigrationTests : IDisposable
         _db.Database.Migrate();
         DatabaseStartup.Prepare(_db, migrateOnStartup: false, NullLogger.Instance); // up to date: fine
         Assert.False(DatabaseStartup.IsLegacyEnsureCreatedDatabase(_db));
+    }
+
+    // ---------- CR-018 reviewer fixes 3 and 6: catalogue as migration data ----------
+
+    [Fact]
+    public async Task Migrate_InsertsApprovedCatalogue_WhenServicesEmpty()
+    {
+        _db.Database.Migrate();
+        var services = await _db.Services.AsNoTracking().OrderBy(s => s.Id).ToListAsync();
+        Assert.Equal(9, services.Count);
+        foreach (var c in ElderCare.Api.Data.Migrations.LaunchCatalogue.Catalogue)
+        {
+            var s = services.Single(x => x.Name == c.Name);
+            Assert.Equal((c.Category, c.Minutes, c.Inr, c.Aed, true), (s.Category.ToString(), s.DurationMinutes, s.PriceInr, s.PriceAed, s.IsActive));
+        }
+        Assert.Equal(ServiceCategory.HelpingHand, services.Single(s => s.Name == "Attendant 12-Hour Shift").Category);
+    }
+
+    [Fact]
+    public async Task Migrate_ExistingServices_GetApprovedAedPrices_AndNoDuplicates()
+    {
+        // A database that stopped at CountriesAndPrices with the old MVP catalogue (AED defaulted to 0).
+        var migrator = _db.GetService<IMigrator>();
+        var beforeCatalogue = _db.Database.GetMigrations().Single(m => m.EndsWith("_CountriesAndPrices"));
+        migrator.Migrate(beforeCatalogue);
+        _db.Database.ExecuteSqlRaw("""
+            INSERT INTO "Services" ("Category","Name","Description","DurationMinutes","PriceInr","PriceAed","IsActive") VALUES
+              ('Bathing','Assisted Bath','d',60,499,0,1),
+              ('Nursing','Nurse Home Visit','d',30,699,0,1),
+              ('HelpingHand','Custom Service','d',30,100,0,1);
+            """);
+
+        _db.Database.Migrate();
+
+        var services = await _db.Services.AsNoTracking().ToListAsync();
+        Assert.Equal(3, services.Count); // the catalogue is not added on top of existing services
+        Assert.Equal((499m, 129m), services.Where(s => s.Name == "Assisted Bath").Select(s => (s.PriceInr, s.PriceAed)).Single());
+        Assert.Equal(199m, services.Single(s => s.Name == "Nurse Home Visit").PriceAed);
+        Assert.Equal(0m, services.Single(s => s.Name == "Custom Service").PriceAed); // unknown names are untouched
     }
 }

@@ -49,10 +49,3 @@ public static class AddressRules
     public static string Area(string locality, string city) =>
         string.Join(", ", new[] { locality, city }.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()));
 }
-
-/// <summary>CR-018: simple phone check for India and UAE: optional +91 / +971, then 7-12 digits (spaces/dashes allowed).</summary>
-public static class PhoneRules
-{
-    public const string Pattern = @"^\s*(\+(91|971)[\s-]?)?\d(?:[\s-]?\d){6,11}\s*$";
-    public const string Message = "Please enter a phone number, e.g. 98765 43210, +91 98765 43210 or +971 50 123 4567";
-}

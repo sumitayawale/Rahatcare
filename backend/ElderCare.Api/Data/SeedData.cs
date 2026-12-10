@@ -3,34 +3,29 @@ using ElderCare.Api.Domain;
 namespace ElderCare.Api.Data;
 
 /// <summary>
-/// Demo data (only when Demo:Enabled is true) so the app can be shown right away.
-/// CR-018: launch catalogue with Sumit's approved INR / AED prices, and demo users in Pune (India) and Dubai (UAE).
+/// Demo users (only when Demo:Enabled is true) so the app can be shown right away:
+/// an elder and a verified caregiver in Pune (India) and in Dubai (UAE), plus an admin if Demo:AdminPassword is set.
 /// </summary>
 public static class SeedData
 {
     public const string DemoPassword = "Demo@123";
 
-    public static void Seed(AppDbContext db)
+    /// <summary>
+    /// Demo users only. The service catalogue is always present: it is inserted by the LaunchCatalogue migration.
+    /// The demo admin is created only when Demo:AdminPassword is configured (never a well-known password).
+    /// </summary>
+    public static void Seed(AppDbContext db, string? adminPassword, ILogger logger)
     {
-        if (db.Services.Any()) return;
-
-        db.Services.AddRange(
-            Svc(ServiceCategory.Bathing, "Assisted Bath", "Safe, dignified bathing support with a trained caregiver, including dressing afterwards.", 60, 599, 129),
-            Svc(ServiceCategory.Bathing, "Bed Bath & Hygiene", "Complete hygiene care for bed-ridden elders: sponge bath, oral care and changing linen.", 45, 699, 149),
-            Svc(ServiceCategory.Nursing, "Nurse Home Visit (vitals & medicines)", "Qualified nurse checks vitals (BP, sugar, oxygen) and reviews medicines.", 30, 799, 199),
-            Svc(ServiceCategory.Nursing, "Wound Care & Injection", "Dressing changes, injections and post-surgery care by a registered nurse.", 45, 999, 249),
-            // Non-medical attendant (help with daily activities, not clinical care) -> Helping Hand, not Nursing.
-            Svc(ServiceCategory.HelpingHand, "Attendant 12-Hour Shift", "A trained attendant stays for 12 hours to help with meals, mobility, toileting and company. No medical care.", 720, 899, 450),
-            Svc(ServiceCategory.Nursing, "12-Hour Nursing Shift", "A nurse stays for 12 hours for close monitoring and medication.", 720, 1499, 1200),
-            Svc(ServiceCategory.HelpingHand, "Companion Walk & Chat", "A friendly companion for a walk, conversation, reading or games.", 60, 349, 59),
-            Svc(ServiceCategory.HelpingHand, "Errands & Groceries", "Groceries, pharmacy pick-ups, bill payments and small household tasks.", 90, 399, 79),
-            Svc(ServiceCategory.HelpingHand, "Doctor Visit Escort", "Accompany the elder to a clinic or hospital and back home.", 180, 899, 199)
-        );
+        if (db.Users.Any()) return;
 
         var hash = BCrypt.Net.BCrypt.HashPassword(DemoPassword);
         const string allSkills = "Bathing,Nursing,HelpingHand";
+        if (string.IsNullOrWhiteSpace(adminPassword))
+            logger.LogWarning("Demo mode is on but Demo:AdminPassword is not set, so no demo admin account was created.");
+        else
+            db.Users.Add(new User { FullName = "Platform Admin", Email = "admin@rahatcare.demo", Phone = "9000000001",
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(adminPassword), Role = UserRole.Admin, Country = Country.India });
         db.Users.AddRange(
-            new User { FullName = "Platform Admin", Email = "admin@rahatcare.demo", Phone = "9000000001", PasswordHash = hash, Role = UserRole.Admin, Country = Country.India },
             // India (Pune)
             new User { FullName = "Kamala Devi", Email = "elder@rahatcare.demo", Phone = "9000000002", PasswordHash = hash, Role = UserRole.Elder, Country = Country.India,
                 AddressLine = "12 MG Road", Locality = "Camp", City = "Pune", Pincode = "411001", EmergencyContact = "Ravi (son) 9000000099" },
@@ -44,7 +39,4 @@ public static class SeedData
         );
         db.SaveChanges();
     }
-
-    private static ServiceOffering Svc(ServiceCategory c, string name, string description, int minutes, decimal inr, decimal aed) =>
-        new() { Category = c, Name = name, Description = description, DurationMinutes = minutes, PriceInr = inr, PriceAed = aed };
 }

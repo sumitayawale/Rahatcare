@@ -30,13 +30,13 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 ## Proposed by the reviewer's MVP audit (10 Dec 2026), waiting for Sumit
 
 ### CR-001 — Block undefined roles at sign-up
-- Status: Proposed · Risk if not fixed: **High (BLOCKER)** · Effort: S
+- Status: **Approved by Sumit on 10 Dec 2026** → In progress · Risk if not fixed: **High (BLOCKER)** · Effort: S
 - Why: Registering with `"role": 99` currently gives admin-level read access to every booking (elder names, phones, addresses).
 - Scope: `AuthController.Register`, `BookingService.ForUserAsync`, JSON enum options, + tests.
 - Acceptance: only Elder/Caregiver can self-register; unknown roles get 403 everywhere; test covers it.
 
 ### CR-002 — Protect elder data from caregivers who haven't accepted the job
-- Status: Proposed · Risk if not fixed: **High (BLOCKER)** · Effort: M
+- Status: **Approved by Sumit on 10 Dec 2026** → In progress · Risk if not fixed: **High (BLOCKER)** · Effort: M
 - Why: Any self-registered (unverified) caregiver can list open jobs with the elder's phone, full address and health notes.
 - Scope: `/bookings/open` requires verified caregivers; open jobs show only service, time and area; contact details only to the assigned caregiver while Accepted/InProgress; clear the caregiver from cancelled bookings.
 

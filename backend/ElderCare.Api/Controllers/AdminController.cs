@@ -14,16 +14,17 @@ public class AdminController(AppDbContext db, BookingService bookings) : ApiCont
     [HttpGet("stats")]
     public async Task<AdminStatsDto> Stats()
     {
-        var completedPrices = await db.Bookings.Where(b => b.Status == BookingStatus.Completed)
-            .Select(b => b.Service!.Price).ToListAsync();
+        // CR-018: booking prices are snapshots; revenue is reported per currency (never added across currencies).
+        var completed = await db.Bookings.Where(b => b.Status == BookingStatus.Completed)
+            .Select(b => new { b.Currency, b.Price }).ToListAsync();
         return new AdminStatsDto(
             await db.Users.CountAsync(u => u.Role == UserRole.Elder),
             await db.Users.CountAsync(u => u.Role == UserRole.Caregiver),
             await db.Users.CountAsync(u => u.Role == UserRole.Caregiver && !u.IsVerified),
             await db.Bookings.CountAsync(b => b.Status == BookingStatus.Requested || b.Status == BookingStatus.Accepted || b.Status == BookingStatus.InProgress),
-            completedPrices.Count,
+            completed.Count,
             await db.SosAlerts.CountAsync(a => !a.Resolved),
-            completedPrices.Sum());
+            Money.Currencies.Select(c => new MoneyDto(completed.Where(x => x.Currency == c).Sum(x => x.Price), c)).ToList());
     }
 
     [HttpGet("users")]

@@ -2,7 +2,7 @@ const BASE = import.meta.env.VITE_API_URL ?? ''
 
 // CR-009: the login session lives in httpOnly cookies set by the server; this code never sees or stores a token.
 // Every request sends this header; the server refuses cookie-authenticated changes without it (CSRF protection).
-const CSRF_HEADER = { 'X-Requested-With': 'SahayCare' }
+const CSRF_HEADER = { 'X-Requested-With': 'RahatCare' }
 const NO_REFRESH = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout']
 
 let onSessionExpired = () => {}
@@ -56,4 +56,19 @@ export function formatDate(iso) {
   const d = new Date(iso.endsWith('Z') ? iso : iso + 'Z')
   return d.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
-export const rupees = n => `₹${Number(n).toLocaleString('en-IN')}`
+// CR-018: every amount from the API comes as { amount, currency }. INR is shown as ₹ (Indian digit grouping), AED as "AED".
+const FORMATTERS = {
+  INR: new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }),
+  AED: new Intl.NumberFormat('en-AE', { style: 'currency', currency: 'AED', currencyDisplay: 'code', maximumFractionDigits: 0 }),
+}
+export const money = m => (m ? (FORMATTERS[m.currency]?.format(m.amount) ?? `${m.currency} ${m.amount}`) : '')
+/** The service price in the given currency (services carry one price per market). */
+export const priceIn = (service, currency) => service.prices.find(p => p.currency === currency)
+/** Adds up amounts per currency, e.g. caregiver earnings: [{ amount, currency }, ...]. Never mixes currencies. */
+export function totalsByCurrency(items) {
+  const totals = {}
+  for (const m of items) totals[m.currency] = (totals[m.currency] ?? 0) + m.amount
+  return Object.entries(totals).map(([currency, amount]) => ({ currency, amount }))
+}
+
+export const COUNTRIES = { India: { label: '🇮🇳 India', currency: 'INR' }, UAE: { label: '🇦🇪 UAE', currency: 'AED' } }

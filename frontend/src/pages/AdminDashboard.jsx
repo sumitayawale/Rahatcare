@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, CATEGORY_LABEL, formatDate, rupees } from '../api'
+import { api, CATEGORY_LABEL, formatDate, money } from '../api'
 import Alert from '../components/Alert'
 import StatusBadge from '../components/StatusBadge'
 
@@ -47,7 +47,8 @@ export default function AdminDashboard() {
           <div className="stat"><span>{stats.caregivers}</span>Caregivers</div>
           <div className="stat"><span>{stats.openBookings}</span>Open bookings</div>
           <div className="stat"><span>{stats.completedBookings}</span>Completed</div>
-          <div className="stat"><span>{rupees(stats.revenue)}</span>GMV</div>
+          {/* CR-018: revenue (GMV) per currency */}
+          {stats.revenue.map(r => <div key={r.currency} className="stat"><span>{money(r)}</span>GMV ({r.currency})</div>)}
           <div className={`stat ${stats.activeSos ? 'stat-alert' : ''}`}><span>{stats.activeSos}</span>Active SOS</div>
         </div>
       )}
@@ -92,12 +93,14 @@ export default function AdminDashboard() {
       <h2>All bookings</h2>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>#</th><th>Service</th><th>Elder</th><th>Caregiver</th><th>When</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>#</th><th>Service</th><th>Country</th><th>Price</th><th>Elder</th><th>Caregiver</th><th>When</th><th>Status</th><th></th></tr></thead>
           <tbody>
             {bookings.map(b => (
               <tr key={b.id}>
                 <td>{b.id}</td>
                 <td>{b.service.name}</td>
+                <td>{b.country}</td>
+                <td>{money(b.price)}</td>
                 <td>{b.elderName}</td>
                 <td>{b.caregiverName ?? '—'}</td>
                 <td>{formatDate(b.scheduledAt)}</td>

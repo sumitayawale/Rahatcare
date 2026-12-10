@@ -16,7 +16,7 @@ public class AuthSessionService(AppDbContext db, TokenService tokens, JwtOptions
     public const string RefreshCookie = "sc_refresh";
     public const string RefreshCookiePath = "/api/auth";
     public const string CsrfHeader = "X-Requested-With";
-    public const string CsrfHeaderValue = "SahayCare";
+    public const string CsrfHeaderValue = "RahatCare";
 
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 

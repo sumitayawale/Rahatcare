@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api, CATEGORY_ICON, CATEGORY_LABEL, rupees } from '../api'
+import { api, CATEGORY_ICON, CATEGORY_LABEL, money, priceIn } from '../api'
 import { useAuth } from '../auth'
 import Alert from '../components/Alert'
 import SosButton from '../components/SosButton'
@@ -17,7 +17,14 @@ export default function BookService() {
   const [services, setServices] = useState([])
   const [category, setCategory] = useState('All')
   const [selected, setSelected] = useState(null)
-  const [form, setForm] = useState({ scheduledAt: defaultTime(), address: user.address, notes: '' })
+  // CR-013: the visit address starts as the elder's profile address and can be changed for this booking.
+  const [form, setForm] = useState({
+    scheduledAt: defaultTime(), addressLine: user.addressLine ?? '', locality: user.locality ?? '', city: user.city ?? '',
+    pincode: user.pincode ?? '', notes: '',
+  })
+  const set = key => e => setForm({ ...form, [key]: e.target.value })
+  const isIndia = user.country === 'India' // CR-018: PIN code only in India; prices in the elder's currency
+  const price = s => money(priceIn(s, user.currency))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -61,7 +68,7 @@ export default function BookService() {
             <h3>{s.name}</h3>
             <p>{s.description}</p>
             <div className="service-foot">
-              <span><b>{rupees(s.price)}</b> · {s.durationMinutes >= 60 ? `${s.durationMinutes / 60} hr` : `${s.durationMinutes} min`}</span>
+              <span><b>{price(s)}</b> · {s.durationMinutes >= 60 ? `${s.durationMinutes / 60} hr` : `${s.durationMinutes} min`}</span>
               <button className="btn" onClick={() => { setSelected(s); setError('') }}>Book</button>
             </div>
           </div>
@@ -73,9 +80,16 @@ export default function BookService() {
         <div className="modal-backdrop">
           <form className="card modal form" role="dialog" aria-modal="true" aria-labelledby="book-title" onSubmit={book}>
             <h2 id="book-title">Book: {selected.name}</h2>
-            <p className="muted">{rupees(selected.price)} — pay the caregiver after the visit</p>
+            <p className="muted">{price(selected)} — pay the caregiver after the visit</p>
             <label>Date & time<input type="datetime-local" required value={form.scheduledAt} onChange={e => setForm({ ...form, scheduledAt: e.target.value })} /></label>
-            <label>Address<textarea required rows={2} value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} /></label>
+            <fieldset>
+              <legend>Visit address</legend>
+              <label>House / flat / street<input required maxLength={200} value={form.addressLine} onChange={set('addressLine')} /></label>
+              <label>{isIndia ? 'Area / locality' : 'Area / community'}<input required maxLength={80} value={form.locality} onChange={set('locality')} /></label>
+              <label>{isIndia ? 'City' : 'City / emirate'}<input required maxLength={80} value={form.city} onChange={set('city')} /></label>
+              {isIndia && <label>PIN code<input required inputMode="numeric" pattern="\d{6}" maxLength={6} title="6 digits"
+                value={form.pincode} onChange={set('pincode')} /></label>}
+            </fieldset>
             <label>Anything the caregiver should know?<textarea rows={3} placeholder="e.g. uses a walker, diabetic, prefers a female caregiver"
               value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} /></label>
             <Alert>{error}</Alert>

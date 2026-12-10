@@ -20,15 +20,26 @@ public class AuthController(AppDbContext db, AuthSessionService sessions) : ApiC
         // CR-001: explicit allowlist. Admin and any undefined role value are refused.
         if (!SelfRegisterRoles.Contains(req.Role))
             return Problem(detail: "You can sign up only as an Elder (or family member) or as a Caregiver", statusCode: 403);
+        // CR-013: elders need a full structured address; caregivers may leave it empty.
+        var address = new AddressRules.Parts("", "", "", "");
+        // CR-018: country is required for everyone (validated as a defined enum value by the JSON options).
+        var country = req.Country ?? Country.India;
+        if (!Enum.IsDefined(country)) return Problem(detail: "Please choose India or UAE", statusCode: 400);
+        if (req.Role == UserRole.Elder || !AddressRules.IsEmpty(req.AddressLine, req.Locality, req.City))
+        {
+            try { address = AddressRules.Normalize(country, req.AddressLine, req.Locality, req.City, req.Pincode); }
+            catch (BookingException ex) { return Problem(detail: ex.Message, statusCode: 400); }
+        }
         var email = req.Email.Trim().ToLowerInvariant();
         if (await db.Users.AnyAsync(u => u.Email == email))
             return Problem(detail: "An account with this email already exists", statusCode: 409);
 
         var user = new User
         {
-            FullName = req.FullName.Trim(), Email = email, Phone = req.Phone.Trim(), Role = req.Role,
+            FullName = req.FullName.Trim(), Email = email, Phone = req.Phone.Trim(), Role = req.Role, Country = country,
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.Password),
-            Address = req.Address?.Trim() ?? "", EmergencyContact = req.EmergencyContact?.Trim() ?? "",
+            AddressLine = address.AddressLine, Locality = address.Locality, City = address.City, Pincode = address.Pincode,
+            EmergencyContact = req.EmergencyContact?.Trim() ?? "",
             Skills = req.Role == UserRole.Caregiver ? string.Join(',', req.Skills?.Distinct() ?? []) : "",
             Bio = req.Bio?.Trim() ?? "",
             IsVerified = false, // caregivers must be verified by an admin before taking jobs

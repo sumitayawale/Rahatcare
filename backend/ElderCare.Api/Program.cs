@@ -53,7 +53,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
-    c.SwaggerDoc("v1", new OpenApiInfo { Title = "ElderCare API", Version = "v1" });
+    c.SwaggerDoc("v1", new OpenApiInfo { Title = "RahatCare API", Version = "v1" });
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
         Type = SecuritySchemeType.Http, Scheme = "bearer", BearerFormat = "JWT", In = ParameterLocation.Header,
@@ -87,8 +87,14 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    db.Database.EnsureCreated(); // TODO(Phase 2): switch to EF migrations before production
-    if (app.Configuration.GetValue("SeedDemoData", false)) SeedData.Seed(db);
+    // CR-010: schema via EF Core migrations (auto-apply only where configured; see README).
+    DatabaseStartup.Prepare(db, app.Configuration.GetValue("Database:MigrateOnStartup", false),
+        scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DatabaseStartup"));
+    // CR-020: demo mode seeds demo data (and lets the frontend show demo-login buttons). Off by default.
+    // The service catalogue comes from the LaunchCatalogue migration; only demo users depend on demo mode.
+    if (app.Configuration.GetValue("Demo:Enabled", false))
+        SeedData.Seed(db, app.Configuration["Demo:AdminPassword"],
+            scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("SeedData"));
 }
 
 if (app.Environment.IsDevelopment())
@@ -120,8 +126,16 @@ app.Use(async (ctx, next) =>
 });
 app.UseAuthentication();
 app.UseAuthorization();
+// CR-020: in a production-style build the API also serves the built React app from wwwroot (one origin, so the
+// SameSite=Strict cookies just work). Unknown /api/* paths still return 404 instead of the SPA page.
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.MapControllers();
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
+app.MapGet("/api/config", (IConfiguration config) => new ElderCare.Api.Dtos.AppConfigDto(config.GetValue("Demo:Enabled", false)));
+if (File.Exists(Path.Combine(app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot"), "index.html")))
+    // "nonfile": requests for real files (/assets/*.js, /favicon.svg) are left to the static file middleware.
+    app.MapFallbackToFile("{*path:regex(^(?!api(/|$)).*$):nonfile}", "index.html");
 
 app.Run();
 

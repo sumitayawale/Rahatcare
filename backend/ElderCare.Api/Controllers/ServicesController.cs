@@ -17,7 +17,7 @@ public class ServicesController(AppDbContext db) : ApiControllerBase
         var q = db.Services.AsQueryable();
         if (!includeInactive) q = q.Where(s => s.IsActive);
         if (category.HasValue) q = q.Where(s => s.Category == category);
-        return (await q.OrderBy(s => s.Category).ThenBy(s => s.Price).ToListAsync()).Select(s => s.ToDto());
+        return (await q.OrderBy(s => s.Category).ThenBy(s => s.PriceInr).ToListAsync()).Select(s => s.ToDto());
     }
 
     [Authorize(Roles = "Admin"), HttpPost]
@@ -43,6 +43,6 @@ public class ServicesController(AppDbContext db) : ApiControllerBase
     private static void Apply(ServiceOffering s, UpsertServiceRequest r)
     {
         s.Category = r.Category; s.Name = r.Name.Trim(); s.Description = r.Description.Trim();
-        s.DurationMinutes = r.DurationMinutes; s.Price = r.Price; s.IsActive = r.IsActive;
+        s.DurationMinutes = r.DurationMinutes; s.PriceInr = r.PriceInr; s.PriceAed = r.PriceAed; s.IsActive = r.IsActive;
     }
 }

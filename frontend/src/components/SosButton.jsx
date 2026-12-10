@@ -5,7 +5,7 @@ import Alert from './Alert'
 export default function SosButton() {
   const [state, setState] = useState({ sent: false, error: '' })
   const send = async () => {
-    if (!window.confirm('Send an emergency SOS alert to the SahayCare team now?')) return
+    if (!window.confirm('Send an emergency SOS alert to the RahatCare team now?')) return
     try {
       await api('/sos', { method: 'POST', body: { message: 'Elder pressed SOS button' } })
       setState({ sent: true, error: '' })

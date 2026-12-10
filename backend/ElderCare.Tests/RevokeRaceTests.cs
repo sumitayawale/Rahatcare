@@ -45,9 +45,9 @@ public class RevokeRaceTests : IDisposable
     {
         _conn.Open();
         _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_conn).AddInterceptors(_interceptor).Options);
-        _db.Database.EnsureCreated();
-        _bath = new ServiceOffering { Category = ServiceCategory.Bathing, Name = "Bath", Description = "d", DurationMinutes = 60, Price = 1 };
-        _elder = new User { FullName = "E", Email = "e@x.com", Role = UserRole.Elder, Address = "1 Road, Pune" };
+        _db.Database.Migrate();
+        _bath = new ServiceOffering { Category = ServiceCategory.Bathing, Name = "Bath", Description = "d", DurationMinutes = 60, PriceInr = 1, PriceAed = 129 };
+        _elder = new User { FullName = "E", Email = "e@x.com", Role = UserRole.Elder, AddressLine = "1 Road", Locality = "Camp", City = "Pune", Pincode = "411001" };
         _caregiver = new User { FullName = "C", Email = "c@x.com", Role = UserRole.Caregiver, Skills = "Bathing", IsVerified = true };
         _db.AddRange(_bath, _elder, _caregiver);
         _db.SaveChanges();
@@ -57,7 +57,7 @@ public class RevokeRaceTests : IDisposable
     public void Dispose() { _db.Dispose(); _conn.Dispose(); }
 
     private Task<Booking> Book(DateTime? when = null) =>
-        _svc.CreateAsync(_elder.Id, new CreateBookingRequest(_bath.Id, when ?? DateTime.UtcNow.AddDays(1), null, null));
+        _svc.CreateAsync(_elder.Id, new CreateBookingRequest(_bath.Id, when ?? DateTime.UtcNow.AddDays(1), null, null, null, null, null));
 
     [Fact]
     public async Task RevokedBetweenCheckAndUpdate_CannotEndUpHoldingAcceptedJob()

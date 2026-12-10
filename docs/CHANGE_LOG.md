@@ -102,3 +102,33 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 2. CR-009: test-only dependency `Microsoft.AspNetCore.Mvc.Testing` 8.0.11 approved.
 3. CR-004: close the revoke/accept race — verification checked inside the atomic update (accept, and start/complete).
 4. CR-003: the atomic update on the rating step is accepted as part of CR-003.
+
+---
+## Proposed 10 Dec 2026 after Sumit confirmed launch markets India + UAE — waiting for Sumit
+
+### CR-018 — Brand name, launch prices and India/UAE markets in the app
+- Status: **Approved by Sumit on 10 Dec 2026** → Queued (after CR-010/013) · Risk: Low · Effort: M
+- Why: Demo must show the real name and prices; UAE customers must see AED.
+- Scope: rename app (name chosen by Sumit), country on each user (India/UAE) with INR/AED prices per service, updated service list and prices (see PM proposal), currency shown everywhere, demo data for both countries.
+
+### CR-019 — "Care for parents in India" plan for families living in the UAE
+- Status: Proposed · Risk: Low · Effort: M
+- Why: Large NRI market — children in the UAE paying for parents' care in India. Family account in the UAE manages an elder in India, pays a monthly plan in AED.
+
+### CR-020 — Shareable demo hosting
+- Status: **Approved by Sumit on 10 Dec 2026** → Queued (after CR-010/013) · Risk: Low · Effort: S
+- Why: Demo people need a link. Small cloud hosting with demo data only, no real personal data.
+
+#### Sumit's decisions, 10 Dec 2026
+- Brand name: **RahatCare** (trademark/domain check still to do before public launch).
+- Launch prices approved (INR / AED): Assisted bath 599 / 129 · Bed bath & hygiene 699 / 149 · Nurse home visit 799 / 199 · Wound care or injection 999 / 249 · Attendant 12-hr shift 899 / 450 · Nurse 12-hr shift 1,499 / 1,200 · Companion 1 hr 349 / 59 · Errands & groceries 90 min 399 / 79 · Doctor visit escort 3 hr 899 / 199. Platform keeps ~25%, caregiver ~75%. Membership 999 / 149 per month (not built yet; needs its own CR).
+- CR-019 (UAE families → parents in India plan): not yet approved.
+
+#### Reviewer findings on CR-010/013/018/020 — Sumit's decisions, 10 Dec 2026 (all approved)
+1. CR-018: revert phone validation to the standard `[Phone]` check (international numbers allowed).
+2. CR-020: no one-tap Admin login on the demo; demo admin password comes from a server environment variable.
+3. CR-018: the approved 9-service catalogue is always seeded; only demo users depend on demo mode.
+4. CR-020: fix the `docker run` example in the Dockerfile header (MigrateOnStartup).
+5. CR-020: remove the forwarded-headers setting from DEPLOY.md until CR-012 is approved.
+6. CR-018: migration sets approved AED prices for existing services.
+- Backup branch of the in-review work pushed to GitHub (not merged), approved by Sumit.

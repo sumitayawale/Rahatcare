@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, CATEGORY_ICON, formatDate, rupees } from '../api'
+import { api, CATEGORY_ICON, formatDate, money, totalsByCurrency } from '../api'
 import { useAuth } from '../auth'
 import Alert from '../components/Alert'
 import StatusBadge from '../components/StatusBadge'
@@ -17,7 +17,7 @@ function JobCard({ b, children }) {
         <h3>{CATEGORY_ICON[b.service.category]} {b.service.name}</h3>
         <StatusBadge status={b.status} />
       </div>
-      <p><b>{formatDate(b.scheduledAt)}</b> · {rupees(b.service.price)} · {b.service.durationMinutes} min</p>
+      <p><b>{formatDate(b.scheduledAt)}</b> · {money(b.price)} · {b.service.durationMinutes} min</p>
       <p>👵 {b.elderName}{b.elderPhone && <> · <a href={`tel:${b.elderPhone}`}>📞 {b.elderPhone}</a></>}</p>
       {b.address && <p className="muted">📍 {b.address}</p>}
       {b.notes && <p className="note">📝 {b.notes}</p>}
@@ -27,7 +27,7 @@ function JobCard({ b, children }) {
   )
 }
 
-/** Open request: reduced details only (service, time, area). Elder's name, address and phone appear after accepting. */
+/** Open request: reduced details only (service, time, "Locality, City"). Elder's name, address and phone appear after accepting. */
 function OpenJobCard({ j, children }) {
   return (
     <div className="card booking">
@@ -35,7 +35,7 @@ function OpenJobCard({ j, children }) {
         <h3>{CATEGORY_ICON[j.service.category]} {j.service.name}</h3>
         <StatusBadge status={j.status} />
       </div>
-      <p><b>{formatDate(j.scheduledAt)}</b> · {rupees(j.service.price)} · {j.service.durationMinutes} min</p>
+      <p><b>{formatDate(j.scheduledAt)}</b> · {money(j.price)} · {j.service.durationMinutes} min</p>
       <p>📍 {j.area || 'Area shared after you accept'}</p>
       <p className="muted">The elder's name, full address and phone number are shown after you accept the job.</p>
       <div className="row">{children}</div>
@@ -71,7 +71,8 @@ export default function CaregiverDashboard() {
 
   const active = mine.filter(b => ['Accepted', 'InProgress'].includes(b.status))
   const done = mine.filter(b => b.status === 'Completed')
-  const earnings = done.reduce((s, b) => s + b.service.price, 0)
+  // CR-018: earnings per currency (booking price snapshots), never added across currencies.
+  const earnings = totalsByCurrency(done.map(b => b.price))
 
   return (
     <>
@@ -84,7 +85,7 @@ export default function CaregiverDashboard() {
       <div className="stats">
         <div className="stat"><span>{active.length}</span>Upcoming</div>
         <div className="stat"><span>{done.length}</span>Completed</div>
-        <div className="stat"><span>{rupees(earnings)}</span>Earned</div>
+        <div className="stat"><span>{earnings.length ? earnings.map(money).join(' + ') : money({ amount: 0, currency: user.currency })}</span>Earned</div>
       </div>
 
       <h2>My schedule</h2>

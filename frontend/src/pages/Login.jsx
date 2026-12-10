@@ -3,14 +3,16 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth, homeFor } from '../auth'
 import Alert from '../components/Alert'
 
+// CR-018: demo users in Pune (India) and Dubai (UAE). No one-tap admin: the demo admin's password is a server secret.
 const DEMO = [
-  ['Elder', 'elder@eldercare.demo'],
-  ['Caregiver', 'caregiver@eldercare.demo'],
-  ['Admin', 'admin@eldercare.demo'],
+  ['🇮🇳 Elder (Pune)', 'elder@rahatcare.demo'],
+  ['🇮🇳 Caregiver (Pune)', 'caregiver@rahatcare.demo'],
+  ['🇦🇪 Elder (Dubai)', 'elder.dubai@rahatcare.demo'],
+  ['🇦🇪 Caregiver (Dubai)', 'caregiver.dubai@rahatcare.demo'],
 ]
 
 export default function Login() {
-  const { login } = useAuth()
+  const { login, demoMode } = useAuth()
   const navigate = useNavigate()
   const [form, setForm] = useState({ email: '', password: '' })
   const [error, setError] = useState('')
@@ -34,7 +36,8 @@ export default function Login() {
         <button className="btn btn-lg" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
       </form>
       <p>New here? <Link to="/register">Create an account</Link></p>
-      {import.meta.env.DEV && (
+      {/* CR-020: shown when the server runs in demo mode (Demo:Enabled), so a hosted demo can show them too. */}
+      {demoMode && (
         <div className="demo-box">
           <b>Demo accounts</b> (password <code>Demo@123</code>)
           <div className="row">

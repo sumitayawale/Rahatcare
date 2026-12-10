@@ -6,7 +6,7 @@ export default function Navbar() {
   const navigate = useNavigate()
   return (
     <header className="navbar">
-      <Link to="/" className="brand">🤲 SahayCare</Link>
+      <Link to="/" className="brand">🤲 RahatCare</Link>
       <nav>
         {user?.role === 'Elder' && <>
           <NavLink to="/book">Book Help</NavLink>

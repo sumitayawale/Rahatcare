@@ -14,7 +14,7 @@ export default function Home() {
     <>
       <section className="hero">
         <h1>Care for your loved ones, at home.</h1>
-        <p className="lead">Book verified caregivers for bathing, nursing and everyday help — all in one place.</p>
+        <p className="lead">RahatCare: book verified caregivers for bathing, nursing and everyday help — all in one place. Now in India and the UAE.</p>
         <div className="row">
           <Link to="/register" className="btn btn-lg">Get started</Link>
           <Link to="/register?role=Caregiver" className="btn btn-lg btn-ghost">Join as a caregiver</Link>

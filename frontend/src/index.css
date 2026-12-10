@@ -55,6 +55,7 @@ input, textarea { font: inherit; padding: .65rem .8rem; border: 2px solid var(--
 input:focus, textarea:focus { border-color: var(--brand); }
 fieldset { border: 2px solid var(--line); border-radius: 10px; padding: .75rem 1rem; }
 legend { font-weight: 600; padding: 0 .3rem; }
+.form fieldset { display: grid; gap: .75rem; }
 .form label.check { display: flex; gap: .6rem; align-items: center; font-weight: 500; padding: .25rem 0; }
 .check input { width: 22px; height: 22px; }
 
@@ -118,3 +119,4 @@ th { background: #faf8f4; }
   .hero h1 { font-size: 2rem; }
   .btn-sos { width: 100%; }
 }
+.demo-banner { background: #fef3c7; color: #78350f; text-align: center; padding: .6rem 1rem; font-weight: 600; font-size: 1.05rem; }

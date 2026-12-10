@@ -1,4 +1,4 @@
-# SahayCare (working name) — Elder Care Platform
+# RahatCare — Elder Care Platform (India & UAE)
 
 Elders and their families book verified caregivers for **Bathing**, **Nursing** and **Helping Hand** services, all in one app.
 Stack: **ASP.NET Core 8 Web API** (`backend/`) + **React 19 / Vite** (`frontend/`).

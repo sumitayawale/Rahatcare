@@ -112,8 +112,9 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 - Scope: rename app (name chosen by Sumit), country on each user (India/UAE) with INR/AED prices per service, updated service list and prices (see PM proposal), currency shown everywhere, demo data for both countries.
 
 ### CR-019 — "Care for parents in India" plan for families living in the UAE
-- Status: Proposed · Risk: Low · Effort: M
+- Status: **Approved by Sumit on 10 Dec 2026** → In progress · Risk: Low · Effort: M
 - Why: Large NRI market — children in the UAE paying for parents' care in India. Family account in the UAE manages an elder in India, pays a monthly plan in AED.
+- Plan (as proposed to Sumit): **AED 499/month** per elder in India — 4 nurse visits (weekly), 8 companion visits, SOS, monthly visit summary for the family. Online payment is not built yet: admin activates a plan after payment is received.
 
 ### CR-020 — Shareable demo hosting
 - Status: **Done** — approved by Sumit, reviewer APPROVE, merged 10 Dec 2026 · Risk: Low · Effort: S

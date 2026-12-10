@@ -1,0 +1,29 @@
+import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { useAuth } from '../auth'
+
+export default function Navbar() {
+  const { user, logout } = useAuth()
+  const navigate = useNavigate()
+  return (
+    <header className="navbar">
+      <Link to="/" className="brand">🤲 SahayCare</Link>
+      <nav>
+        {user?.role === 'Elder' && <>
+          <NavLink to="/book">Book Help</NavLink>
+          <NavLink to="/bookings">My Bookings</NavLink>
+        </>}
+        {user?.role === 'Caregiver' && <NavLink to="/caregiver">My Jobs</NavLink>}
+        {user?.role === 'Admin' && <NavLink to="/admin">Dashboard</NavLink>}
+        {user
+          ? <>
+              <span className="muted">Hi, {user.fullName.split(' ')[0]}</span>
+              <button className="btn btn-ghost" onClick={() => { logout(); navigate('/') }}>Log out</button>
+            </>
+          : <>
+              <NavLink to="/login">Log in</NavLink>
+              <Link to="/register" className="btn">Sign up</Link>
+            </>}
+      </nav>
+    </header>
+  )
+}

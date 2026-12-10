@@ -1,0 +1,43 @@
+using ElderCare.Api.Data;
+using ElderCare.Api.Domain;
+using ElderCare.Api.Dtos;
+using ElderCare.Api.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace ElderCare.Api.Controllers;
+
+/// <summary>
+/// One-tap emergency alert. MVP: visible on the admin dashboard.
+/// Planned (Phase 2): SMS/WhatsApp to emergency contact + call-centre escalation.
+/// </summary>
+[Authorize, Route("api/sos")]
+public class SosController(AppDbContext db) : ApiControllerBase
+{
+    [Authorize(Roles = "Elder"), HttpPost]
+    public async Task<SosDto> Raise(SosRequest req)
+    {
+        var alert = new SosAlert { ElderId = CurrentUserId, Message = string.IsNullOrWhiteSpace(req.Message) ? "Elder needs urgent help" : req.Message.Trim() };
+        db.SosAlerts.Add(alert);
+        await db.SaveChangesAsync();
+        await db.Entry(alert).Reference(a => a.Elder).LoadAsync();
+        return alert.ToDto();
+    }
+
+    [Authorize(Roles = "Admin"), HttpGet]
+    public async Task<IEnumerable<SosDto>> List([FromQuery] bool activeOnly = true) =>
+        (await db.SosAlerts.Include(a => a.Elder).Where(a => !activeOnly || !a.Resolved)
+            .OrderByDescending(a => a.CreatedAt).ToListAsync()).Select(a => a.ToDto());
+
+    [Authorize(Roles = "Admin"), HttpPost("{id:int}/resolve")]
+    public async Task<IActionResult> Resolve(int id)
+    {
+        var a = await db.SosAlerts.Include(x => x.Elder).FirstOrDefaultAsync(x => x.Id == id);
+        if (a is null) return NotFound();
+        a.Resolved = true;
+        a.ResolvedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        return Ok(a.ToDto());
+    }
+}

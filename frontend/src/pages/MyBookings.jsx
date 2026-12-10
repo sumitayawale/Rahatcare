@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { api, CATEGORY_ICON, formatDate, rupees } from '../api'
+import { api, CATEGORY_ICON, formatDate, money } from '../api'
 import Alert from '../components/Alert'
 import StatusBadge from '../components/StatusBadge'
 import SosButton from '../components/SosButton'
@@ -58,7 +58,7 @@ export default function MyBookings() {
               <h3>{CATEGORY_ICON[b.service.category]} {b.service.name}</h3>
               <StatusBadge status={b.status} />
             </div>
-            <p><b>{formatDate(b.scheduledAt)}</b> · {rupees(b.service.price)}</p>
+            <p><b>{formatDate(b.scheduledAt)}</b> · {money(b.price)}</p>
             <p className="muted">{b.address}</p>
             {b.caregiverName && <p>Caregiver: <b>{b.caregiverName}</b> · <a href={`tel:${b.caregiverPhone}`}>📞 {b.caregiverPhone}</a></p>}
             {['Requested', 'Accepted'].includes(b.status) && <button className="btn btn-ghost" onClick={() => cancel(b.id)}>Cancel booking</button>}

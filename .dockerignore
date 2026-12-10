@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+**/node_modules/
+frontend/dist/
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/TestResults/
+.git/
+.vs/
+.vscode/
+**/.env*
+docs/screenshots/

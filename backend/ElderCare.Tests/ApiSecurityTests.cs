@@ -21,12 +21,16 @@ public class ApiFactory : WebApplicationFactory<Program>
     /// <summary>Requests per minute allowed on login/register. High by default so other tests are not throttled.</summary>
     protected virtual int AuthPermitLimit => 10_000;
 
+    /// <summary>CR-020: demo mode (seed data + demo-login buttons). Off unless a test factory turns it on.</summary>
+    protected virtual bool DemoEnabled => false;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Default", $"Data Source={_dbPath};Pooling=False");
         builder.UseSetting("Jwt:Key", "test-only-jwt-key-0123456789abcdef-0123456789");
-        builder.UseSetting("SeedDemoData", "false");
+        builder.UseSetting("Demo:Enabled", DemoEnabled ? "true" : "false");
+        builder.UseSetting("Database:MigrateOnStartup", "true"); // CR-010
         builder.UseSetting("RateLimiting:Auth:PermitLimit", AuthPermitLimit.ToString());
     }
 
@@ -59,17 +63,19 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
 
     internal static StringContent Json(string json) => new(json, Encoding.UTF8, "application/json");
 
-    internal static string RegisterJson(string email, string roleJson, string address = "12 MG Road, Pune") =>
-        $$"""{"fullName":"Test Person","email":"{{email}}","phone":"9000000123","password":"Secret@123","role":{{roleJson}},"address":"{{address}}","skills":["Bathing"]}""";
+    internal static string RegisterJson(string email, string roleJson, string line = "12 MG Road", string locality = "Camp",
+        string city = "Pune", string pincode = "411001", string country = "India") =>
+        $$"""{"fullName":"Test Person","email":"{{email}}","phone":"9000000123","password":"Secret@123","role":{{roleJson}},"country":"{{country}}","addressLine":"{{line}}","locality":"{{locality}}","city":"{{city}}","pincode":"{{pincode}}","skills":["Bathing"]}""";
 
     internal static string Unique(string prefix) => $"{prefix}-{Guid.NewGuid():N}@x.com";
 
     /// <summary>Registers a user in a fresh browser-like client; the session lives in that client's cookies.</summary>
-    private async Task<(HttpClient Client, int Id)> Register(string role, string? address = null)
+    private async Task<(HttpClient Client, int Id)> Register(string role, string line = "12 MG Road", string locality = "Camp",
+        string city = "Pune", string pincode = "411001")
     {
         var client = _factory.Browser();
         var res = await client.PostAsync("/api/auth/register",
-            Json(RegisterJson(Unique(role.ToLowerInvariant()), $"\"{role}\"", address ?? "12 MG Road, Pune")));
+            Json(RegisterJson(Unique(role.ToLowerInvariant()), $"\"{role}\"", line, locality, city, pincode)));
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement;
         return (client, doc.GetProperty("id").GetInt32());
@@ -94,7 +100,7 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var s = new ServiceOffering { Category = ServiceCategory.Bathing, Name = "Assisted Bath", Description = "d", DurationMinutes = 60, Price = 499 };
+        var s = new ServiceOffering { Category = ServiceCategory.Bathing, Name = "Assisted Bath", Description = "d", DurationMinutes = 60, PriceInr = 499, PriceAed = 129 };
         db.Services.Add(s);
         await db.SaveChangesAsync();
         return s.Id;
@@ -138,7 +144,7 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
     public async Task IntegerEnumInsideAList_IsRejected()
     {
         // Integer enums are refused everywhere in JSON bodies, not only for 'role' (here: skills: [0]).
-        var body = """{"fullName":"Test Person","email":"cg-int@x.com","phone":"9000000123","password":"Secret@123","role":"Caregiver","skills":[0]}""";
+        var body = """{"fullName":"Test Person","email":"cg-int@x.com","phone":"9000000123","password":"Secret@123","role":"Caregiver","country":"India","skills":[0]}""";
         var res = await _client.PostAsync("/api/auth/register", Json(body));
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
     }
@@ -175,7 +181,7 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
     public async Task OpenJobs_UnverifiedCaregiverForbidden_VerifiedSeesReducedShape_CancelRemovesAccess()
     {
         var serviceId = await SeedService();
-        var (elder, _) = await Register("Elder", "12 MG Road, Kothrud, Pune");
+        var (elder, _) = await Register("Elder", "Flat 4B, 12 MG Road", "Kothrud", "Pune", "411038");
         var when = DateTime.UtcNow.AddDays(2).ToString("O");
         var create = await elder.PostAsync("/api/bookings",
             Json($$"""{"serviceId":{{serviceId}},"scheduledAt":"{{when}}","notes":"Diabetic, uses walker"}"""));
@@ -194,12 +200,16 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.OK, open.StatusCode);
         var openJson = await open.Content.ReadAsStringAsync();
         var job = JsonDocument.Parse(openJson).RootElement.EnumerateArray().Single(j => j.GetProperty("id").GetInt32() == bookingId);
-        Assert.Equal("Pune", job.GetProperty("area").GetString());
-        // Only id, service, status, scheduled time and area.
-        Assert.Equal(new[] { "area", "id", "scheduledAt", "service", "status" },
+        Assert.Equal("Kothrud, Pune", job.GetProperty("area").GetString()); // CR-013
+        // Only id, service, status, scheduled time, area and the job's price (CR-018).
+        Assert.Equal(new[] { "area", "id", "price", "scheduledAt", "service", "status" },
             job.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray());
         Assert.DoesNotContain("Test Person", openJson); // elder's name
-        Assert.DoesNotContain("MG Road", openJson);
+        Assert.DoesNotContain("MG Road", openJson);   // address line
+        Assert.DoesNotContain("Flat 4B", openJson);
+        Assert.DoesNotContain("411038", openJson);    // PIN code
+        Assert.DoesNotContain("addressLine", openJson);
+        Assert.DoesNotContain("pincode", openJson);
         Assert.DoesNotContain("9000000123", openJson);
         Assert.DoesNotContain("Diabetic", openJson);
 
@@ -209,7 +219,8 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
         var mine = await cg.GetStringAsync("/api/bookings/mine");
         var assigned = JsonDocument.Parse(mine).RootElement.EnumerateArray().Single();
         Assert.Equal("9000000123", assigned.GetProperty("elderPhone").GetString());
-        Assert.Equal("12 MG Road, Kothrud, Pune", assigned.GetProperty("address").GetString());
+        Assert.Equal("Flat 4B, 12 MG Road, Kothrud, Pune 411038", assigned.GetProperty("address").GetString());
+        Assert.Equal("411038", assigned.GetProperty("pincode").GetString());
 
         // Elder cancels: caregiver loses the booking entirely; elder still sees it as cancelled.
         var cancel = await elder.PostAsync($"/api/bookings/{bookingId}/cancel", null);
@@ -218,5 +229,112 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
         Assert.Equal(0, JsonDocument.Parse(afterCancel).RootElement.GetArrayLength());
         var elderView = await elder.GetStringAsync("/api/bookings/mine");
         Assert.Equal("Cancelled", JsonDocument.Parse(elderView).RootElement.EnumerateArray().Single().GetProperty("status").GetString());
+    }
+
+    // ---------- CR-013 (registration) ----------
+
+    [Theory]
+    [InlineData("12 MG Road", "Camp", "Pune", "4110")]    // bad PIN code
+    [InlineData("12 MG Road", "Camp", "Pune", "abcdef")]
+    [InlineData("", "Camp", "Pune", "411001")]           // missing house / street
+    [InlineData("12 MG Road", "", "Pune", "411001")]     // missing locality
+    [InlineData("12 MG Road", "Camp", "", "411001")]     // missing city
+    public async Task RegisterElder_WithBadOrMissingAddress_Is400(string line, string locality, string city, string pincode)
+    {
+        var res = await _client.PostAsync("/api/auth/register", Json(RegisterJson(Unique("addr"), "\"Elder\"", line, locality, city, pincode)));
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task RegisterCaregiver_WithoutAddress_IsAllowed()
+    {
+        var res = await _client.PostAsync("/api/auth/register", Json(RegisterJson(Unique("cgaddr"), "\"Caregiver\"", "", "", "", "")));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task RegisterElder_ProfileHasStructuredAddress()
+    {
+        var (elder, _) = await Register("Elder", " 9 Hill Rd ", " Baner ", " Pune ", "411045");
+        var me = JsonDocument.Parse(await elder.GetStringAsync("/api/auth/me")).RootElement;
+        Assert.Equal("9 Hill Rd", me.GetProperty("addressLine").GetString());
+        Assert.Equal("Baner", me.GetProperty("locality").GetString());
+        Assert.Equal("Pune", me.GetProperty("city").GetString());
+        Assert.Equal("411045", me.GetProperty("pincode").GetString());
+    }
+
+    // ---------- CR-018 (registration) ----------
+
+    [Fact]
+    public async Task RegisterUaeElder_WithoutPin_IsAccepted_AndUsesAed()
+    {
+        var client = _factory.Browser();
+        var res = await client.PostAsync("/api/auth/register",
+            Json(RegisterJson(Unique("uae"), "\"Elder\"", "Villa 14, Street 7", "Al Barsha 2", "Dubai", "", "UAE")));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var me = JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal("UAE", me.GetProperty("country").GetString());
+        Assert.Equal("AED", me.GetProperty("currency").GetString());
+        Assert.Equal("", me.GetProperty("pincode").GetString());
+    }
+
+    [Fact]
+    public async Task RegisterIndiaElder_WithoutPin_IsRejected()
+    {
+        var res = await _client.PostAsync("/api/auth/register", Json(RegisterJson(Unique("inpin"), "\"Elder\"", "12 MG Road", "Camp", "Pune", "", "India")));
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("\"Oman\"")]
+    [InlineData("\"5\"")]
+    [InlineData("1")]
+    [InlineData("null")]
+    public async Task Register_WithMissingOrUnknownCountry_Is400(string countryJson)
+    {
+        var json = RegisterJson(Unique("country"), "\"Caregiver\"").Replace("\"country\":\"India\"", $"\"country\":{countryJson}");
+        var res = await _client.PostAsync("/api/auth/register", Json(json));
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("9876543210", true)]
+    [InlineData("+91 98765 43210", true)]
+    [InlineData("+971 50 123 4567", true)]
+    [InlineData("050-123-4567", true)]
+    [InlineData("+44 7700 900123", false)]
+    [InlineData("12345", false)]
+    [InlineData("call me", false)]
+    public async Task Register_PhoneFormats(string phone, bool ok)
+    {
+        var json = RegisterJson(Unique("phone"), "\"Caregiver\"").Replace("\"phone\":\"9000000123\"", $"\"phone\":\"{phone}\"");
+        var res = await _client.PostAsync("/api/auth/register", Json(json));
+        Assert.Equal(ok ? HttpStatusCode.OK : HttpStatusCode.BadRequest, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task ServicesList_ReturnsPricesWithCurrency()
+    {
+        await SeedService();
+        var json = JsonDocument.Parse(await _client.GetStringAsync("/api/services")).RootElement;
+        var prices = json.EnumerateArray().First().GetProperty("prices").EnumerateArray()
+            .Select(p => (p.GetProperty("currency").GetString(), p.GetProperty("amount").GetDecimal())).ToList();
+        Assert.Equal(new[] { ("INR", 499m), ("AED", 129m) }, prices);
+    }
+
+    // ---------- CR-020 ----------
+
+    [Fact]
+    public async Task Config_ExposesDemoFlag_OffByDefault()
+    {
+        var json = JsonDocument.Parse(await _client.GetStringAsync("/api/config")).RootElement;
+        Assert.False(json.GetProperty("demoMode").GetBoolean());
+    }
+
+    [Fact]
+    public async Task UnknownApiPath_Is404_NotTheSpaPage()
+    {
+        var res = await _client.GetAsync("/api/does-not-exist");
+        Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
     }
 }

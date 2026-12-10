@@ -4,6 +4,9 @@ public enum UserRole { Elder, Caregiver, Admin }
 
 public enum ServiceCategory { Bathing, Nursing, HelpingHand }
 
+/// <summary>CR-018: launch markets.</summary>
+public enum Country { India, UAE }
+
 public enum BookingStatus { Requested, Accepted, InProgress, Completed, Cancelled }
 
 public class User
@@ -14,7 +17,12 @@ public class User
     public string Phone { get; set; } = "";
     public string PasswordHash { get; set; } = "";
     public UserRole Role { get; set; }
-    public string Address { get; set; } = "";
+    public Country Country { get; set; } = Country.India; // CR-018
+    // CR-013: structured address. AddressLine is private; Locality + City form the coarse "area".
+    public string AddressLine { get; set; } = "";
+    public string Locality { get; set; } = "";
+    public string City { get; set; } = "";
+    public string Pincode { get; set; } = "";
     public string EmergencyContact { get; set; } = "";
     // Caregiver-only fields
     public string Skills { get; set; } = "";          // comma separated ServiceCategory names
@@ -35,7 +43,9 @@ public class ServiceOffering
     public string Name { get; set; } = "";
     public string Description { get; set; } = "";
     public int DurationMinutes { get; set; }
-    public decimal Price { get; set; }
+    // CR-018: one price per launch market (two columns; see hand-off for why not a price table yet).
+    public decimal PriceInr { get; set; }
+    public decimal PriceAed { get; set; }
     public bool IsActive { get; set; } = true;
 }
 
@@ -49,7 +59,15 @@ public class Booking
     public int? CaregiverId { get; set; }
     public User? Caregiver { get; set; }
     public DateTime ScheduledAt { get; set; }
-    public string Address { get; set; } = "";
+    // CR-018: country of the visit (from the elder) and the price/currency agreed at booking time.
+    public Country Country { get; set; } = Country.India;
+    public decimal Price { get; set; }
+    public string Currency { get; set; } = "INR";
+    // CR-013: structured address of the visit (defaults to the elder's profile address).
+    public string AddressLine { get; set; } = "";
+    public string Locality { get; set; } = "";
+    public string City { get; set; } = "";
+    public string Pincode { get; set; } = "";
     public string Notes { get; set; } = "";
     public BookingStatus Status { get; set; } = BookingStatus.Requested;
     public int? Rating { get; set; }

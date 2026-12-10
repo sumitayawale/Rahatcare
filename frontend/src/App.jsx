@@ -9,6 +9,13 @@ import MyBookings from './pages/MyBookings'
 import CaregiverDashboard from './pages/CaregiverDashboard'
 import AdminDashboard from './pages/AdminDashboard'
 
+/** CR-020: hosted demos hold demo data only. */
+function DemoBanner() {
+  const { demoMode } = useAuth()
+  if (!demoMode) return null
+  return <div className="demo-banner" role="note">Demo version — please don't enter real personal or health details.</div>
+}
+
 function RequireRole({ role, children }) {
   const { user, loading } = useAuth()
   if (loading) return <p className="muted" role="status">Loading…</p>
@@ -21,6 +28,7 @@ export default function App() {
   return (
     <>
       <Navbar />
+      <DemoBanner />
       <main className="container">
         <Routes>
           <Route path="/" element={<Home />} />
@@ -33,7 +41,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-      <footer className="footer">SahayCare · Care at home, with dignity</footer>
+      <footer className="footer">RahatCare · Care at home, with dignity · India &amp; UAE</footer>
     </>
   )
 }

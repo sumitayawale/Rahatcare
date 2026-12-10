@@ -189,7 +189,7 @@ public class PasswordRuleTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [InlineData("Demo@123", true)]    // demo password stays valid
     public async Task Register_EnforcesPasswordRules(string password, bool ok)
     {
-        var json = $$"""{"fullName":"Test Person","email":"{{Unique("pw")}}","phone":"9000000123","password":"{{password}}","role":"Elder","address":"1 Road, Pune"}""";
+        var json = $$"""{"fullName":"Test Person","email":"{{Unique("pw")}}","phone":"9000000123","password":"{{password}}","role":"Elder","country":"India","addressLine":"1 Road","locality":"Camp","city":"Pune","pincode":"411001"}""";
         var res = await factory.Browser().PostAsync("/api/auth/register", Json(json));
         Assert.Equal(ok ? HttpStatusCode.OK : HttpStatusCode.BadRequest, res.StatusCode);
     }

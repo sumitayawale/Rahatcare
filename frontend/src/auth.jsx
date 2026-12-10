@@ -10,10 +10,12 @@ export function AuthProvider({ children }) {
   const navigate = useNavigate()
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [demoMode, setDemoMode] = useState(false)
 
   useEffect(() => {
     localStorage.removeItem('token') // clean up what older versions of the app stored
     localStorage.removeItem('user')
+    api('/config').then(c => setDemoMode(!!c?.demoMode)).catch(() => setDemoMode(false)) // CR-020
     api('/auth/me', { quiet401: true }).then(setUser).catch(() => setUser(null)).finally(() => setLoading(false))
   }, [])
 
@@ -36,7 +38,7 @@ export function AuthProvider({ children }) {
     setUser(null)
   }, [])
 
-  return <AuthContext.Provider value={{ user, loading, login, register, logout }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ user, loading, demoMode, login, register, logout }}>{children}</AuthContext.Provider>
 }
 
 export const useAuth = () => useContext(AuthContext)

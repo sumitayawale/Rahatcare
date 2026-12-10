@@ -52,13 +52,19 @@ public class BookingService(AppDbContext db, TimeProvider clock)
         if (when > Now.AddDays(MaxDaysAhead))
             throw new BookingException($"Bookings can be made up to {MaxDaysAhead} days ahead");
 
-        var address = string.IsNullOrWhiteSpace(req.Address) ? elder.Address : req.Address.Trim();
-        if (string.IsNullOrWhiteSpace(address)) throw new BookingException("An address is required");
+        // CR-013: either all address parts are given, or none (then the elder's profile address is used).
+        // CR-018: the visit is in the elder's country; PIN code rules follow that country.
+        var address = AddressRules.IsEmpty(req.AddressLine, req.Locality, req.City)
+            ? AddressRules.Normalize(elder.Country, elder.AddressLine, elder.Locality, elder.City, elder.Pincode)
+            : AddressRules.Normalize(elder.Country, req.AddressLine, req.Locality, req.City, req.Pincode);
 
         var booking = new Booking
         {
             ElderId = elderId, ServiceOfferingId = service.Id, ScheduledAt = when,
-            Address = address, Notes = req.Notes?.Trim() ?? "", CreatedAt = Now,
+            // CR-018: snapshot price and currency so later price changes don't alter this booking.
+            Country = elder.Country, Price = Money.PriceFor(service, elder.Country), Currency = Money.CurrencyFor(elder.Country),
+            AddressLine = address.AddressLine, Locality = address.Locality, City = address.City, Pincode = address.Pincode,
+            Notes = req.Notes?.Trim() ?? "", CreatedAt = Now,
         };
         db.Bookings.Add(booking);
         await db.SaveChangesAsync();
@@ -82,7 +88,8 @@ public class BookingService(AppDbContext db, TimeProvider clock)
         var cg = await VerifiedCaregiver(caregiverId);
         var skills = cg.SkillList.ToList();
         return await WithDetails()
-            .Where(b => b.Status == BookingStatus.Requested && b.CaregiverId == null && skills.Contains(b.Service!.Category))
+            .Where(b => b.Status == BookingStatus.Requested && b.CaregiverId == null && skills.Contains(b.Service!.Category)
+                        && b.Country == cg.Country) // CR-018: only jobs in the caregiver's own country
             .OrderBy(b => b.ScheduledAt).ToListAsync();
     }
 
@@ -91,6 +98,7 @@ public class BookingService(AppDbContext db, TimeProvider clock)
         var cg = await VerifiedCaregiver(caregiverId);
         var b = await GetAsync(bookingId);
         if (!cg.SkillList.Contains(b.Service!.Category)) throw new BookingException("This service is not in your skills", 403);
+        if (b.Country != cg.Country) throw new BookingException("This job is in another country", 403); // CR-018
         if (b.Status is BookingStatus.Accepted or BookingStatus.InProgress or BookingStatus.Completed)
             throw new BookingException(AlreadyAccepted, 409);
         Require(b, BookingStatus.Requested);

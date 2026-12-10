@@ -28,15 +28,15 @@ public class ConcurrencyTests : IDisposable
         var caregiverIds = new List<int>();
         using (var db = NewDb())
         {
-            db.Database.EnsureCreated();
-            var svc = new ServiceOffering { Category = ServiceCategory.Bathing, Name = "Bath", Description = "d", DurationMinutes = 60, Price = 1 };
-            var elder = new User { FullName = "E", Email = "e@x.com", Role = UserRole.Elder, Address = "1 Road, Pune" };
+            db.Database.Migrate();
+            var svc = new ServiceOffering { Category = ServiceCategory.Bathing, Name = "Bath", Description = "d", DurationMinutes = 60, PriceInr = 1, PriceAed = 129 };
+            var elder = new User { FullName = "E", Email = "e@x.com", Role = UserRole.Elder, AddressLine = "1 Road", Locality = "Camp", City = "Pune", Pincode = "411001" };
             var cgs = Enumerable.Range(0, racers).Select(i => new User
                 { FullName = $"C{i}", Email = $"c{i}@x.com", Role = UserRole.Caregiver, Skills = "Bathing", IsVerified = true }).ToList();
             db.AddRange(svc, elder); db.AddRange(cgs);
             db.SaveChanges();
             var b = await new BookingService(db, TimeProvider.System)
-                .CreateAsync(elder.Id, new CreateBookingRequest(svc.Id, DateTime.UtcNow.AddDays(1), null, null));
+                .CreateAsync(elder.Id, new CreateBookingRequest(svc.Id, DateTime.UtcNow.AddDays(1), null, null, null, null, null));
             bookingId = b.Id;
             caregiverIds.AddRange(cgs.Select(c => c.Id));
         }

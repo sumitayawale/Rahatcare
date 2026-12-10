@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth, homeFor } from '../auth'
-import { CATEGORY_LABEL } from '../api'
+import { CATEGORY_LABEL, COUNTRIES } from '../api'
 import Alert from '../components/Alert'
 
 export default function Register() {
@@ -10,19 +10,22 @@ export default function Register() {
   const [params] = useSearchParams()
   const [form, setForm] = useState({
     role: params.get('role') === 'Caregiver' ? 'Caregiver' : 'Elder',
-    fullName: '', email: '', phone: '', password: '', address: '', emergencyContact: '', skills: [], bio: '',
+    country: 'India',
+    fullName: '', email: '', phone: '', password: '', addressLine: '', locality: '', city: '', pincode: '', emergencyContact: '', skills: [], bio: '',
   })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const set = key => e => setForm({ ...form, [key]: e.target.value })
   const toggleSkill = s => setForm({ ...form, skills: form.skills.includes(s) ? form.skills.filter(x => x !== s) : [...form.skills, s] })
   const isCaregiver = form.role === 'Caregiver'
+  const isIndia = form.country === 'India'
 
   const submit = async e => {
     e.preventDefault()
     if (isCaregiver && form.skills.length === 0) return setError('Please pick at least one service you can provide.')
     setBusy(true); setError('')
-    try { navigate(homeFor((await register(form)).role)) }
+    // CR-018: the UAE has no PIN codes, so none is sent for UAE addresses.
+    try { navigate(homeFor((await register({ ...form, pincode: isIndia ? form.pincode : '' })).role)) }
     catch (err) { setError(err.message) }
     finally { setBusy(false) }
   }
@@ -39,14 +42,37 @@ export default function Register() {
       <form onSubmit={submit} className="form">
         <label>Full name<input required minLength={2} value={form.fullName} onChange={set('fullName')} /></label>
         <label>Email<input type="email" required value={form.email} onChange={set('email')} /></label>
-        <label>Phone<input type="tel" required value={form.phone} onChange={set('phone')} /></label>
+        {/* CR-018: launch markets India and UAE; prices and currency follow the country. */}
+        <fieldset>
+          <legend>Where do you live?</legend>
+          <div className="segmented" role="radiogroup" aria-label="Country">
+            {Object.entries(COUNTRIES).map(([c, { label }]) => (
+              <button type="button" key={c} role="radio" aria-checked={form.country === c} className={form.country === c ? 'active' : ''}
+                onClick={() => setForm({ ...form, country: c })}>{label}</button>
+            ))}
+          </div>
+        </fieldset>
+        <label>Phone<input type="tel" required value={form.phone} onChange={set('phone')} aria-describedby="phone-hint"
+          placeholder={isIndia ? 'e.g. 98765 43210' : 'e.g. +971 50 123 4567'} /></label>
+        <p className="muted" id="phone-hint">Mobile number, with or without {isIndia ? '+91' : '+971'}.</p>
         <label>Password
           <input type="password" required minLength={8} pattern="(?=.*[A-Za-z])(?=.*\d).{8,}" aria-describedby="pw-hint"
             title="At least 8 characters, with a letter and a number" value={form.password} onChange={set('password')} />
         </label>
         <p className="muted" id="pw-hint">At least 8 characters, with at least one letter and one number.</p>
         {!isCaregiver && <>
-          <label>Home address<textarea required rows={2} value={form.address} onChange={set('address')} /></label>
+          {/* CR-013: structured address. Only the area and city are shown to caregivers before they accept a job. */}
+          <fieldset>
+            <legend>Home address</legend>
+            <label>House / flat / street<input required maxLength={200} autoComplete="street-address" value={form.addressLine} onChange={set('addressLine')} /></label>
+            <label>{isIndia ? 'Area / locality' : 'Area / community'}<input required maxLength={80}
+              placeholder={isIndia ? 'e.g. Kothrud' : 'e.g. Al Barsha 2'} value={form.locality} onChange={set('locality')} /></label>
+            <label>{isIndia ? 'City' : 'City / emirate'}<input required maxLength={80} autoComplete="address-level2"
+              placeholder={isIndia ? 'e.g. Pune' : 'e.g. Dubai'} value={form.city} onChange={set('city')} /></label>
+            {isIndia && <label>PIN code<input required inputMode="numeric" pattern="\d{6}" maxLength={6} autoComplete="postal-code" title="6 digits"
+              value={form.pincode} onChange={set('pincode')} /></label>}
+            <p className="muted">Caregivers see only your area and city until they accept a visit.</p>
+          </fieldset>
           <label>Emergency contact (name & phone)<input value={form.emergencyContact} onChange={set('emergencyContact')} /></label>
         </>}
         {isCaregiver && <>

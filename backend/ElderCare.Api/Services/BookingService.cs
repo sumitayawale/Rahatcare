@@ -5,20 +5,33 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ElderCare.Api.Services;
 
-/// <summary>Thrown for business-rule violations; mapped to HTTP 400/403/404 by the controllers.</summary>
+/// <summary>Thrown for business-rule violations; mapped to HTTP 400/403/404/409 by the controllers.</summary>
 public class BookingException(string message, int statusCode = 400) : Exception(message)
 {
     public int StatusCode { get; } = statusCode;
 }
 
+/// <summary>Result of verifying or revoking a caregiver (CR-004).</summary>
+public record CaregiverVerificationResult(User Caregiver, int ReturnedToOpen, int InProgress);
+
 /// <summary>
 /// Booking lifecycle: Requested -> Accepted -> InProgress -> Completed.
 /// Elders may cancel while Requested/Accepted; a caregiver may release an Accepted booking back to Requested.
+/// CR-003: every state change is a single conditional UPDATE (status + owner in the WHERE clause), so two
+/// concurrent requests can never both win, and a stale read can never overwrite a newer state.
+/// Reads are no-tracking so each call sees the current database state.
 /// </summary>
 public class BookingService(AppDbContext db, TimeProvider clock)
 {
+    public const int StartWindowMinutes = 30;   // CR-005
+    public const int MaxDaysAhead = 90;         // CR-006
+    public const string AlreadyAccepted = "Another caregiver has already accepted this job";
+    public const string ChangedMeanwhile = "This booking was just changed by someone else. Please refresh and try again.";
+
+    private DateTime Now => clock.GetUtcNow().UtcDateTime;
+
     private IQueryable<Booking> WithDetails() =>
-        db.Bookings.Include(b => b.Service).Include(b => b.Elder).Include(b => b.Caregiver);
+        db.Bookings.AsNoTracking().Include(b => b.Service).Include(b => b.Elder).Include(b => b.Caregiver);
 
     public async Task<Booking> CreateAsync(int elderId, CreateBookingRequest req)
     {
@@ -26,9 +39,18 @@ public class BookingService(AppDbContext db, TimeProvider clock)
         if (elder.Role != UserRole.Elder) throw new BookingException("Only elders (or their family accounts) can book services", 403);
         var service = await db.Services.FirstOrDefaultAsync(s => s.Id == req.ServiceId && s.IsActive)
                       ?? throw new BookingException("Service not found", 404);
-        var when = DateTime.SpecifyKind(req.ScheduledAt, DateTimeKind.Utc);
-        if (when < clock.GetUtcNow().UtcDateTime.AddMinutes(30))
+
+        // CR-006: never guess the time zone.
+        var when = req.ScheduledAt.Kind switch
+        {
+            DateTimeKind.Utc => req.ScheduledAt,
+            DateTimeKind.Local => req.ScheduledAt.ToUniversalTime(),
+            _ => throw new BookingException("Please include a time zone with the booking time"),
+        };
+        if (when < Now.AddMinutes(30))
             throw new BookingException("Please choose a time at least 30 minutes from now");
+        if (when > Now.AddDays(MaxDaysAhead))
+            throw new BookingException($"Bookings can be made up to {MaxDaysAhead} days ahead");
 
         var address = string.IsNullOrWhiteSpace(req.Address) ? elder.Address : req.Address.Trim();
         if (string.IsNullOrWhiteSpace(address)) throw new BookingException("An address is required");
@@ -36,7 +58,7 @@ public class BookingService(AppDbContext db, TimeProvider clock)
         var booking = new Booking
         {
             ElderId = elderId, ServiceOfferingId = service.Id, ScheduledAt = when,
-            Address = address, Notes = req.Notes?.Trim() ?? "", CreatedAt = clock.GetUtcNow().UtcDateTime,
+            Address = address, Notes = req.Notes?.Trim() ?? "", CreatedAt = Now,
         };
         db.Bookings.Add(booking);
         await db.SaveChangesAsync();
@@ -50,30 +72,40 @@ public class BookingService(AppDbContext db, TimeProvider clock)
     {
         UserRole.Elder => await WithDetails().Where(b => b.ElderId == userId).OrderByDescending(b => b.ScheduledAt).ToListAsync(),
         UserRole.Caregiver => await WithDetails().Where(b => b.CaregiverId == userId).OrderBy(b => b.ScheduledAt).ToListAsync(),
-        _ => await WithDetails().OrderByDescending(b => b.CreatedAt).ToListAsync(),
+        UserRole.Admin => await WithDetails().OrderByDescending(b => b.CreatedAt).ToListAsync(),
+        _ => throw new BookingException("Your account does not have access to bookings", 403), // CR-001: never fall through to admin view
     };
 
-    /// <summary>Open requests matching the caregiver's skills.</summary>
+    /// <summary>Open requests matching the caregiver's skills. CR-002: verified caregivers only.</summary>
     public async Task<List<Booking>> OpenForCaregiverAsync(int caregiverId)
     {
-        var cg = await db.Users.FindAsync(caregiverId) ?? throw new BookingException("User not found", 404);
+        var cg = await VerifiedCaregiver(caregiverId);
         var skills = cg.SkillList.ToList();
         return await WithDetails()
-            .Where(b => b.Status == BookingStatus.Requested && skills.Contains(b.Service!.Category))
+            .Where(b => b.Status == BookingStatus.Requested && b.CaregiverId == null && skills.Contains(b.Service!.Category))
             .OrderBy(b => b.ScheduledAt).ToListAsync();
     }
 
     public async Task<Booking> AcceptAsync(int bookingId, int caregiverId)
     {
-        var cg = await db.Users.FindAsync(caregiverId) ?? throw new BookingException("User not found", 404);
-        if (cg.Role != UserRole.Caregiver) throw new BookingException("Only caregivers can accept bookings", 403);
-        if (!cg.IsVerified) throw new BookingException("Your profile is awaiting verification by our team", 403);
+        var cg = await VerifiedCaregiver(caregiverId);
         var b = await GetAsync(bookingId);
         if (!cg.SkillList.Contains(b.Service!.Category)) throw new BookingException("This service is not in your skills", 403);
+        if (b.Status is BookingStatus.Accepted or BookingStatus.InProgress or BookingStatus.Completed)
+            throw new BookingException(AlreadyAccepted, 409);
         Require(b, BookingStatus.Requested);
-        b.CaregiverId = caregiverId;
-        b.Status = BookingStatus.Accepted;
-        await db.SaveChangesAsync();
+
+        // CR-003: atomic claim. Only one caregiver can turn Requested+unassigned into Accepted.
+        // CR-004: the caregiver must still be verified at the moment of the update (a revoke may land after the check above).
+        var rows = await db.Bookings
+            .Where(x => x.Id == bookingId && x.Status == BookingStatus.Requested && x.CaregiverId == null)
+            .Where(IsVerifiedCaregiver(caregiverId))
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.CaregiverId, caregiverId).SetProperty(x => x.Status, BookingStatus.Accepted));
+        if (rows == 0)
+        {
+            await VerifiedCaregiver(caregiverId); // 403 if revoked meanwhile
+            throw new BookingException(AlreadyAccepted, 409);
+        }
         return await GetAsync(bookingId);
     }
 
@@ -81,10 +113,8 @@ public class BookingService(AppDbContext db, TimeProvider clock)
     {
         var b = await OwnedByCaregiver(bookingId, caregiverId);
         Require(b, BookingStatus.Accepted);
-        b.CaregiverId = null;
-        b.Caregiver = null;
-        b.Status = BookingStatus.Requested;
-        await db.SaveChangesAsync();
+        await Transition(x => x.Id == bookingId && x.CaregiverId == caregiverId && x.Status == BookingStatus.Accepted,
+            s => s.SetProperty(x => x.CaregiverId, (int?)null).SetProperty(x => x.Status, BookingStatus.Requested), verifiedCaregiverId: caregiverId);
         return await GetAsync(bookingId);
     }
 
@@ -92,29 +122,39 @@ public class BookingService(AppDbContext db, TimeProvider clock)
     {
         var b = await OwnedByCaregiver(bookingId, caregiverId);
         Require(b, BookingStatus.Accepted);
-        b.Status = BookingStatus.InProgress;
-        await db.SaveChangesAsync();
-        return b;
+        // CR-005: a visit can be started only from 30 minutes before the scheduled time.
+        var opensAt = EarliestStart(b);
+        if (Now < opensAt)
+            throw new BookingException($"You can start this visit from {opensAt:d MMM, HH:mm} UTC ({StartWindowMinutes} minutes before the scheduled time)");
+        await Transition(x => x.Id == bookingId && x.CaregiverId == caregiverId && x.Status == BookingStatus.Accepted,
+            s => s.SetProperty(x => x.Status, BookingStatus.InProgress), verifiedCaregiverId: caregiverId);
+        return await GetAsync(bookingId);
     }
+
+    public static DateTime EarliestStart(Booking b) => b.ScheduledAt.AddMinutes(-StartWindowMinutes);
 
     public async Task<Booking> CompleteAsync(int bookingId, int caregiverId)
     {
         var b = await OwnedByCaregiver(bookingId, caregiverId);
         Require(b, BookingStatus.InProgress);
-        b.Status = BookingStatus.Completed;
-        b.CompletedAt = clock.GetUtcNow().UtcDateTime;
-        await db.SaveChangesAsync();
-        return b;
+        var now = Now;
+        await Transition(x => x.Id == bookingId && x.CaregiverId == caregiverId && x.Status == BookingStatus.InProgress,
+            s => s.SetProperty(x => x.Status, BookingStatus.Completed).SetProperty(x => x.CompletedAt, now), verifiedCaregiverId: caregiverId);
+        return await GetAsync(bookingId);
     }
 
     public async Task<Booking> CancelAsync(int bookingId, int userId, UserRole role)
     {
         var b = await GetAsync(bookingId);
-        if (role != UserRole.Admin && b.ElderId != userId) throw new BookingException("Not your booking", 403);
+        if (role != UserRole.Admin && (role != UserRole.Elder || b.ElderId != userId)) throw new BookingException("Not your booking", 403);
         Require(b, BookingStatus.Requested, BookingStatus.Accepted);
-        b.Status = BookingStatus.Cancelled;
-        await db.SaveChangesAsync();
-        return b;
+        // CR-002: clearing the caregiver removes their access to the booking and the elder's details.
+        // CR-003: only cancels if still Requested/Accepted; the elder check is repeated in the WHERE clause.
+        var isAdmin = role == UserRole.Admin;
+        await Transition(x => x.Id == bookingId && (isAdmin || x.ElderId == userId)
+                              && (x.Status == BookingStatus.Requested || x.Status == BookingStatus.Accepted),
+            s => s.SetProperty(x => x.Status, BookingStatus.Cancelled).SetProperty(x => x.CaregiverId, (int?)null));
+        return await GetAsync(bookingId);
     }
 
     public async Task<Booking> RateAsync(int bookingId, int elderId, RateBookingRequest req)
@@ -123,14 +163,71 @@ public class BookingService(AppDbContext db, TimeProvider clock)
         if (b.ElderId != elderId) throw new BookingException("Not your booking", 403);
         Require(b, BookingStatus.Completed);
         if (b.Rating.HasValue) throw new BookingException("This booking has already been rated");
-        b.Rating = req.Rating;
-        b.Review = req.Review?.Trim() ?? "";
-        await db.SaveChangesAsync();
-        return b;
+        var review = req.Review?.Trim() ?? "";
+        var rows = await db.Bookings
+            .Where(x => x.Id == bookingId && x.ElderId == elderId && x.Status == BookingStatus.Completed && x.Rating == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Rating, req.Rating).SetProperty(x => x.Review, review));
+        if (rows == 0) throw new BookingException("This booking has already been rated");
+        return await GetAsync(bookingId);
     }
 
+    /// <summary>
+    /// CR-004: verify or revoke a caregiver. Revoking returns their Accepted bookings to the open pool in the
+    /// same transaction; InProgress visits are left alone but counted so operations can follow up.
+    /// </summary>
+    public async Task<CaregiverVerificationResult> SetCaregiverVerifiedAsync(int caregiverId, bool verified)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var u = await db.Users.FirstOrDefaultAsync(x => x.Id == caregiverId && x.Role == UserRole.Caregiver)
+                ?? throw new BookingException("Caregiver not found", 404);
+        u.IsVerified = verified;
+        await db.SaveChangesAsync();
+        int returned = 0, inProgress = 0;
+        if (!verified)
+        {
+            returned = await db.Bookings
+                .Where(x => x.CaregiverId == caregiverId && x.Status == BookingStatus.Accepted)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.CaregiverId, (int?)null).SetProperty(x => x.Status, BookingStatus.Requested));
+            inProgress = await db.Bookings.CountAsync(x => x.CaregiverId == caregiverId && x.Status == BookingStatus.InProgress);
+        }
+        await tx.CommitAsync();
+        return new CaregiverVerificationResult(u, returned, inProgress);
+    }
+
+    /// <summary>
+    /// Applies a state change as one conditional UPDATE; 0 rows means someone changed the booking first (409).
+    /// CR-004: for caregiver actions, the caregiver must still be verified in the same UPDATE; if that is why
+    /// nothing changed, the caller gets 403 instead.
+    /// </summary>
+    private async Task Transition(System.Linq.Expressions.Expression<Func<Booking, bool>> where,
+        System.Linq.Expressions.Expression<Func<Microsoft.EntityFrameworkCore.Query.SetPropertyCalls<Booking>, Microsoft.EntityFrameworkCore.Query.SetPropertyCalls<Booking>>> set,
+        int? verifiedCaregiverId = null)
+    {
+        var q = db.Bookings.Where(where);
+        if (verifiedCaregiverId is int cgId) q = q.Where(IsVerifiedCaregiver(cgId));
+        var rows = await q.ExecuteUpdateAsync(set);
+        if (rows > 0) return;
+        if (verifiedCaregiverId is int id) await VerifiedCaregiver(id); // 403 if revoked meanwhile
+        throw new BookingException(ChangedMeanwhile, 409);
+    }
+
+    /// <summary>Translated into the UPDATE's WHERE clause as an EXISTS sub-query.</summary>
+    private System.Linq.Expressions.Expression<Func<Booking, bool>> IsVerifiedCaregiver(int caregiverId) =>
+        _ => db.Users.Any(u => u.Id == caregiverId && u.IsVerified && u.Role == UserRole.Caregiver);
+
+    private async Task<User> VerifiedCaregiver(int caregiverId)
+    {
+        var cg = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == caregiverId)
+                 ?? throw new BookingException("User not found", 404);
+        if (cg.Role != UserRole.Caregiver) throw new BookingException("Only caregivers can do this", 403);
+        if (!cg.IsVerified) throw new BookingException("Your profile is awaiting verification by our team", 403);
+        return cg;
+    }
+
+    /// <summary>CR-004: caregiver actions on a booking require a currently verified caregiver who owns it.</summary>
     private async Task<Booking> OwnedByCaregiver(int bookingId, int caregiverId)
     {
+        await VerifiedCaregiver(caregiverId);
         var b = await GetAsync(bookingId);
         if (b.CaregiverId != caregiverId) throw new BookingException("This booking is not assigned to you", 403);
         return b;

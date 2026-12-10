@@ -4,6 +4,12 @@ import { useAuth } from '../auth'
 import Alert from '../components/Alert'
 import StatusBadge from '../components/StatusBadge'
 
+const START_WINDOW_MINUTES = 30 // CR-005: must match BookingService.StartWindowMinutes
+
+const toDate = iso => new Date(iso.endsWith('Z') ? iso : iso + 'Z')
+const timeOnly = d => d.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+/** Shows only what the server sent: full contact details only on active jobs assigned to this caregiver (CR-002). */
 function JobCard({ b, children }) {
   return (
     <div className="card booking">
@@ -12,10 +18,26 @@ function JobCard({ b, children }) {
         <StatusBadge status={b.status} />
       </div>
       <p><b>{formatDate(b.scheduledAt)}</b> · {rupees(b.service.price)} · {b.service.durationMinutes} min</p>
-      <p>👵 {b.elderName}{b.status !== 'Requested' && <> · <a href={`tel:${b.elderPhone}`}>📞 {b.elderPhone}</a></>}</p>
-      <p className="muted">📍 {b.address}</p>
+      <p>👵 {b.elderName}{b.elderPhone && <> · <a href={`tel:${b.elderPhone}`}>📞 {b.elderPhone}</a></>}</p>
+      {b.address && <p className="muted">📍 {b.address}</p>}
       {b.notes && <p className="note">📝 {b.notes}</p>}
-      {b.rating && <p>Rated {'★'.repeat(b.rating)} {b.review && `“${b.review}”`}</p>}
+      {b.rating && <p>Rated <span aria-hidden="true">{'★'.repeat(b.rating)}</span> {b.rating} out of 5 {b.review && `“${b.review}”`}</p>}
+      <div className="row">{children}</div>
+    </div>
+  )
+}
+
+/** Open request: reduced details only (service, time, area). Elder's name, address and phone appear after accepting. */
+function OpenJobCard({ j, children }) {
+  return (
+    <div className="card booking">
+      <div className="booking-head">
+        <h3>{CATEGORY_ICON[j.service.category]} {j.service.name}</h3>
+        <StatusBadge status={j.status} />
+      </div>
+      <p><b>{formatDate(j.scheduledAt)}</b> · {rupees(j.service.price)} · {j.service.durationMinutes} min</p>
+      <p>📍 {j.area || 'Area shared after you accept'}</p>
+      <p className="muted">The elder's name, full address and phone number are shown after you accept the job.</p>
       <div className="row">{children}</div>
     </div>
   )
@@ -27,18 +49,24 @@ export default function CaregiverDashboard() {
   const [open, setOpen] = useState([])
   const [mine, setMine] = useState([])
   const [error, setError] = useState('')
+  const [now, setNow] = useState(() => Date.now())
 
   const load = useCallback(async () => {
     try {
-      const [me, o, m] = await Promise.all([api('/auth/me'), api('/bookings/open'), api('/bookings/mine')])
-      setVerified(me.isVerified); setOpen(o); setMine(m)
+      const [me, m] = await Promise.all([api('/auth/me'), api('/bookings/mine')])
+      setVerified(me.isVerified); setMine(m)
+      // CR-002: open jobs are only for verified caregivers.
+      setOpen(me.isVerified ? await api('/bookings/open') : [])
     } catch (e) { setError(e.message) }
   }, [])
   useEffect(() => { load() }, [load])
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t) }, [])
 
   const act = async (id, action) => {
     setError('')
-    try { await api(`/bookings/${id}/${action}`, { method: 'POST' }); await load() } catch (e) { setError(e.message) }
+    try { await api(`/bookings/${id}/${action}`, { method: 'POST' }) }
+    catch (e) { setError(e.message) } // CR-003: e.g. "Another caregiver has already accepted this job"
+    await load() // always refresh so the list matches what really happened
   }
 
   const active = mine.filter(b => ['Accepted', 'InProgress'].includes(b.status))
@@ -51,7 +79,7 @@ export default function CaregiverDashboard() {
         <h1>My jobs</h1>
         <button className="btn btn-ghost" onClick={load}>↻ Refresh</button>
       </div>
-      {!verified && <Alert type="warning">Your profile is awaiting verification. You can see open requests, but can accept jobs only after our team verifies you.</Alert>}
+      {!verified && <Alert type="warning">Your profile is awaiting verification by our team. Jobs near you will appear here once you are verified.</Alert>}
       <Alert>{error}</Alert>
       <div className="stats">
         <div className="stat"><span>{active.length}</span>Upcoming</div>
@@ -60,26 +88,34 @@ export default function CaregiverDashboard() {
       </div>
 
       <h2>My schedule</h2>
-      {active.length === 0 && <p className="muted">No upcoming jobs. Accept one below.</p>}
+      {active.length === 0 && <p className="muted">No upcoming jobs.{verified && ' Accept one below.'}</p>}
       <div className="list">
-        {active.map(b => (
-          <JobCard key={b.id} b={b}>
-            {b.status === 'Accepted' && <>
-              <button className="btn" onClick={() => act(b.id, 'start')}>Start visit</button>
-              <button className="btn btn-ghost" onClick={() => act(b.id, 'release')}>Can't make it</button>
-            </>}
-            {b.status === 'InProgress' && <button className="btn" onClick={() => act(b.id, 'complete')}>Mark completed</button>}
-          </JobCard>
-        ))}
+        {active.map(b => {
+          // CR-005: the visit can be started from 30 minutes before the scheduled time.
+          const opensAt = new Date(toDate(b.scheduledAt).getTime() - START_WINDOW_MINUTES * 60000)
+          const tooEarly = now < opensAt.getTime()
+          return (
+            <JobCard key={b.id} b={b}>
+              {b.status === 'Accepted' && <>
+                <button className="btn" disabled={tooEarly} aria-describedby={tooEarly ? `start-hint-${b.id}` : undefined}
+                  onClick={() => act(b.id, 'start')}>Start visit</button>
+                <button className="btn btn-ghost" onClick={() => act(b.id, 'release')}>Can't make it</button>
+                {tooEarly && <p className="muted" id={`start-hint-${b.id}`}>You can start this visit from {timeOnly(opensAt)}.</p>}
+              </>}
+              {b.status === 'InProgress' && <button className="btn" onClick={() => act(b.id, 'complete')}>Mark completed</button>}
+            </JobCard>
+          )
+        })}
       </div>
 
       <h2>Open requests near you</h2>
-      {open.length === 0 && <p className="muted">No open requests matching your skills right now.</p>}
+      {!verified && <p className="muted">Open jobs will appear here once our team has verified your profile.</p>}
+      {verified && open.length === 0 && <p className="muted">No open requests matching your skills right now.</p>}
       <div className="list">
-        {open.map(b => (
-          <JobCard key={b.id} b={b}>
-            <button className="btn" disabled={!verified} onClick={() => act(b.id, 'accept')}>Accept job</button>
-          </JobCard>
+        {open.map(j => (
+          <OpenJobCard key={j.id} j={j}>
+            <button className="btn" onClick={() => act(j.id, 'accept')}>Accept job</button>
+          </OpenJobCard>
         ))}
       </div>
 

@@ -40,7 +40,11 @@ export default function Register() {
         <label>Full name<input required minLength={2} value={form.fullName} onChange={set('fullName')} /></label>
         <label>Email<input type="email" required value={form.email} onChange={set('email')} /></label>
         <label>Phone<input type="tel" required value={form.phone} onChange={set('phone')} /></label>
-        <label>Password<input type="password" required minLength={6} value={form.password} onChange={set('password')} /></label>
+        <label>Password
+          <input type="password" required minLength={8} pattern="(?=.*[A-Za-z])(?=.*\d).{8,}" aria-describedby="pw-hint"
+            title="At least 8 characters, with a letter and a number" value={form.password} onChange={set('password')} />
+        </label>
+        <p className="muted" id="pw-hint">At least 8 characters, with at least one letter and one number.</p>
         {!isCaregiver && <>
           <label>Home address<textarea required rows={2} value={form.address} onChange={set('address')} /></label>
           <label>Emergency contact (name & phone)<input value={form.emergencyContact} onChange={set('emergencyContact')} /></label>

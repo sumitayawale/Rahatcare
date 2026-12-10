@@ -17,7 +17,7 @@ export default function Navbar() {
         {user
           ? <>
               <span className="muted">Hi, {user.fullName.split(' ')[0]}</span>
-              <button className="btn btn-ghost" onClick={() => { logout(); navigate('/') }}>Log out</button>
+              <button className="btn btn-ghost" onClick={async () => { await logout(); navigate('/') }}>Log out</button>
             </>
           : <>
               <NavLink to="/login">Log in</NavLink>

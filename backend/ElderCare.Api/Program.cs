@@ -1,8 +1,10 @@
 using System.Text;
+using System.Threading.RateLimiting;
 using System.Text.Json.Serialization;
 using ElderCare.Api.Data;
 using ElderCare.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -15,6 +17,7 @@ if (string.IsNullOrWhiteSpace(jwt.Key) || jwt.Key.Length < 32)
 builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<TokenService>();
+builder.Services.AddScoped<AuthSessionService>();
 builder.Services.AddScoped<BookingService>();
 
 builder.Services.AddDbContext<AppDbContext>(o =>
@@ -29,10 +32,23 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
         ValidateIssuerSigningKey = true, IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Key)),
         ValidateLifetime = true, ClockSkew = TimeSpan.FromMinutes(1),
     };
+    // CR-009: browsers send the access token in an httpOnly cookie; an Authorization: Bearer header still wins
+    // (Swagger, tests, a future mobile app).
+    o.Events = new JwtBearerEvents
+    {
+        OnMessageReceived = ctx =>
+        {
+            if (!ctx.Request.Headers.ContainsKey("Authorization"))
+                ctx.Token = ctx.Request.Cookies[AuthSessionService.AccessCookie];
+            return Task.CompletedTask;
+        },
+    };
 });
 builder.Services.AddAuthorization();
 
-builder.Services.AddControllers().AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddControllers().AddJsonOptions(o =>
+    // CR-001: enums must be sent as names ("Elder"), never as numbers (e.g. 99), so undefined values are rejected.
+    o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
 builder.Services.AddProblemDetails();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
@@ -48,8 +64,23 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 
+// CR-007: limit login/register attempts per client IP (configurable so tests can raise it).
+var authLimit = builder.Configuration.GetSection("RateLimiting:Auth");
+var permitLimit = authLimit.GetValue("PermitLimit", 10);
+var window = TimeSpan.FromSeconds(authLimit.GetValue("WindowSeconds", 60));
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy(RateLimitPolicies.Auth, http => RateLimitPartition.GetFixedWindowLimiter(
+        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = permitLimit, Window = window, QueueLimit = 0 }));
+    o.OnRejected = (ctx, ct) => new ValueTask(Results.Problem(
+        title: "Too many attempts", statusCode: StatusCodes.Status429TooManyRequests,
+        detail: "Too many attempts, please wait a minute and try again").ExecuteAsync(ctx.HttpContext));
+});
+
 var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"];
-builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod()));
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
 var app = builder.Build();
 
@@ -63,10 +94,30 @@ using (var scope = app.Services.CreateScope())
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
-    app.UseSwaggerUI();
+    // CR-009: Swagger "Try it out" requests carry the anti-CSRF header so cookie sessions work there too.
+    app.UseSwaggerUI(c => c.UseRequestInterceptor(
+        $"(req) => {{ req.headers['{AuthSessionService.CsrfHeader}'] = '{AuthSessionService.CsrfHeaderValue}'; return req; }}"));
 }
 app.UseExceptionHandler();
 app.UseCors();
+app.UseRateLimiter();
+// CR-009 CSRF defence (with SameSite=Strict): a state-changing /api request authenticated by our cookies must
+// carry the custom header, which a cross-site form cannot send and cross-site scripts cannot send without CORS.
+app.Use(async (ctx, next) =>
+{
+    var req = ctx.Request;
+    var unsafeMethod = !(HttpMethods.IsGet(req.Method) || HttpMethods.IsHead(req.Method) || HttpMethods.IsOptions(req.Method));
+    var cookieAuth = !req.Headers.ContainsKey("Authorization")
+                     && (req.Cookies.ContainsKey(AuthSessionService.AccessCookie) || req.Cookies.ContainsKey(AuthSessionService.RefreshCookie));
+    if (unsafeMethod && cookieAuth && req.Path.StartsWithSegments("/api")
+        && req.Headers[AuthSessionService.CsrfHeader] != AuthSessionService.CsrfHeaderValue)
+    {
+        await Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Request blocked",
+            detail: "This request was blocked for your safety. Please refresh the page and try again.").ExecuteAsync(ctx);
+        return;
+    }
+    await next();
+});
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
@@ -75,3 +126,8 @@ app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 app.Run();
 
 public partial class Program;
+
+public static class RateLimitPolicies
+{
+    public const string Auth = "auth";
+}

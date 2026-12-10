@@ -22,6 +22,12 @@ export default function BookService() {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => { api('/services').then(setServices).catch(e => setError(e.message)) }, [])
+  useEffect(() => {
+    if (!selected) return
+    const onKey = e => { if (e.key === 'Escape') setSelected(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selected])
 
   const shown = category === 'All' ? services : services.filter(s => s.category === category)
 
@@ -63,9 +69,10 @@ export default function BookService() {
       </div>
 
       {selected && (
-        <div className="modal-backdrop" onClick={() => setSelected(null)}>
-          <form className="card modal form" onClick={e => e.stopPropagation()} onSubmit={book}>
-            <h2>Book: {selected.name}</h2>
+        // CR-008: clicking outside no longer closes the form (easy to do by accident); Escape or "Go back" does.
+        <div className="modal-backdrop">
+          <form className="card modal form" role="dialog" aria-modal="true" aria-labelledby="book-title" onSubmit={book}>
+            <h2 id="book-title">Book: {selected.name}</h2>
             <p className="muted">{rupees(selected.price)} — pay the caregiver after the visit</p>
             <label>Date & time<input type="datetime-local" required value={form.scheduledAt} onChange={e => setForm({ ...form, scheduledAt: e.target.value })} /></label>
             <label>Address<textarea required rows={2} value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} /></label>
@@ -74,7 +81,7 @@ export default function BookService() {
             <Alert>{error}</Alert>
             <div className="row">
               <button className="btn btn-lg" disabled={busy}>{busy ? 'Booking…' : 'Confirm booking'}</button>
-              <button type="button" className="btn btn-lg btn-ghost" onClick={() => setSelected(null)}>Cancel</button>
+              <button type="button" className="btn btn-lg btn-ghost" onClick={() => setSelected(null)}>Go back</button>
             </div>
           </form>
         </div>

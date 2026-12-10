@@ -7,7 +7,10 @@ public record RegisterRequest(
     [Required, StringLength(100, MinimumLength = 2)] string FullName,
     [Required, EmailAddress] string Email,
     [Required, Phone] string Phone,
-    [Required, StringLength(100, MinimumLength = 6)] string Password,
+    // CR-007: at least 8 characters with at least one letter and one digit.
+    [Required, StringLength(100, MinimumLength = 8, ErrorMessage = "Password must be at least 8 characters"),
+     RegularExpression(@"^(?=.*[A-Za-z])(?=.*\d).+$", ErrorMessage = "Password must include at least one letter and one number")]
+    string Password,
     [Required] UserRole Role,
     string? Address,
     string? EmergencyContact,
@@ -18,8 +21,6 @@ public record LoginRequest([Required, EmailAddress] string Email, [Required] str
 
 public record UserDto(int Id, string FullName, string Email, string Phone, string Role, string Address,
     string EmergencyContact, List<string> Skills, string Bio, bool IsVerified);
-
-public record AuthResponse(string Token, UserDto User);
 
 public record ServiceDto(int Id, string Category, string Name, string Description, int DurationMinutes, decimal Price, bool IsActive);
 
@@ -43,10 +44,19 @@ public record BookingDto(int Id, ServiceDto Service, string Status, DateTime Sch
     int ElderId, string ElderName, string ElderPhone, int? CaregiverId, string? CaregiverName, string? CaregiverPhone,
     int? Rating, string Review, DateTime CreatedAt, DateTime? CompletedAt);
 
+/// <summary>
+/// CR-002: reduced view of an open request for caregivers who have not accepted it yet.
+/// Only service, status, time and a coarse area; never the elder's name, phone, full address or notes.
+/// </summary>
+public record OpenJobDto(int Id, ServiceDto Service, string Status, DateTime ScheduledAt, string Area);
+
 public record SosRequest([StringLength(300)] string? Message);
 
 public record SosDto(int Id, int ElderId, string ElderName, string ElderPhone, string Address, string EmergencyContact,
     string Message, bool Resolved, DateTime CreatedAt);
+
+/// <summary>CR-004: verify/revoke result. InProgressBookings need manual follow-up by operations.</summary>
+public record CaregiverVerificationDto(UserDto User, int ReturnedToOpenBookings, int InProgressBookings);
 
 public record AdminStatsDto(int Elders, int Caregivers, int PendingVerifications, int OpenBookings,
     int CompletedBookings, int ActiveSos, decimal Revenue);

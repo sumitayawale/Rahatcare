@@ -18,7 +18,20 @@ export default function AdminDashboard() {
   }, [])
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t) }, [load])
 
+  const [notice, setNotice] = useState('')
   const post = async path => { try { await api(path, { method: 'POST' }); await load() } catch (e) { setError(e.message) } }
+
+  // CR-004: revoking returns the caregiver's accepted jobs to the open list; visits already in progress need follow-up.
+  const setVerified = async (c, verified) => {
+    if (!verified && !window.confirm(`Revoke ${c.fullName}? Their accepted jobs will go back to the open list.`)) return
+    setError(''); setNotice('')
+    try {
+      const r = await api(`/admin/caregivers/${c.id}/verify?verified=${verified}`, { method: 'POST' })
+      if (!verified) setNotice(`${c.fullName} revoked. ${r.returnedToOpenBookings} job(s) returned to the open list.` +
+        (r.inProgressBookings > 0 ? ` ${r.inProgressBookings} visit(s) are in progress right now — please follow up.` : ''))
+      await load()
+    } catch (e) { setError(e.message) }
+  }
 
   return (
     <>
@@ -27,6 +40,7 @@ export default function AdminDashboard() {
         <button className="btn btn-ghost" onClick={load}>↻ Refresh</button>
       </div>
       <Alert>{error}</Alert>
+      {notice && <Alert type="warning">{notice}</Alert>}
       {stats && (
         <div className="stats">
           <div className="stat"><span>{stats.elders}</span>Elders</div>
@@ -65,7 +79,7 @@ export default function AdminDashboard() {
                 <td className="muted">{c.bio}</td>
                 <td>{c.isVerified ? '✅ Verified' : '⏳ Pending'}</td>
                 <td>
-                  <button className="btn btn-sm btn-ghost" onClick={() => post(`/admin/caregivers/${c.id}/verify?verified=${!c.isVerified}`)}>
+                  <button className="btn btn-sm btn-ghost" onClick={() => setVerified(c, !c.isVerified)}>
                     {c.isVerified ? 'Revoke' : 'Verify'}
                   </button>
                 </td>

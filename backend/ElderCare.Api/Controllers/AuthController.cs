@@ -12,15 +12,15 @@ namespace ElderCare.Api.Controllers;
 [Route("api/auth")]
 public class AuthController(AppDbContext db, AuthSessionService sessions) : ApiControllerBase
 {
-    public static readonly UserRole[] SelfRegisterRoles = [UserRole.Elder, UserRole.Caregiver];
+    public static readonly UserRole[] SelfRegisterRoles = [UserRole.Elder, UserRole.Caregiver, UserRole.Family]; // CR-019: + Family
 
     [HttpPost("register"), EnableRateLimiting(RateLimitPolicies.Auth)]
     public async Task<IActionResult> Register(RegisterRequest req)
     {
         // CR-001: explicit allowlist. Admin and any undefined role value are refused.
         if (!SelfRegisterRoles.Contains(req.Role))
-            return Problem(detail: "You can sign up only as an Elder (or family member) or as a Caregiver", statusCode: 403);
-        // CR-013: elders need a full structured address; caregivers may leave it empty.
+            return Problem(detail: "You can sign up only as an Elder, a family member arranging care, or a Caregiver", statusCode: 403);
+        // CR-013: elders need a full structured address; caregivers and family members may leave it empty.
         var address = new AddressRules.Parts("", "", "", "");
         // CR-018: country is required for everyone (validated as a defined enum value by the JSON options).
         var country = req.Country ?? Country.India;
@@ -56,7 +56,8 @@ public class AuthController(AppDbContext db, AuthSessionService sessions) : ApiC
     {
         var email = req.Email.Trim().ToLowerInvariant();
         var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email);
-        if (user is null || !BCrypt.Net.BCrypt.Verify(req.Password, user.PasswordHash))
+        // CR-019: managed elders have no password and can never log in.
+        if (user is null || string.IsNullOrEmpty(user.PasswordHash) || !BCrypt.Net.BCrypt.Verify(req.Password, user.PasswordHash))
             return Problem(detail: "Email or password is incorrect", statusCode: 401);
         // CR-009: tokens go in httpOnly cookies only; the body carries just the profile.
         await sessions.SignInAsync(user, HttpContext);

@@ -9,6 +9,7 @@ const DEMO = [
   ['🇮🇳 Caregiver (Pune)', 'caregiver@rahatcare.demo'],
   ['🇦🇪 Elder (Dubai)', 'elder.dubai@rahatcare.demo'],
   ['🇦🇪 Caregiver (Dubai)', 'caregiver.dubai@rahatcare.demo'],
+  ['🇦🇪 Family in Dubai, mother in Pune', 'family.dubai@rahatcare.demo'], // CR-019
 ]
 
 export default function Login() {

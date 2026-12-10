@@ -19,6 +19,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<AuthSessionService>();
 builder.Services.AddScoped<BookingService>();
+builder.Services.AddScoped<FamilyService>();     // CR-019
+builder.Services.AddScoped<CarePlanService>();   // CR-019
 
 builder.Services.AddDbContext<AppDbContext>(o =>
     o.UseSqlite(builder.Configuration.GetConnectionString("Default") ?? "Data Source=eldercare.db"));

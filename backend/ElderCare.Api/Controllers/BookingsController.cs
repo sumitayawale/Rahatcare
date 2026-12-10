@@ -16,7 +16,7 @@ public class BookingsController(BookingService bookings) : ApiControllerBase
     public Task<IActionResult> Create(CreateBookingRequest req) =>
         Run(async () => (await bookings.CreateAsync(CurrentUserId, req)).ToDto(CurrentUserId, CurrentRole));
 
-    /// <summary>Elder: own bookings. Caregiver: assigned jobs. Admin: everything.</summary>
+    /// <summary>Elder: own bookings. Family: bookings of the elders they manage. Caregiver: assigned jobs. Admin: everything.</summary>
     [HttpGet("mine")]
     public Task<IActionResult> Mine() =>
         Run(async () =>
@@ -46,11 +46,11 @@ public class BookingsController(BookingService bookings) : ApiControllerBase
     public Task<IActionResult> Complete(int id) =>
         Run(async () => (await bookings.CompleteAsync(id, CurrentUserId)).ToDto(CurrentUserId, CurrentRole));
 
-    [Authorize(Roles = "Elder,Admin"), HttpPost("{id:int}/cancel")]
+    [Authorize(Roles = "Elder,Admin,Family"), HttpPost("{id:int}/cancel")]
     public Task<IActionResult> Cancel(int id) =>
         Run(async () => (await bookings.CancelAsync(id, CurrentUserId, CurrentRole)).ToDto(CurrentUserId, CurrentRole));
 
-    [Authorize(Roles = "Elder"), HttpPost("{id:int}/rate")]
+    [Authorize(Roles = "Elder,Family"), HttpPost("{id:int}/rate")]
     public Task<IActionResult> Rate(int id, RateBookingRequest req) =>
-        Run(async () => (await bookings.RateAsync(id, CurrentUserId, req)).ToDto(CurrentUserId, CurrentRole));
+        Run(async () => (await bookings.RateAsync(id, CurrentUserId, req, CurrentRole)).ToDto(CurrentUserId, CurrentRole));
 }

@@ -1,0 +1,299 @@
+using ElderCare.Api.Controllers;
+using ElderCare.Api.Data;
+using ElderCare.Api.Domain;
+using ElderCare.Api.Dtos;
+using ElderCare.Api.Services;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+
+namespace ElderCare.Tests;
+
+/// <summary>CR-019: managed elders, care plan coverage, monthly allowance and plan administration (service level).</summary>
+public class CarePlanTests : IDisposable
+{
+    private readonly SqliteConnection _conn = new("Data Source=:memory:");
+    private readonly AppDbContext _db;
+    private readonly FakeClock _clock = new(new DateTimeOffset(2026, 12, 10, 6, 0, 0, TimeSpan.Zero));
+    private readonly BookingService _bookings;
+    private readonly CarePlanService _plans;
+    private readonly FamilyService _family;
+    private readonly User _familyUser, _otherFamily, _caregiver;
+    private readonly ServiceOffering _nurse, _companion, _other;
+    private readonly CarePlan _plan;
+
+    public CarePlanTests()
+    {
+        _conn.Open();
+        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_conn).Options);
+        _db.Database.Migrate(); // the plan and the services come from the migrations
+        _plan = _db.CarePlans.Include(p => p.Items).Single();
+        _nurse = _db.Services.Single(s => s.Name == "Nurse Home Visit (vitals & medicines)");
+        _companion = _db.Services.Single(s => s.Name == "Companion Walk & Chat");
+        _other = _db.Services.First(s => s.Id != _nurse.Id && s.Id != _companion.Id);
+        _familyUser = new User { FullName = "Omar", Email = "f@x.com", Phone = "+971 50 000 0004", Role = UserRole.Family, Country = Country.UAE };
+        _otherFamily = new User { FullName = "Other", Email = "f2@x.com", Phone = "+971 50 000 0005", Role = UserRole.Family, Country = Country.UAE };
+        _caregiver = new User { FullName = "C", Email = "c@x.com", Role = UserRole.Caregiver, Skills = "Bathing,Nursing,HelpingHand", IsVerified = true };
+        _db.AddRange(_familyUser, _otherFamily, _caregiver);
+        _db.SaveChanges();
+        _bookings = new BookingService(_db, _clock);
+        _plans = new CarePlanService(_db, _clock);
+        _family = new FamilyService(_db, _clock);
+    }
+
+    public void Dispose() { _db.Dispose(); _conn.Dispose(); }
+
+    private static UpsertManagedElderRequest PuneMother(string? emergency = null) =>
+        new("Shabana", "9000000005", Country.India, "Flat 3B, Rose Apts", "Kothrud", "Pune", "411038", emergency, "Uses a walking stick");
+
+    private DateTime Day(int n) => _clock.Now.UtcDateTime.AddDays(n);
+
+    private Task<Booking> BookFor(User elder, ServiceOffering s, DateTime when) =>
+        _bookings.CreateAsync(elder.Id, new CreateBookingRequest(s.Id, when, null, null, null, null, null), _familyUser.Id);
+
+    private async Task<(User Elder, PlanSubscription Sub)> ElderWithActivePlan()
+    {
+        var elder = await _family.AddElderAsync(_familyUser.Id, PuneMother());
+        var sub = await _plans.RequestAsync(_familyUser.Id, elder.Id, _plan.Id);
+        return (elder, await _plans.ActivateAsync(sub.Id));
+    }
+
+    [Fact]
+    public void Migration_SeedsTheApprovedPlan()
+    {
+        Assert.Equal(("Parents in India — Care Plan", Country.India, 499m, "AED", true),
+            (_plan.Name, _plan.ElderCountry, _plan.Price, _plan.Currency, _plan.IsActive));
+        Assert.Equal(new[] { (_nurse.Id, 4), (_companion.Id, 8) },
+            _plan.Items.OrderBy(i => i.VisitsPerMonth).Select(i => (i.ServiceOfferingId, i.VisitsPerMonth)));
+        Assert.Contains("SOS", _plan.Description);
+        Assert.Contains("monthly", _plan.Description);
+    }
+
+    [Fact]
+    public async Task ManagedElder_HasNoLogin_DefaultsEmergencyContactToFamily_AndIsOnlyVisibleToItsFamily()
+    {
+        var elder = await _family.AddElderAsync(_familyUser.Id, PuneMother());
+        Assert.Equal((UserRole.Elder, _familyUser.Id, "", ""), (elder.Role, elder.ManagedByUserId, elder.Email, elder.PasswordHash));
+        Assert.Equal("Omar (+971 50 000 0004)", elder.EmergencyContact);
+        Assert.Equal("Uses a walking stick", elder.CareNotes);
+
+        var second = await _family.AddElderAsync(_familyUser.Id, PuneMother("Brother 9000000077") with { FullName = "Father" });
+        Assert.Equal("Brother 9000000077", second.EmergencyContact); // two managed elders, both with empty email: allowed
+
+        Assert.Equal(2, (await _family.ListEldersAsync(_familyUser.Id)).Count);
+        Assert.Empty(await _family.ListEldersAsync(_otherFamily.Id));
+        var ex = await Assert.ThrowsAsync<BookingException>(() => _family.GetElderAsync(_otherFamily.Id, elder.Id));
+        Assert.Equal(404, ex.StatusCode);
+        ex = await Assert.ThrowsAsync<BookingException>(() => _family.UpdateElderAsync(_otherFamily.Id, elder.Id, PuneMother()));
+        Assert.Equal(404, ex.StatusCode);
+        ex = await Assert.ThrowsAsync<BookingException>(() => _family.RaiseSosAsync(_otherFamily.Id, elder.Id, null));
+        Assert.Equal(404, ex.StatusCode);
+        ex = await Assert.ThrowsAsync<BookingException>(() => _plans.RequestAsync(_otherFamily.Id, elder.Id, _plan.Id));
+        Assert.Equal(404, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task BookingOnBehalf_WithoutPlan_IsPricedInInr_AndUsesCareNotes()
+    {
+        var elder = await _family.AddElderAsync(_familyUser.Id, PuneMother());
+        var b = await BookFor(elder, _nurse, Day(1));
+        Assert.Equal((_nurse.PriceInr, "INR", false, (int?)_familyUser.Id), (b.Price, b.Currency, b.CoveredByPlan, b.BookedByUserId));
+        Assert.Equal("Uses a walking stick", b.Notes);
+        Assert.Equal("411038", b.Pincode);
+    }
+
+    [Fact]
+    public async Task PendingPlan_DoesNotCover()
+    {
+        var elder = await _family.AddElderAsync(_familyUser.Id, PuneMother());
+        var sub = await _plans.RequestAsync(_familyUser.Id, elder.Id, _plan.Id);
+        Assert.Equal(SubscriptionStatus.Pending, sub.Status);
+        var b = await BookFor(elder, _nurse, Day(1));
+        Assert.Equal((_nurse.PriceInr, "INR", false), (b.Price, b.Currency, b.CoveredByPlan));
+    }
+
+    [Fact]
+    public async Task ActivePlan_CoversIncludedServices_UpToTheMonthlyAllowance_ThenChargesNormally()
+    {
+        var (elder, sub) = await ElderWithActivePlan();
+        var covered = new List<Booking>();
+        for (var i = 0; i < 4; i++) covered.Add(await BookFor(elder, _nurse, Day(1 + i)));
+        Assert.All(covered, b => Assert.Equal((0m, "AED", true, (int?)sub.Id), (b.Price, b.Currency, b.CoveredByPlan, b.PlanSubscriptionId)));
+        Assert.True(covered[0].ToDto(_familyUser.Id, UserRole.Family).CoveredByPlan);
+
+        var fifth = await BookFor(elder, _nurse, Day(5));
+        Assert.Equal((_nurse.PriceInr, "INR", false), (fifth.Price, fifth.Currency, fifth.CoveredByPlan));
+
+        // Other included service has its own allowance; services outside the plan are always charged.
+        Assert.True((await BookFor(elder, _companion, Day(2))).CoveredByPlan);
+        var extra = await BookFor(elder, _other, Day(2));
+        Assert.Equal((_other.PriceInr, "INR", false), (extra.Price, extra.Currency, extra.CoveredByPlan));
+
+        var allowance = await _plans.AllowanceAsync(await _plans.GetAsync(sub.Id), _clock.Now.UtcDateTime);
+        Assert.Equal(new[] { (4, 4), (1, 8) }, allowance.OrderBy(a => a.Included).Select(a => (a.Used, a.Included)));
+    }
+
+    [Fact]
+    public async Task CancellingACoveredVisit_FreesTheSlot()
+    {
+        var (elder, _) = await ElderWithActivePlan();
+        var covered = new List<Booking>();
+        for (var i = 0; i < 4; i++) covered.Add(await BookFor(elder, _nurse, Day(1 + i)));
+        await _bookings.CancelAsync(covered[0].Id, _familyUser.Id, UserRole.Family);
+        Assert.True((await BookFor(elder, _nurse, Day(6))).CoveredByPlan);
+        Assert.False((await BookFor(elder, _nurse, Day(7))).CoveredByPlan);
+    }
+
+    [Fact]
+    public async Task Allowance_IsPerCalendarMonthInTheEldersTimeZone()
+    {
+        var (elder, _) = await ElderWithActivePlan();
+        for (var i = 0; i < 4; i++) Assert.True((await BookFor(elder, _nurse, Day(1 + i))).CoveredByPlan);
+        // 31 Dec 18:00 UTC is still December in India (23:30 IST) -> December allowance is used up.
+        Assert.False((await BookFor(elder, _nurse, new DateTime(2026, 12, 31, 18, 0, 0, DateTimeKind.Utc))).CoveredByPlan);
+        // 31 Dec 19:00 UTC is 1 January 00:30 IST -> a new month with a fresh allowance.
+        Assert.True((await BookFor(elder, _nurse, new DateTime(2026, 12, 31, 19, 0, 0, DateTimeKind.Utc))).CoveredByPlan);
+    }
+
+    [Fact]
+    public async Task CancelledPlan_StopsCovering_AndAdminTransitionsAreChecked()
+    {
+        var (elder, sub) = await ElderWithActivePlan();
+        Assert.Equal((SubscriptionStatus.Active, new DateTime(2026, 11, 30, 18, 30, 0), new DateTime(2026, 12, 31, 18, 30, 0)),
+            (sub.Status, sub.CurrentPeriodStart, sub.CurrentPeriodEnd)); // December in IST, stored as UTC
+        Assert.Equal(409, (await Assert.ThrowsAsync<BookingException>(() => _plans.ActivateAsync(sub.Id))).StatusCode);
+        Assert.Equal(409, (await Assert.ThrowsAsync<BookingException>(() => _plans.RequestAsync(_familyUser.Id, elder.Id, _plan.Id))).StatusCode);
+
+        var cancelled = await _plans.CancelAsync(sub.Id);
+        Assert.Equal(SubscriptionStatus.Cancelled, cancelled.Status);
+        Assert.Equal(409, (await Assert.ThrowsAsync<BookingException>(() => _plans.CancelAsync(sub.Id))).StatusCode);
+        Assert.False((await BookFor(elder, _nurse, Day(1))).CoveredByPlan);
+
+        // After cancelling, the family may request again.
+        Assert.Equal(SubscriptionStatus.Pending, (await _plans.RequestAsync(_familyUser.Id, elder.Id, _plan.Id)).Status);
+    }
+
+    [Fact]
+    public async Task IndiaPlan_CannotBeRequestedForAParentInTheUae()
+    {
+        var elder = await _family.AddElderAsync(_familyUser.Id,
+            new UpsertManagedElderRequest("Dad", "+971 50 000 0006", Country.UAE, "Villa 1", "Al Barsha", "Dubai", null, null, null));
+        Assert.Equal(400, (await Assert.ThrowsAsync<BookingException>(() => _plans.RequestAsync(_familyUser.Id, elder.Id, _plan.Id))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Family_SeesOnlyTheirEldersBookings_AndCanCancelAndRate()
+    {
+        var elder = await _family.AddElderAsync(_familyUser.Id, PuneMother());
+        var b = await BookFor(elder, _nurse, Day(1));
+        Assert.Equal(new[] { b.Id }, (await _bookings.ForUserAsync(_familyUser.Id, UserRole.Family)).Select(x => x.Id));
+        Assert.Empty(await _bookings.ForUserAsync(_otherFamily.Id, UserRole.Family));
+
+        // Family sees the elder's contact details like the elder would.
+        var dto = b.ToDto(_familyUser.Id, UserRole.Family);
+        Assert.Equal("9000000005", dto.ElderPhone);
+        Assert.Equal("", b.ToDto(_otherFamily.Id, UserRole.Family).ElderPhone);
+
+        Assert.Equal(403, (await Assert.ThrowsAsync<BookingException>(() => _bookings.CancelAsync(b.Id, _otherFamily.Id, UserRole.Family))).StatusCode);
+        Assert.Equal(403, (await Assert.ThrowsAsync<BookingException>(() =>
+            _bookings.RateAsync(b.Id, _otherFamily.Id, new RateBookingRequest(5, "x"), UserRole.Family))).StatusCode);
+
+        // Complete the visit, then the family rates it.
+        await _bookings.AcceptAsync(b.Id, _caregiver.Id);
+        _clock.Now = new DateTimeOffset(b.ScheduledAt, TimeSpan.Zero);
+        await _bookings.StartAsync(b.Id, _caregiver.Id);
+        await _bookings.CompleteAsync(b.Id, _caregiver.Id);
+        var rated = await _bookings.RateAsync(b.Id, _familyUser.Id, new RateBookingRequest(5, "Very kind with mother"), UserRole.Family);
+        Assert.Equal(5, rated.Rating);
+
+        var b2 = await BookFor(elder, _nurse, Day(2));
+        Assert.Equal(BookingStatus.Cancelled, (await _bookings.CancelAsync(b2.Id, _familyUser.Id, UserRole.Family)).Status);
+    }
+
+    [Fact]
+    public async Task FamilySos_RecordsWhoRaisedIt()
+    {
+        var elder = await _family.AddElderAsync(_familyUser.Id, PuneMother());
+        var sos = (await _family.RaiseSosAsync(_familyUser.Id, elder.Id, null)).ToDto();
+        Assert.Equal((elder.Id, "Shabana", "Omar", "+971 50 000 0004"), (sos.ElderId, sos.ElderName, sos.RaisedByName, sos.RaisedByPhone));
+        Assert.Contains("Kothrud, Pune 411038", sos.Address);
+    }
+
+    [Fact]
+    public async Task Stats_KeepPlanRevenueSeparateFromBookingRevenue()
+    {
+        await ElderWithActivePlan();
+        var elder2 = await _family.AddElderAsync(_otherFamily.Id, PuneMother());
+        await _plans.RequestAsync(_otherFamily.Id, elder2.Id, _plan.Id); // pending: no revenue
+
+        var stats = await new AdminController(_db, _bookings, _plans).Stats();
+        Assert.Equal((1, 1, new MoneyDto(499m, "AED")), (stats.ActivePlans, stats.PendingPlans, stats.PlanRevenuePerMonth));
+        Assert.Equal(new[] { new MoneyDto(0m, "INR"), new MoneyDto(0m, "AED") }, stats.Revenue); // no completed visits
+    }
+
+    [Fact]
+    public async Task ListPending_ShowsFamilyContactForTheAdmin()
+    {
+        var elder = await _family.AddElderAsync(_familyUser.Id, PuneMother());
+        await _plans.RequestAsync(_familyUser.Id, elder.Id, _plan.Id);
+        var pending = Assert.Single(await _plans.ListAsync(SubscriptionStatus.Pending)).ToDto();
+        Assert.Equal(("Omar", "+971 50 000 0004", "Shabana", "Pune", new MoneyDto(499m, "AED")),
+            (pending.FamilyName, pending.FamilyPhone, pending.ElderName, pending.ElderCity, pending.Price));
+        Assert.Empty(await _plans.ListAsync(SubscriptionStatus.Active));
+    }
+}
+
+/// <summary>CR-019: two bookings made at the same moment must not both take the last included visit.</summary>
+public class CarePlanConcurrencyTests : IDisposable
+{
+    private readonly string _path = Path.Combine(Path.GetTempPath(), $"eldercare-plan-race-{Guid.NewGuid():N}.db");
+    private string Cs => $"Data Source={_path};Pooling=False;Default Timeout=30";
+    private AppDbContext NewDb() => new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(Cs).Options);
+
+    public void Dispose()
+    {
+        foreach (var f in new[] { _path, _path + "-wal", _path + "-shm", _path + "-journal" })
+            if (File.Exists(f)) File.Delete(f);
+    }
+
+    [Fact]
+    public async Task ConcurrentBookings_NeverExceedTheAllowance()
+    {
+        const int racers = 6;
+        int elderId, familyId, nurseId;
+        var when = DateTime.UtcNow.AddDays(1);
+        using (var db = NewDb())
+        {
+            db.Database.Migrate();
+            var family = new User { FullName = "F", Email = "f@x.com", Phone = "+971 50 000 0004", Role = UserRole.Family, Country = Country.UAE };
+            db.Add(family);
+            db.SaveChanges();
+            var elder = await new FamilyService(db, TimeProvider.System).AddElderAsync(family.Id,
+                new UpsertManagedElderRequest("Mother", "9000000005", Country.India, "1 Road", "Kothrud", "Pune", "411038", null, null));
+            var plans = new CarePlanService(db, TimeProvider.System);
+            var sub = await plans.RequestAsync(family.Id, elder.Id, db.CarePlans.Single().Id);
+            await plans.ActivateAsync(sub.Id);
+            nurseId = db.Services.Single(s => s.Name == "Nurse Home Visit (vitals & medicines)").Id;
+            // 3 of the 4 nurse visits used already: exactly one racer may get the last one.
+            var svc = new BookingService(db, TimeProvider.System);
+            for (var i = 0; i < 3; i++)
+                Assert.True((await svc.CreateAsync(elder.Id, new CreateBookingRequest(nurseId, when, null, null, null, null, null), family.Id)).CoveredByPlan);
+            (elderId, familyId) = (elder.Id, family.Id);
+        }
+
+        using var gate = new Barrier(racers);
+        var results = await Task.WhenAll(Enumerable.Range(0, racers).Select(_ => Task.Run(async () =>
+        {
+            using var db = NewDb(); // own context + own connection
+            var svc = new BookingService(db, TimeProvider.System);
+            gate.SignalAndWait();
+            return await svc.CreateAsync(elderId, new CreateBookingRequest(nurseId, when, null, null, null, null, null), familyId);
+        })));
+
+        Assert.Single(results, b => b.CoveredByPlan);
+        Assert.All(results.Where(b => !b.CoveredByPlan), b => Assert.Equal("INR", b.Currency));
+        using var check = NewDb();
+        var month = CareCalendar.MonthOf(Country.India, when);
+        Assert.Equal(4, await check.Bookings.CountAsync(b => b.CoveredByPlan && b.ElderId == elderId
+            && b.ScheduledAt >= month.Start && b.ScheduledAt < month.End));
+    }
+}

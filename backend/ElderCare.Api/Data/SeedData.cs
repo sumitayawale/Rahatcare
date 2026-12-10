@@ -1,14 +1,17 @@
 using ElderCare.Api.Domain;
+using ElderCare.Api.Services;
 
 namespace ElderCare.Api.Data;
 
 /// <summary>
 /// Demo users (only when Demo:Enabled is true) so the app can be shown right away:
-/// an elder and a verified caregiver in Pune (India) and in Dubai (UAE), plus an admin if Demo:AdminPassword is set.
+/// an elder and a verified caregiver in Pune (India) and in Dubai (UAE), a Dubai family member with a managed mother in Pune
+/// on the India care plan (CR-019), plus an admin if Demo:AdminPassword is set.
 /// </summary>
 public static class SeedData
 {
     public const string DemoPassword = "Demo@123";
+    public const string FamilyDemoEmail = "family.dubai@rahatcare.demo";
 
     /// <summary>
     /// Demo users only. The service catalogue is always present: it is inserted by the LaunchCatalogue migration.
@@ -16,7 +19,13 @@ public static class SeedData
     /// </summary>
     public static void Seed(AppDbContext db, string? adminPassword, ILogger logger)
     {
-        if (db.Users.Any()) return;
+        if (db.Users.Any())
+        {
+            // CR-019: demo databases created before the family demo existed get it too (once).
+            if (!db.Users.Any(u => u.Email == FamilyDemoEmail))
+                SeedFamily(db, BCrypt.Net.BCrypt.HashPassword(DemoPassword));
+            return;
+        }
 
         var hash = BCrypt.Net.BCrypt.HashPassword(DemoPassword);
         const string allSkills = "Bathing,Nursing,HelpingHand";
@@ -37,6 +46,34 @@ public static class SeedData
             new User { FullName = "Joseph Thomas", Email = "caregiver.dubai@rahatcare.demo", Phone = "+971 50 000 0003", PasswordHash = hash, Role = UserRole.Caregiver, Country = Country.UAE,
                 Skills = allSkills, Bio = "DHA-licensed nurse, 6 years of home care experience in Dubai.", IsVerified = true }
         );
+        db.SaveChanges();
+        SeedFamily(db, hash);
+    }
+
+    /// <summary>
+    /// CR-019: a family member in Dubai who manages their mother in Pune, with the India care plan already active
+    /// (as if the admin had received the payment offline).
+    /// </summary>
+    private static void SeedFamily(AppDbContext db, string hash)
+    {
+        var family = new User { FullName = "Omar Sheikh", Email = FamilyDemoEmail, Phone = "+971 50 000 0004", PasswordHash = hash,
+            Role = UserRole.Family, Country = Country.UAE };
+        db.Users.Add(family);
+        db.SaveChanges();
+        var mother = new User { FullName = "Shabana Sheikh", Email = "", PasswordHash = "", Phone = "9000000005", Role = UserRole.Elder,
+            Country = Country.India, ManagedByUserId = family.Id, AddressLine = "Flat 3B, Rose Apartments", Locality = "Kothrud",
+            City = "Pune", Pincode = "411038", EmergencyContact = $"{family.FullName} ({family.Phone})",
+            CareNotes = "Uses a walking stick. Diabetic - please check sugar before walks." };
+        db.Users.Add(mother);
+        db.SaveChanges();
+
+        var plan = db.CarePlans.FirstOrDefault(p => p.IsActive && p.ElderCountry == Country.India);
+        if (plan is null) return; // the plan comes from the FamilyCarePlans migration
+        var now = DateTime.UtcNow;
+        var (start, end) = CareCalendar.MonthOf(Country.India, now);
+        db.PlanSubscriptions.Add(new PlanSubscription { FamilyUserId = family.Id, ElderId = mother.Id, CarePlanId = plan.Id,
+            Status = SubscriptionStatus.Active, Price = plan.Price, Currency = plan.Currency, CreatedAt = now, ActivatedAt = now,
+            CurrentPeriodStart = start, CurrentPeriodEnd = end });
         db.SaveChanges();
     }
 }

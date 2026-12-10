@@ -27,13 +27,13 @@ public class SosController(AppDbContext db) : ApiControllerBase
 
     [Authorize(Roles = "Admin"), HttpGet]
     public async Task<IEnumerable<SosDto>> List([FromQuery] bool activeOnly = true) =>
-        (await db.SosAlerts.Include(a => a.Elder).Where(a => !activeOnly || !a.Resolved)
+        (await db.SosAlerts.Include(a => a.Elder).Include(a => a.RaisedBy).Where(a => !activeOnly || !a.Resolved)
             .OrderByDescending(a => a.CreatedAt).ToListAsync()).Select(a => a.ToDto());
 
     [Authorize(Roles = "Admin"), HttpPost("{id:int}/resolve")]
     public async Task<IActionResult> Resolve(int id)
     {
-        var a = await db.SosAlerts.Include(x => x.Elder).FirstOrDefaultAsync(x => x.Id == id);
+        var a = await db.SosAlerts.Include(x => x.Elder).Include(x => x.RaisedBy).FirstOrDefaultAsync(x => x.Id == id);
         if (a is null) return NotFound();
         a.Resolved = true;
         a.ResolvedAt = DateTime.UtcNow;

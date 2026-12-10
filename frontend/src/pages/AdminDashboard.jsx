@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, CATEGORY_LABEL, formatDate, money } from '../api'
+import { api, CATEGORY_LABEL, formatDate, money, priceText } from '../api'
 import Alert from '../components/Alert'
 import StatusBadge from '../components/StatusBadge'
 
@@ -8,14 +8,17 @@ export default function AdminDashboard() {
   const [sos, setSos] = useState([])
   const [caregivers, setCaregivers] = useState([])
   const [bookings, setBookings] = useState([])
+  const [subs, setSubs] = useState([])
+  const [subFilter, setSubFilter] = useState('Pending') // CR-019: plan requests waiting for payment come first
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
     try {
-      const [s, a, c, b] = await Promise.all([api('/admin/stats'), api('/sos'), api('/admin/users?role=Caregiver'), api('/bookings/mine')])
-      setStats(s); setSos(a); setCaregivers(c); setBookings(b)
+      const [s, a, c, b, p] = await Promise.all([api('/admin/stats'), api('/sos'), api('/admin/users?role=Caregiver'), api('/bookings/mine'),
+        api(`/admin/subscriptions${subFilter ? `?status=${subFilter}` : ''}`)])
+      setStats(s); setSos(a); setCaregivers(c); setBookings(b); setSubs(p)
     } catch (e) { setError(e.message) }
-  }, [])
+  }, [subFilter])
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t) }, [load])
 
   const [notice, setNotice] = useState('')
@@ -31,6 +34,16 @@ export default function AdminDashboard() {
         (r.inProgressBookings > 0 ? ` ${r.inProgressBookings} visit(s) are in progress right now — please follow up.` : ''))
       await load()
     } catch (e) { setError(e.message) }
+  }
+
+  // CR-019: plans are paid offline; the admin activates after payment is received, or cancels.
+  const setPlan = async (sub, action) => {
+    const question = action === 'activate'
+      ? `Activate “${sub.planName}” for ${sub.elderName}? Only do this after ${money(sub.price)} has been received from ${sub.familyName}.`
+      : `Cancel “${sub.planName}” for ${sub.elderName}? New visits will no longer be included.`
+    if (!window.confirm(question)) return
+    setError(''); setNotice('')
+    try { await api(`/admin/subscriptions/${sub.id}/${action}`, { method: 'POST' }); await load() } catch (e) { setError(e.message) }
   }
 
   return (
@@ -49,6 +62,9 @@ export default function AdminDashboard() {
           <div className="stat"><span>{stats.completedBookings}</span>Completed</div>
           {/* CR-018: revenue (GMV) per currency */}
           {stats.revenue.map(r => <div key={r.currency} className="stat"><span>{money(r)}</span>GMV ({r.currency})</div>)}
+          {/* CR-019: plan revenue is monthly and in AED, kept apart from visit GMV */}
+          <div className="stat"><span>{stats.activePlans}</span>Active plans{stats.pendingPlans > 0 && ` (${stats.pendingPlans} waiting)`}</div>
+          <div className="stat"><span>{money(stats.planRevenuePerMonth)}</span>Plan revenue / month</div>
           <div className={`stat ${stats.activeSos ? 'stat-alert' : ''}`}><span>{stats.activeSos}</span>Active SOS</div>
         </div>
       )}
@@ -61,9 +77,39 @@ export default function AdminDashboard() {
               <p><b>{a.elderName}</b> · <a href={`tel:${a.elderPhone}`}>📞 {a.elderPhone}</a> · {formatDate(a.createdAt)}</p>
               <p>{a.message}</p>
               <p className="muted">📍 {a.address || 'No address'} · Emergency contact: {a.emergencyContact || '—'}</p>
+              {a.raisedByName && <p>Raised by family: <b>{a.raisedByName}</b> · <a href={`tel:${a.raisedByPhone}`}>📞 {a.raisedByPhone}</a></p>}
               <button className="btn" onClick={() => post(`/sos/${a.id}/resolve`)}>Mark resolved</button>
             </div>
           ))}
+        </div>
+      )}
+
+      <h2>Care plans</h2>
+      <div className="tabs" role="group" aria-label="Show plans">
+        {[['Pending', 'Waiting for payment'], ['Active', 'Active'], ['Cancelled', 'Cancelled'], ['', 'All']].map(([v, label]) => (
+          <button key={label} className={subFilter === v ? 'active' : ''} aria-pressed={subFilter === v} onClick={() => setSubFilter(v)}>{label}</button>
+        ))}
+      </div>
+      {subs.length === 0 ? <p className="muted">No plans here.</p> : (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Family member</th><th>Parent</th><th>Plan</th><th>Price</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              {subs.map(p => (
+                <tr key={p.id}>
+                  <td>{p.familyName}<br /><a href={`tel:${p.familyPhone}`}>{p.familyPhone}</a><br /><small className="muted">{p.familyEmail}</small></td>
+                  <td>{p.elderName}<br /><small className="muted">{p.elderCity}</small></td>
+                  <td>{p.planName}<br /><small className="muted">Requested {formatDate(p.createdAt)}</small></td>
+                  <td>{money(p.price)} / month</td>
+                  <td>{p.status}</td>
+                  <td>
+                    {p.status === 'Pending' && <button className="btn" onClick={() => setPlan(p, 'activate')}>Payment received — activate</button>}
+                    {p.status !== 'Cancelled' && <button className="btn btn-ghost" onClick={() => setPlan(p, 'cancel')}>Cancel plan</button>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
@@ -100,7 +146,7 @@ export default function AdminDashboard() {
                 <td>{b.id}</td>
                 <td>{b.service.name}</td>
                 <td>{b.country}</td>
-                <td>{money(b.price)}</td>
+                <td>{priceText(b)}</td>
                 <td>{b.elderName}</td>
                 <td>{b.caregiverName ?? '—'}</td>
                 <td>{formatDate(b.scheduledAt)}</td>

@@ -142,6 +142,7 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
     [Theory]
     [InlineData("Elder")]
     [InlineData("Caregiver")]
+    [InlineData("Family")] // CR-019
     public async Task Register_AsElderOrCaregiver_Succeeds(string role) => await Register(role);
 
     [Fact]

@@ -9,7 +9,7 @@ export default function Register() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const [form, setForm] = useState({
-    role: params.get('role') === 'Caregiver' ? 'Caregiver' : 'Elder',
+    role: ['Caregiver', 'Family'].includes(params.get('role')) ? params.get('role') : 'Elder',
     country: 'India',
     fullName: '', email: '', phone: '', password: '', addressLine: '', locality: '', city: '', pincode: '', emergencyContact: '', skills: [], bio: '',
   })
@@ -18,6 +18,7 @@ export default function Register() {
   const set = key => e => setForm({ ...form, [key]: e.target.value })
   const toggleSkill = s => setForm({ ...form, skills: form.skills.includes(s) ? form.skills.filter(x => x !== s) : [...form.skills, s] })
   const isCaregiver = form.role === 'Caregiver'
+  const isFamily = form.role === 'Family' // CR-019: no home address needed; parents are added after sign-up
   const isIndia = form.country === 'India'
 
   const submit = async e => {
@@ -25,7 +26,10 @@ export default function Register() {
     if (isCaregiver && form.skills.length === 0) return setError('Please pick at least one service you can provide.')
     setBusy(true); setError('')
     // CR-018: the UAE has no PIN codes, so none is sent for UAE addresses.
-    try { navigate(homeFor((await register({ ...form, pincode: isIndia ? form.pincode : '' })).role)) }
+    const body = isFamily
+      ? { ...form, addressLine: '', locality: '', city: '', pincode: '', emergencyContact: '' }
+      : { ...form, pincode: isIndia ? form.pincode : '' }
+    try { navigate(homeFor((await register(body)).role)) }
     catch (err) { setError(err.message) }
     finally { setBusy(false) }
   }
@@ -34,7 +38,7 @@ export default function Register() {
     <div className="card narrow">
       <h1>Create your account</h1>
       <div className="segmented" role="radiogroup" aria-label="Account type">
-        {[['Elder', 'I need care (elder / family)'], ['Caregiver', 'I am a caregiver']].map(([r, label]) => (
+        {[['Elder', 'I need care'], ['Family', "I'm arranging care for a parent"], ['Caregiver', 'I am a caregiver']].map(([r, label]) => (
           <button type="button" key={r} role="radio" aria-checked={form.role === r} className={form.role === r ? 'active' : ''}
             onClick={() => setForm({ ...form, role: r })}>{label}</button>
         ))}
@@ -60,7 +64,8 @@ export default function Register() {
             title="At least 8 characters, with a letter and a number" value={form.password} onChange={set('password')} />
         </label>
         <p className="muted" id="pw-hint">At least 8 characters, with at least one letter and one number.</p>
-        {!isCaregiver && <>
+        {isFamily && <p className="muted">After signing up you can add your parent's details and their home address.</p>}
+        {form.role === 'Elder' && <>
           {/* CR-013: structured address. Only the area and city are shown to caregivers before they accept a job. */}
           <fieldset>
             <legend>Home address</legend>

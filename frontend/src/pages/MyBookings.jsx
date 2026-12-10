@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { api, CATEGORY_ICON, formatDate, money } from '../api'
+import { api, CATEGORY_ICON, formatDate, priceText } from '../api'
+import { useAuth } from '../auth'
 import Alert from '../components/Alert'
 import StatusBadge from '../components/StatusBadge'
 import SosButton from '../components/SosButton'
@@ -31,6 +32,8 @@ function Rate({ booking, onDone }) {
 
 export default function MyBookings() {
   const location = useLocation()
+  const { user } = useAuth()
+  const isFamily = user.role === 'Family' // CR-019: visits of the parents this family member manages
   const [bookings, setBookings] = useState(null)
   const [error, setError] = useState('')
   const load = useCallback(() => api('/bookings/mine').then(setBookings).catch(e => setError(e.message)), [])
@@ -45,12 +48,12 @@ export default function MyBookings() {
   return (
     <>
       <div className="page-head">
-        <h1>My bookings</h1>
-        <SosButton />
+        <h1>{isFamily ? 'Visits for my parents' : 'My bookings'}</h1>
+        {!isFamily && <SosButton />}
       </div>
-      {location.state?.booked && <Alert type="success">“{location.state.booked}” booked! We are finding a caregiver for you.</Alert>}
+      {location.state?.booked && <Alert type="success">“{location.state.booked}” booked{location.state.covered ? ' (included in the care plan)' : ''}! We are finding a caregiver.</Alert>}
       <Alert>{error}</Alert>
-      {bookings?.length === 0 && <div className="card empty">No bookings yet. <Link to="/book">Book your first service →</Link></div>}
+      {bookings?.length === 0 && <div className="card empty">No bookings yet. <Link to={isFamily ? '/family' : '/book'}>Book your first service →</Link></div>}
       <div className="list">
         {bookings?.map(b => (
           <div key={b.id} className="card booking">
@@ -58,7 +61,8 @@ export default function MyBookings() {
               <h3>{CATEGORY_ICON[b.service.category]} {b.service.name}</h3>
               <StatusBadge status={b.status} />
             </div>
-            <p><b>{formatDate(b.scheduledAt)}</b> · {money(b.price)}</p>
+            {isFamily && <p>For <b>{b.elderName}</b></p>}
+            <p><b>{formatDate(b.scheduledAt)}</b> · {priceText(b)}</p>
             <p className="muted">{b.address}</p>
             {b.caregiverName && <p>Caregiver: <b>{b.caregiverName}</b> · <a href={`tel:${b.caregiverPhone}`}>📞 {b.caregiverPhone}</a></p>}
             {['Requested', 'Accepted'].includes(b.status) && <button className="btn btn-ghost" onClick={() => cancel(b.id)}>Cancel booking</button>}

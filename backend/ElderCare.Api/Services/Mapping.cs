@@ -29,13 +29,14 @@ public static class Mapping
             showContact ? b.Pincode : "", showContact ? AddressRules.Format(b.AddressLine, b.Locality, b.City, b.Pincode) : "",
             showContact ? b.Notes : "", b.ElderId, b.Elder?.FullName ?? "",
             showContact ? b.Elder?.Phone ?? "" : "", b.CaregiverId,
-            b.Caregiver?.FullName, b.Caregiver?.Phone, b.Rating, b.Review, b.CreatedAt, b.CompletedAt);
+            b.Caregiver?.FullName, b.Caregiver?.Phone, b.Rating, b.Review, b.CreatedAt, b.CompletedAt, b.CoveredByPlan);
     }
 
     public static bool CanSeeElderContact(Booking b, int viewerId, UserRole viewerRole) => viewerRole switch
     {
         UserRole.Admin => true,
         UserRole.Elder => b.ElderId == viewerId,
+        UserRole.Family => b.Elder?.ManagedByUserId == viewerId, // CR-019: same view as the elder
         UserRole.Caregiver => b.CaregiverId == viewerId && b.Status is BookingStatus.Accepted or BookingStatus.InProgress,
         _ => false,
     };
@@ -49,5 +50,20 @@ public static class Mapping
 
     public static SosDto ToDto(this SosAlert a) => new(a.Id, a.ElderId, a.Elder?.FullName ?? "", a.Elder?.Phone ?? "",
         a.Elder is null ? "" : AddressRules.Format(a.Elder.AddressLine, a.Elder.Locality, a.Elder.City, a.Elder.Pincode),
-        a.Elder?.EmergencyContact ?? "", a.Message, a.Resolved, a.CreatedAt);
+        a.Elder?.EmergencyContact ?? "", a.Message, a.Resolved, a.CreatedAt, a.RaisedBy?.FullName, a.RaisedBy?.Phone);
+
+    // ---------- CR-019 ----------
+
+    public static ManagedElderDto ToManagedDto(this User u) => new(u.Id, u.FullName, u.Phone, u.Country.ToString(),
+        Money.CurrencyFor(u.Country), u.AddressLine, u.Locality, u.City, u.Pincode,
+        AddressRules.Format(u.AddressLine, u.Locality, u.City, u.Pincode), u.EmergencyContact, u.CareNotes);
+
+    public static CarePlanDto ToDto(this CarePlan p) => new(p.Id, p.Name, p.Description, p.ElderCountry.ToString(),
+        new MoneyDto(p.Price, p.Currency),
+        p.Items.OrderBy(i => i.Id).Select(i => new CarePlanItemDto(i.ServiceOfferingId, i.Service?.Name ?? "", i.VisitsPerMonth)).ToList());
+
+    public static PlanSubscriptionDto ToDto(this PlanSubscription s) => new(s.Id, s.CarePlanId, s.CarePlan?.Name ?? "",
+        s.Status.ToString(), new MoneyDto(s.Price, s.Currency), s.ElderId, s.Elder?.FullName ?? "", s.Elder?.City ?? "",
+        s.FamilyUserId, s.FamilyUser?.FullName ?? "", s.FamilyUser?.Phone ?? "", s.FamilyUser?.Email ?? "",
+        s.CurrentPeriodStart, s.CurrentPeriodEnd, s.CreatedAt, s.ActivatedAt, s.CancelledAt);
 }

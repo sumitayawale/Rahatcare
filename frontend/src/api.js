@@ -62,6 +62,8 @@ const FORMATTERS = {
   AED: new Intl.NumberFormat('en-AE', { style: 'currency', currency: 'AED', currencyDisplay: 'code', maximumFractionDigits: 0 }),
 }
 export const money = m => (m ? (FORMATTERS[m.currency]?.format(m.amount) ?? `${m.currency} ${m.amount}`) : '')
+/** CR-019: what a booking costs — "Included in plan" for visits covered by a care plan. */
+export const priceText = b => (b.coveredByPlan ? 'Included in plan' : money(b.price))
 /** The service price in the given currency (services carry one price per market). */
 export const priceIn = (service, currency) => service.prices.find(p => p.currency === currency)
 /** Adds up amounts per currency, e.g. caregiver earnings: [{ amount, currency }, ...]. Never mixes currencies. */

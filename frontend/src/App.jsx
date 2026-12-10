@@ -8,6 +8,10 @@ import BookService from './pages/BookService'
 import MyBookings from './pages/MyBookings'
 import CaregiverDashboard from './pages/CaregiverDashboard'
 import AdminDashboard from './pages/AdminDashboard'
+import FamilyHome from './pages/FamilyHome'
+import ElderForm from './pages/ElderForm'
+import FamilyBook from './pages/FamilyBook'
+import ElderSummary from './pages/ElderSummary'
 
 /** CR-020: hosted demos hold demo data only. */
 function DemoBanner() {
@@ -17,10 +21,11 @@ function DemoBanner() {
 }
 
 function RequireRole({ role, children }) {
+  // role: one role name, or a list of allowed roles
   const { user, loading } = useAuth()
   if (loading) return <p className="muted" role="status">Loading…</p>
   if (!user) return <Navigate to="/login" replace />
-  if (role && user.role !== role) return <Navigate to="/" replace />
+  if (role && ![role].flat().includes(user.role)) return <Navigate to="/" replace />
   return children
 }
 
@@ -35,7 +40,13 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/book" element={<RequireRole role="Elder"><BookService /></RequireRole>} />
-          <Route path="/bookings" element={<RequireRole role="Elder"><MyBookings /></RequireRole>} />
+          <Route path="/bookings" element={<RequireRole role={['Elder', 'Family']}><MyBookings /></RequireRole>} />
+          {/* CR-019: family members arranging care for parents */}
+          <Route path="/family" element={<RequireRole role="Family"><FamilyHome /></RequireRole>} />
+          <Route path="/family/elders/new" element={<RequireRole role="Family"><ElderForm key="new" /></RequireRole>} />
+          <Route path="/family/elders/:id/edit" element={<RequireRole role="Family"><ElderForm key="edit" /></RequireRole>} />
+          <Route path="/family/elders/:id/book" element={<RequireRole role="Family"><FamilyBook /></RequireRole>} />
+          <Route path="/family/elders/:id/summary" element={<RequireRole role="Family"><ElderSummary /></RequireRole>} />
           <Route path="/caregiver" element={<RequireRole role="Caregiver"><CaregiverDashboard /></RequireRole>} />
           <Route path="/admin" element={<RequireRole role="Admin"><AdminDashboard /></RequireRole>} />
           <Route path="*" element={<Navigate to="/" replace />} />

@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace ElderCare.Api.Controllers;
 
 [Authorize(Roles = "Admin"), Route("api/admin")]
-public class AdminController(AppDbContext db, BookingService bookings) : ApiControllerBase
+public class AdminController(AppDbContext db, BookingService bookings, CarePlanService plans) : ApiControllerBase
 {
     [HttpGet("stats")]
     public async Task<AdminStatsDto> Stats()
@@ -17,6 +17,9 @@ public class AdminController(AppDbContext db, BookingService bookings) : ApiCont
         // CR-018: booking prices are snapshots; revenue is reported per currency (never added across currencies).
         var completed = await db.Bookings.Where(b => b.Status == BookingStatus.Completed)
             .Select(b => new { b.Currency, b.Price }).ToListAsync();
+        // CR-019: plan revenue = monthly price of active plans (AED), reported separately from booking GMV.
+        var activePlanPrices = await db.PlanSubscriptions.Where(s => s.Status == SubscriptionStatus.Active)
+            .Select(s => new { s.Price, s.Currency }).ToListAsync();
         return new AdminStatsDto(
             await db.Users.CountAsync(u => u.Role == UserRole.Elder),
             await db.Users.CountAsync(u => u.Role == UserRole.Caregiver),
@@ -24,7 +27,11 @@ public class AdminController(AppDbContext db, BookingService bookings) : ApiCont
             await db.Bookings.CountAsync(b => b.Status == BookingStatus.Requested || b.Status == BookingStatus.Accepted || b.Status == BookingStatus.InProgress),
             completed.Count,
             await db.SosAlerts.CountAsync(a => !a.Resolved),
-            Money.Currencies.Select(c => new MoneyDto(completed.Where(x => x.Currency == c).Sum(x => x.Price), c)).ToList());
+            Money.Currencies.Select(c => new MoneyDto(completed.Where(x => x.Currency == c).Sum(x => x.Price), c)).ToList(),
+            activePlanPrices.Count,
+            await db.PlanSubscriptions.CountAsync(s => s.Status == SubscriptionStatus.Pending),
+            // All plans are sold in AED today; never add amounts of different currencies.
+            new MoneyDto(activePlanPrices.Where(p => p.Currency == Money.Aed).Sum(p => p.Price), Money.Aed));
     }
 
     [HttpGet("users")]
@@ -43,4 +50,18 @@ public class AdminController(AppDbContext db, BookingService bookings) : ApiCont
             var r = await bookings.SetCaregiverVerifiedAsync(id, verified);
             return new CaregiverVerificationDto(r.Caregiver.ToDto(), r.ReturnedToOpen, r.InProgress);
         });
+
+    // ---------- CR-019: care plan subscriptions ----------
+
+    /// <summary>List plan subscriptions, e.g. ?status=Pending for plans waiting for payment / activation.</summary>
+    [HttpGet("subscriptions")]
+    public async Task<IEnumerable<PlanSubscriptionDto>> Subscriptions([FromQuery] SubscriptionStatus? status) =>
+        (await plans.ListAsync(status)).Select(s => s.ToDto());
+
+    /// <summary>Payment received offline: activate the plan.</summary>
+    [HttpPost("subscriptions/{id:int}/activate")]
+    public Task<IActionResult> Activate(int id) => Run(async () => (await plans.ActivateAsync(id)).ToDto());
+
+    [HttpPost("subscriptions/{id:int}/cancel")]
+    public Task<IActionResult> CancelSubscription(int id) => Run(async () => (await plans.CancelAsync(id)).ToDto());
 }

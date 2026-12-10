@@ -11,8 +11,13 @@ function defaultTime() {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 }
 
-export default function BookService() {
-  const { user } = useAuth()
+/**
+ * Elder: books for themselves. CR-019: a family member books for a parent they manage — pass `elder`
+ * (the managed elder) and `allowance` (the plan's visits used / included this month, empty without an active plan).
+ */
+export default function BookService({ elder, allowance = [] }) {
+  const { user: me } = useAuth()
+  const user = elder ?? me // whose address, country and currency apply
   const navigate = useNavigate()
   const [services, setServices] = useState([])
   const [category, setCategory] = useState('All')
@@ -25,6 +30,9 @@ export default function BookService() {
   const set = key => e => setForm({ ...form, [key]: e.target.value })
   const isIndia = user.country === 'India' // CR-018: PIN code only in India; prices in the elder's currency
   const price = s => money(priceIn(s, user.currency))
+  // CR-019: visits left in the plan this month (the server decides at booking time; this is only a hint).
+  const planLeft = s => { const a = allowance.find(x => x.serviceId === s.id); return a ? Math.max(a.included - a.used, 0) : null }
+  const priceLabel = s => (planLeft(s) > 0 ? `Included in plan (${planLeft(s)} left this month)` : price(s))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -42,16 +50,17 @@ export default function BookService() {
     e.preventDefault()
     setBusy(true); setError('')
     try {
-      await api('/bookings', { method: 'POST', body: { serviceId: selected.id, ...form, scheduledAt: new Date(form.scheduledAt).toISOString() } })
-      navigate('/bookings', { state: { booked: selected.name } })
+      const body = { serviceId: selected.id, ...form, pincode: isIndia ? form.pincode : '', scheduledAt: new Date(form.scheduledAt).toISOString() }
+      const b = await api(elder ? `/family/elders/${elder.id}/bookings` : '/bookings', { method: 'POST', body })
+      navigate('/bookings', { state: { booked: selected.name, covered: b.coveredByPlan } })
     } catch (err) { setError(err.message) } finally { setBusy(false) }
   }
 
   return (
     <>
       <div className="page-head">
-        <h1>What help do you need?</h1>
-        <SosButton />
+        <h1>{elder ? `What help does ${elder.fullName} need?` : 'What help do you need?'}</h1>
+        <SosButton elder={elder} />
       </div>
       <div className="tabs">
         {['All', ...Object.keys(CATEGORY_LABEL)].map(c => (
@@ -68,7 +77,7 @@ export default function BookService() {
             <h3>{s.name}</h3>
             <p>{s.description}</p>
             <div className="service-foot">
-              <span><b>{price(s)}</b> · {s.durationMinutes >= 60 ? `${s.durationMinutes / 60} hr` : `${s.durationMinutes} min`}</span>
+              <span><b>{priceLabel(s)}</b> · {s.durationMinutes >= 60 ? `${s.durationMinutes / 60} hr` : `${s.durationMinutes} min`}</span>
               <button className="btn" onClick={() => { setSelected(s); setError('') }}>Book</button>
             </div>
           </div>
@@ -80,7 +89,9 @@ export default function BookService() {
         <div className="modal-backdrop">
           <form className="card modal form" role="dialog" aria-modal="true" aria-labelledby="book-title" onSubmit={book}>
             <h2 id="book-title">Book: {selected.name}</h2>
-            <p className="muted">{price(selected)} — pay the caregiver after the visit</p>
+            <p className="muted">{planLeft(selected) > 0
+              ? `Included in ${elder.fullName.split(' ')[0]}'s care plan — nothing extra to pay (${planLeft(selected)} left this month)`
+              : `${price(selected)} — pay the caregiver after the visit`}</p>
             <label>Date & time<input type="datetime-local" required value={form.scheduledAt} onChange={e => setForm({ ...form, scheduledAt: e.target.value })} /></label>
             <fieldset>
               <legend>Visit address</legend>

@@ -4,17 +4,22 @@ using ElderCare.Api.Dtos;
 using ElderCare.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace ElderCare.Api.Controllers;
 
 [Route("api/auth")]
-public class AuthController(AppDbContext db, TokenService tokens) : ApiControllerBase
+public class AuthController(AppDbContext db, AuthSessionService sessions) : ApiControllerBase
 {
-    [HttpPost("register")]
+    public static readonly UserRole[] SelfRegisterRoles = [UserRole.Elder, UserRole.Caregiver];
+
+    [HttpPost("register"), EnableRateLimiting(RateLimitPolicies.Auth)]
     public async Task<IActionResult> Register(RegisterRequest req)
     {
-        if (req.Role == UserRole.Admin) return Problem(detail: "Admin accounts cannot be self-registered", statusCode: 403);
+        // CR-001: explicit allowlist. Admin and any undefined role value are refused.
+        if (!SelfRegisterRoles.Contains(req.Role))
+            return Problem(detail: "You can sign up only as an Elder (or family member) or as a Caregiver", statusCode: 403);
         var email = req.Email.Trim().ToLowerInvariant();
         if (await db.Users.AnyAsync(u => u.Email == email))
             return Problem(detail: "An account with this email already exists", statusCode: 409);
@@ -30,17 +35,39 @@ public class AuthController(AppDbContext db, TokenService tokens) : ApiControlle
         };
         db.Users.Add(user);
         await db.SaveChangesAsync();
-        return Ok(new AuthResponse(tokens.Create(user), user.ToDto()));
+        // CR-009: tokens go in httpOnly cookies only; the body carries just the profile.
+        await sessions.SignInAsync(user, HttpContext);
+        return Ok(user.ToDto());
     }
 
-    [HttpPost("login")]
+    [HttpPost("login"), EnableRateLimiting(RateLimitPolicies.Auth)]
     public async Task<IActionResult> Login(LoginRequest req)
     {
         var email = req.Email.Trim().ToLowerInvariant();
         var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email);
         if (user is null || !BCrypt.Net.BCrypt.Verify(req.Password, user.PasswordHash))
             return Problem(detail: "Email or password is incorrect", statusCode: 401);
-        return Ok(new AuthResponse(tokens.Create(user), user.ToDto()));
+        // CR-009: tokens go in httpOnly cookies only; the body carries just the profile.
+        await sessions.SignInAsync(user, HttpContext);
+        return Ok(user.ToDto());
+    }
+
+    /// <summary>CR-009: rotate the refresh cookie and issue a fresh access cookie.</summary>
+    [HttpPost("refresh")]
+    public async Task<IActionResult> Refresh()
+    {
+        var user = await sessions.RefreshAsync(HttpContext);
+        return user is null
+            ? Problem(detail: "Your session has ended. Please log in again.", statusCode: 401)
+            : Ok(user.ToDto());
+    }
+
+    /// <summary>CR-009: revoke the refresh token and clear both cookies. Works even if the access token has expired.</summary>
+    [HttpPost("logout")]
+    public async Task<IActionResult> Logout()
+    {
+        await sessions.SignOutAsync(HttpContext);
+        return NoContent();
     }
 
     [Authorize, HttpGet("me")]

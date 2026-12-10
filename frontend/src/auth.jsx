@@ -1,22 +1,42 @@
-import { createContext, useContext, useState } from 'react'
-import { api } from './api'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { api, setSessionExpiredHandler } from './api'
 
 const AuthContext = createContext(null)
 
+// CR-009: nothing about the session is kept in localStorage. On startup we ask the server who is logged in
+// (the httpOnly cookie decides) and show a loading state until we know.
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => JSON.parse(localStorage.getItem('user') || 'null'))
+  const navigate = useNavigate()
+  const [user, setUser] = useState(null)
+  const [loading, setLoading] = useState(true)
 
-  const save = ({ token, user }) => {
-    localStorage.setItem('token', token)
-    localStorage.setItem('user', JSON.stringify(user))
-    setUser(user)
-    return user
+  useEffect(() => {
+    localStorage.removeItem('token') // clean up what older versions of the app stored
+    localStorage.removeItem('user')
+    api('/auth/me', { quiet401: true }).then(setUser).catch(() => setUser(null)).finally(() => setLoading(false))
+  }, [])
+
+  useEffect(() => {
+    setSessionExpiredHandler(() => { setUser(null); navigate('/login', { replace: true }) })
+  }, [navigate])
+
+  const login = async (email, password) => {
+    const u = await api('/auth/login', { method: 'POST', body: { email, password } })
+    setUser(u)
+    return u
   }
-  const login = async (email, password) => save(await api('/auth/login', { method: 'POST', body: { email, password } }))
-  const register = async form => save(await api('/auth/register', { method: 'POST', body: form }))
-  const logout = () => { localStorage.clear(); setUser(null) }
+  const register = async form => {
+    const u = await api('/auth/register', { method: 'POST', body: form })
+    setUser(u)
+    return u
+  }
+  const logout = useCallback(async () => {
+    try { await api('/auth/logout', { method: 'POST' }) } catch { /* cookies are cleared server-side when possible */ }
+    setUser(null)
+  }, [])
 
-  return <AuthContext.Provider value={{ user, login, register, logout }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ user, loading, login, register, logout }}>{children}</AuthContext.Provider>
 }
 
 export const useAuth = () => useContext(AuthContext)

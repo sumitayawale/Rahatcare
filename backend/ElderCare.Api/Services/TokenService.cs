@@ -11,7 +11,10 @@ public class JwtOptions
     public string Issuer { get; set; } = "ElderCare";
     public string Audience { get; set; } = "ElderCare";
     public string Key { get; set; } = "";
-    public int ExpiryHours { get; set; } = 12;
+    /// <summary>CR-009: short-lived access token (sent as an httpOnly cookie, or as a Bearer header).</summary>
+    public int AccessTokenMinutes { get; set; } = 30;
+    /// <summary>CR-009: rotating refresh token lifetime (httpOnly cookie limited to /api/auth).</summary>
+    public int RefreshTokenDays { get; set; } = 7;
 }
 
 public class TokenService(JwtOptions options)
@@ -27,7 +30,7 @@ public class TokenService(JwtOptions options)
         };
         var creds = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.Key)), SecurityAlgorithms.HmacSha256);
         var token = new JwtSecurityToken(options.Issuer, options.Audience, claims,
-            expires: DateTime.UtcNow.AddHours(options.ExpiryHours), signingCredentials: creds);
+            expires: DateTime.UtcNow.AddMinutes(options.AccessTokenMinutes), signingCredentials: creds);
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 }

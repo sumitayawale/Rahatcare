@@ -17,8 +17,10 @@ function Rate({ booking, onDone }) {
     <div className="rate">
       <div className="stars" role="radiogroup" aria-label="Rating">
         {[1, 2, 3, 4, 5].map(n => (
-          <button key={n} type="button" aria-label={`${n} stars`} className={n <= rating ? 'on' : ''} onClick={() => setRating(n)}>★</button>
+          <button key={n} type="button" role="radio" aria-checked={n === rating} aria-label={`${n} out of 5 stars`}
+            className={n <= rating ? 'on' : ''} onClick={() => setRating(n)}>★</button>
         ))}
+        <span className="stars-text" aria-hidden="true">{rating} out of 5</span>
       </div>
       <input placeholder="Say something about the visit (optional)" value={review} onChange={e => setReview(e.target.value)} />
       <button className="btn" onClick={submit}>Submit rating</button>
@@ -61,7 +63,7 @@ export default function MyBookings() {
             {b.caregiverName && <p>Caregiver: <b>{b.caregiverName}</b> · <a href={`tel:${b.caregiverPhone}`}>📞 {b.caregiverPhone}</a></p>}
             {['Requested', 'Accepted'].includes(b.status) && <button className="btn btn-ghost" onClick={() => cancel(b.id)}>Cancel booking</button>}
             {b.status === 'Completed' && (b.rating
-              ? <p>Your rating: <span className="stars-static">{'★'.repeat(b.rating)}{'☆'.repeat(5 - b.rating)}</span> {b.review && `“${b.review}”`}</p>
+              ? <p>Your rating: <span className="stars-static" aria-hidden="true">{'★'.repeat(b.rating)}{'☆'.repeat(5 - b.rating)}</span> {b.rating} out of 5 {b.review && `“${b.review}”`}</p>
               : <Rate booking={b} onDone={replace} />)}
           </div>
         ))}

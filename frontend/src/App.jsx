@@ -10,7 +10,8 @@ import CaregiverDashboard from './pages/CaregiverDashboard'
 import AdminDashboard from './pages/AdminDashboard'
 
 function RequireRole({ role, children }) {
-  const { user } = useAuth()
+  const { user, loading } = useAuth()
+  if (loading) return <p className="muted" role="status">Loading…</p>
   if (!user) return <Navigate to="/login" replace />
   if (role && user.role !== role) return <Navigate to="/" replace />
   return children

@@ -58,6 +58,22 @@ public class Booking
     public DateTime? CompletedAt { get; set; }
 }
 
+/// <summary>
+/// CR-009: rotating refresh token. Only the SHA-256 hash of the random value is stored.
+/// A revoked token that is presented again signals theft: the whole family for that user is revoked.
+/// </summary>
+public class RefreshToken
+{
+    public int Id { get; set; }
+    public int UserId { get; set; }
+    public User? User { get; set; }
+    public string TokenHash { get; set; } = "";
+    public DateTime CreatedAt { get; set; }
+    public DateTime ExpiresAt { get; set; }
+    public DateTime? RevokedAt { get; set; }
+    public int? ReplacedById { get; set; }
+}
+
 public class SosAlert
 {
     public int Id { get; set; }

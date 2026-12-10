@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace ElderCare.Api.Controllers;
 
 [Authorize(Roles = "Admin"), Route("api/admin")]
-public class AdminController(AppDbContext db) : ApiControllerBase
+public class AdminController(AppDbContext db, BookingService bookings) : ApiControllerBase
 {
     [HttpGet("stats")]
     public async Task<AdminStatsDto> Stats()
@@ -31,13 +31,15 @@ public class AdminController(AppDbContext db) : ApiControllerBase
         (await db.Users.Where(u => role == null || u.Role == role).OrderByDescending(u => u.CreatedAt).ToListAsync())
             .Select(u => u.ToDto());
 
+    /// <summary>
+    /// Verify (verified=true) or revoke (verified=false) a caregiver. CR-004: revoking returns their Accepted
+    /// bookings to the open pool; InProgress visits are reported so operations can follow up.
+    /// </summary>
     [HttpPost("caregivers/{id:int}/verify")]
-    public async Task<IActionResult> Verify(int id, [FromQuery] bool verified = true)
-    {
-        var u = await db.Users.FirstOrDefaultAsync(x => x.Id == id && x.Role == UserRole.Caregiver);
-        if (u is null) return NotFound();
-        u.IsVerified = verified;
-        await db.SaveChangesAsync();
-        return Ok(u.ToDto());
-    }
+    public Task<IActionResult> Verify(int id, [FromQuery] bool verified = true) =>
+        Run(async () =>
+        {
+            var r = await bookings.SetCaregiverVerifiedAsync(id, verified);
+            return new CaregiverVerificationDto(r.Caregiver.ToDto(), r.ReturnedToOpen, r.InProgress);
+        });
 }

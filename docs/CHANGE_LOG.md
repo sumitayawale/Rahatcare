@@ -133,3 +133,9 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 5. CR-020: remove the forwarded-headers setting from DEPLOY.md until CR-012 is approved.
 6. CR-018: migration sets approved AED prices for existing services.
 - Backup branch of the in-review work pushed to GitHub (not merged), approved by Sumit.
+
+#### Reviewer findings on CR-019 — Sumit's decisions, 10 Dec 2026 (approved)
+1. Plan covers only visits scheduled inside the **paid period**; admin gets "Record next month's payment" to extend the plan by one month.
+2. Plan visits keep their normal INR value (shown to caregivers); the family sees "Included in plan". **Caregivers are paid their usual ~75% share of the INR value** for plan visits.
+4. The plan's service-list migration fails with a clear message if a plan service is missing.
+- Finding 3 (retry on serialization failure) → follow-up for the PostgreSQL move (new CR when that is planned).

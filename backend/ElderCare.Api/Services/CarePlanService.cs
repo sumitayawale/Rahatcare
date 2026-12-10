@@ -1,0 +1,161 @@
+using System.Data;
+using ElderCare.Api.Data;
+using ElderCare.Api.Domain;
+using ElderCare.Api.Dtos;
+using Microsoft.EntityFrameworkCore;
+
+namespace ElderCare.Api.Services;
+
+/// <summary>CR-019: calendar months are counted in the elder's local time (India +05:30, UAE +04:00; neither has DST).</summary>
+public static class CareCalendar
+{
+    public static TimeSpan OffsetFor(Country country) => country switch
+    {
+        Country.India => TimeSpan.FromMinutes(330),
+        Country.UAE => TimeSpan.FromHours(4),
+        _ => TimeSpan.Zero,
+    };
+
+    /// <summary>The calendar month (elder's local time) containing <paramref name="utc"/>, as UTC instants [start, end).</summary>
+    public static (DateTime Start, DateTime End) MonthOf(Country country, DateTime utc)
+    {
+        var offset = OffsetFor(country);
+        var local = DateTime.SpecifyKind(utc, DateTimeKind.Utc) + offset;
+        var startLocal = new DateTime(local.Year, local.Month, 1, 0, 0, 0, DateTimeKind.Unspecified);
+        var start = DateTime.SpecifyKind(startLocal - offset, DateTimeKind.Utc);
+        var end = DateTime.SpecifyKind(startLocal.AddMonths(1) - offset, DateTimeKind.Utc);
+        return (start, end);
+    }
+}
+
+/// <summary>
+/// CR-019: care plans and subscriptions.
+/// - A family member requests a plan for a managed elder -> Pending.
+/// - An admin activates it after payment is received offline (no online payments yet), or cancels it.
+/// - While Active, bookings of included services are covered (price 0, "Included in plan") up to the monthly
+///   allowance; cancelled bookings free their slot. See <see cref="FindCoverAsync"/>.
+/// </summary>
+public class CarePlanService(AppDbContext db, TimeProvider clock)
+{
+    private DateTime Now => clock.GetUtcNow().UtcDateTime;
+
+    private IQueryable<PlanSubscription> Subscriptions() => db.PlanSubscriptions.AsNoTracking()
+        .Include(s => s.CarePlan!).ThenInclude(p => p.Items).ThenInclude(i => i.Service)
+        .Include(s => s.Elder).Include(s => s.FamilyUser);
+
+    public async Task<List<CarePlan>> ListPlansAsync() =>
+        await db.CarePlans.AsNoTracking().Include(p => p.Items).ThenInclude(i => i.Service)
+            .Where(p => p.IsActive).OrderBy(p => p.Id).ToListAsync();
+
+    /// <summary>Family requests a plan for one of their own managed elders.</summary>
+    public async Task<PlanSubscription> RequestAsync(int familyUserId, int elderId, int carePlanId)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        var elder = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == elderId && u.Role == UserRole.Elder && u.ManagedByUserId == familyUserId)
+                    ?? throw new BookingException("Elder not found", 404);
+        var plan = await db.CarePlans.AsNoTracking().FirstOrDefaultAsync(p => p.Id == carePlanId && p.IsActive)
+                   ?? throw new BookingException("Plan not found", 404);
+        if (plan.ElderCountry != elder.Country)
+            throw new BookingException($"This plan is for parents living in {plan.ElderCountry}");
+        if (await db.PlanSubscriptions.AnyAsync(s => s.ElderId == elderId && (s.Status == SubscriptionStatus.Pending || s.Status == SubscriptionStatus.Active)))
+            throw new BookingException("This parent already has a plan (requested or active)", 409);
+
+        var sub = new PlanSubscription
+        {
+            FamilyUserId = familyUserId, ElderId = elderId, CarePlanId = plan.Id, Status = SubscriptionStatus.Pending,
+            Price = plan.Price, Currency = plan.Currency, CreatedAt = Now,
+        };
+        db.PlanSubscriptions.Add(sub);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return await GetAsync(sub.Id);
+    }
+
+    public async Task<PlanSubscription> GetAsync(int id) =>
+        await Subscriptions().FirstOrDefaultAsync(s => s.Id == id) ?? throw new BookingException("Plan subscription not found", 404);
+
+    public async Task<List<PlanSubscription>> ListAsync(SubscriptionStatus? status = null, int? familyUserId = null)
+    {
+        await RollPeriodsAsync();
+        return await Subscriptions()
+            .Where(s => (status == null || s.Status == status) && (familyUserId == null || s.FamilyUserId == familyUserId))
+            .OrderByDescending(s => s.CreatedAt).ToListAsync();
+    }
+
+    /// <summary>Admin: payment received offline -> Active for the current calendar month (and following months until cancelled).</summary>
+    public async Task<PlanSubscription> ActivateAsync(int id)
+    {
+        var sub = await GetAsync(id);
+        var (start, end) = CareCalendar.MonthOf(sub.Elder!.Country, Now);
+        var now = Now;
+        var rows = await db.PlanSubscriptions.Where(s => s.Id == id && s.Status == SubscriptionStatus.Pending)
+            .ExecuteUpdateAsync(x => x.SetProperty(s => s.Status, SubscriptionStatus.Active).SetProperty(s => s.ActivatedAt, now)
+                .SetProperty(s => s.CurrentPeriodStart, start).SetProperty(s => s.CurrentPeriodEnd, end));
+        if (rows == 0) throw new BookingException($"Only a pending plan can be activated (this one is {sub.Status})", 409);
+        return await GetAsync(id);
+    }
+
+    /// <summary>Admin: cancel a pending or active plan. Visits already booked stay as they are.</summary>
+    public async Task<PlanSubscription> CancelAsync(int id)
+    {
+        var sub = await GetAsync(id);
+        var now = Now;
+        var rows = await db.PlanSubscriptions
+            .Where(s => s.Id == id && (s.Status == SubscriptionStatus.Pending || s.Status == SubscriptionStatus.Active))
+            .ExecuteUpdateAsync(x => x.SetProperty(s => s.Status, SubscriptionStatus.Cancelled).SetProperty(s => s.CancelledAt, now));
+        if (rows == 0) throw new BookingException($"This plan is already {sub.Status}", 409);
+        return await GetAsync(id);
+    }
+
+    /// <summary>The elder's current subscription (Active, else Pending), or null.</summary>
+    public async Task<PlanSubscription?> CurrentForElderAsync(int elderId)
+    {
+        await RollPeriodsAsync();
+        return await Subscriptions().Where(s => s.ElderId == elderId && s.Status != SubscriptionStatus.Cancelled)
+            .OrderBy(s => s.Status == SubscriptionStatus.Active ? 0 : 1).ThenByDescending(s => s.CreatedAt).FirstOrDefaultAsync();
+    }
+
+    /// <summary>Visits used / included per plan service in the calendar month containing <paramref name="utc"/>.</summary>
+    public async Task<List<AllowanceDto>> AllowanceAsync(PlanSubscription sub, DateTime utc)
+    {
+        var (start, end) = CareCalendar.MonthOf(sub.Elder!.Country, utc);
+        var used = await db.Bookings.AsNoTracking()
+            .Where(b => b.PlanSubscriptionId == sub.Id && b.CoveredByPlan && b.Status != BookingStatus.Cancelled
+                        && b.ScheduledAt >= start && b.ScheduledAt < end)
+            .GroupBy(b => b.ServiceOfferingId).Select(g => new { g.Key, Count = g.Count() }).ToListAsync();
+        return sub.CarePlan!.Items.OrderBy(i => i.Id).Select(i => new AllowanceDto(i.ServiceOfferingId, i.Service?.Name ?? "",
+            used.FirstOrDefault(u => u.Key == i.ServiceOfferingId)?.Count ?? 0, i.VisitsPerMonth)).ToList();
+    }
+
+    /// <summary>
+    /// The Active subscription that covers a new booking of <paramref name="serviceId"/> for this elder on
+    /// <paramref name="scheduledAtUtc"/>, or null if none / the month's allowance is used up.
+    /// Counts covered, non-cancelled bookings in the calendar month of the visit (elder's local time).
+    /// Must run inside the caller's serializable transaction so concurrent bookings can't exceed the allowance.
+    /// </summary>
+    public static async Task<PlanSubscription?> FindCoverAsync(AppDbContext db, User elder, int serviceId, DateTime scheduledAtUtc)
+    {
+        var sub = await db.PlanSubscriptions.AsNoTracking().Include(s => s.CarePlan!).ThenInclude(p => p.Items)
+            .FirstOrDefaultAsync(s => s.ElderId == elder.Id && s.Status == SubscriptionStatus.Active);
+        if (sub?.CarePlan is null || sub.CarePlan.ElderCountry != elder.Country) return null;
+        var item = sub.CarePlan.Items.FirstOrDefault(i => i.ServiceOfferingId == serviceId);
+        if (item is null) return null;
+        var (start, end) = CareCalendar.MonthOf(elder.Country, scheduledAtUtc);
+        var used = await db.Bookings.CountAsync(b => b.PlanSubscriptionId == sub.Id && b.CoveredByPlan
+            && b.ServiceOfferingId == serviceId && b.Status != BookingStatus.Cancelled
+            && b.ScheduledAt >= start && b.ScheduledAt < end);
+        return used < item.VisitsPerMonth ? sub : null;
+    }
+
+    /// <summary>Moves the stored current period of Active plans forward to the current calendar month.</summary>
+    private async Task RollPeriodsAsync()
+    {
+        var now = Now;
+        var stale = await db.PlanSubscriptions.Include(s => s.Elder)
+            .Where(s => s.Status == SubscriptionStatus.Active && s.CurrentPeriodEnd != null && s.CurrentPeriodEnd <= now).ToListAsync();
+        if (stale.Count == 0) return;
+        foreach (var s in stale) (s.CurrentPeriodStart, s.CurrentPeriodEnd) = CareCalendar.MonthOf(s.Elder!.Country, now);
+        await db.SaveChangesAsync();
+        foreach (var s in stale) db.Entry(s).State = EntityState.Detached;
+    }
+}

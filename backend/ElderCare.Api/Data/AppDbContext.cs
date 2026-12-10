@@ -12,6 +12,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<SosAlert> SosAlerts => Set<SosAlert>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<CarePlan> CarePlans => Set<CarePlan>();
+    public DbSet<CarePlanItem> CarePlanItems => Set<CarePlanItem>();
+    public DbSet<PlanSubscription> PlanSubscriptions => Set<PlanSubscription>();
 
     /// <summary>
     /// CR-006: all times are stored as UTC. SQLite keeps no DateTimeKind, so values read back are marked Utc
@@ -29,7 +32,27 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     protected override void OnModelCreating(ModelBuilder b)
     {
-        b.Entity<User>().HasIndex(u => u.Email).IsUnique();
+        // CR-019: managed elders have no email, so uniqueness applies to non-empty emails only.
+        b.Entity<User>().HasIndex(u => u.Email).IsUnique().HasFilter("\"Email\" <> ''");
+        b.Entity<User>().HasOne(u => u.ManagedBy).WithMany().HasForeignKey(u => u.ManagedByUserId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<User>().Property(u => u.CareNotes).HasMaxLength(500);
+        b.Entity<Booking>().HasOne<User>().WithMany().HasForeignKey(x => x.BookedByUserId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Booking>().HasOne<PlanSubscription>().WithMany().HasForeignKey(x => x.PlanSubscriptionId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<SosAlert>().HasOne(x => x.Elder).WithMany().HasForeignKey(x => x.ElderId);
+        b.Entity<SosAlert>().HasOne(x => x.RaisedBy).WithMany().HasForeignKey(x => x.RaisedByUserId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<CarePlan>().Property(x => x.ElderCountry).HasConversion<string>().HasMaxLength(10);
+        b.Entity<CarePlan>().Property(x => x.Price).HasConversion<double>();
+        b.Entity<CarePlan>().Property(x => x.Currency).HasMaxLength(3);
+        b.Entity<CarePlan>().HasIndex(x => x.Name).IsUnique();
+        b.Entity<CarePlanItem>().HasOne<CarePlan>().WithMany(p => p.Items).HasForeignKey(x => x.CarePlanId);
+        b.Entity<CarePlanItem>().HasOne(x => x.Service).WithMany().HasForeignKey(x => x.ServiceOfferingId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<PlanSubscription>().Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+        b.Entity<PlanSubscription>().Property(x => x.Price).HasConversion<double>();
+        b.Entity<PlanSubscription>().Property(x => x.Currency).HasMaxLength(3);
+        b.Entity<PlanSubscription>().HasOne(x => x.FamilyUser).WithMany().HasForeignKey(x => x.FamilyUserId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<PlanSubscription>().HasOne(x => x.Elder).WithMany().HasForeignKey(x => x.ElderId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<PlanSubscription>().HasOne(x => x.CarePlan).WithMany().HasForeignKey(x => x.CarePlanId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<PlanSubscription>().HasIndex(x => new { x.ElderId, x.Status });
         // CR-013: bounded lengths for address parts (match the request validation).
         foreach (var t in new[] { typeof(User), typeof(Booking) })
         {

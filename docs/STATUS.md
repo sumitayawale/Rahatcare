@@ -9,10 +9,12 @@
 - Plan to go-live written (`docs/PLAN.md`)
 
 **Next**
-- Reviewer audit of the MVP → findings become *proposed* CRs
+- Reviewer audit done: verdict CHANGES REQUESTED → CR-001…CR-008 proposed (2 blockers)
 - Host a shareable demo (needs approval)
 
 **Decisions needed from Sumit**
-1. G1: Is the MVP ready to show to demo people?
+1. Approve CR-001 and CR-002 (security blockers) before any demo with real people
+1b. Approve CR-003…CR-008 (or defer)
+1c. G1: Is the MVP ready to show to demo people?
 2. Confirm launch market (India / first city), product name and prices
 3. Approve hosting a shareable demo on Azure (cost about ₹2–4k/month on basic tiers)

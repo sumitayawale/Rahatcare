@@ -10,7 +10,7 @@ Read `CLAUDE.md` first.
 ## Hard rule: no change without Sumit's approval
 - Before editing any file, confirm the CR you are working on is marked **Approved** by Sumit in `docs/CHANGE_LOG.md`, or that the prompt quotes Sumit's approval. If not, **stop** and report back "Waiting for Sumit's approval of <CR>". Do not make the change.
 - Stay strictly inside the approved scope. If you discover something else that needs fixing, note it as a *proposed* follow-up; do not fix it.
-- Never commit to `main`, merge, push or deploy. Work on branch `cr-<id>-<slug>`.
+- Never commit, push, merge or deploy; leave your changes uncommitted on the `cr-<id>-<slug>` branch (created from the latest `main` on GitHub). The PM commits, pushes and opens the pull request; only Sumit merges it.
 
 ## How you work
 1. Read the CR and the relevant code. Follow existing patterns (services hold business rules, controllers stay thin, DTOs for API shapes).

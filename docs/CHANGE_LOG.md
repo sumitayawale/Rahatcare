@@ -132,3 +132,8 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 5. CR-020: remove the forwarded-headers setting from DEPLOY.md until CR-012 is approved.
 6. CR-018: migration sets approved AED prices for existing services.
 - Backup branch of the in-review work pushed to GitHub (not merged), approved by Sumit.
+
+### CR-021 — Every change goes through a GitHub pull request merged by Sumit
+- Status: **Approved by Sumit on 10 Dec 2026** → Pull request opened
+- Why: Sumit approves and merges every change himself on GitHub.
+- Scope: `CLAUDE.md` workflow and git rules; `.claude/agents/developer.md`, `project-manager.md`, `reviewer.md`. Docs only, no code.

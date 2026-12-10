@@ -16,7 +16,7 @@ Stack: **ASP.NET Core 8 Web API** (`backend/`) + **React 19 / Vite** (`frontend/
 
 | Role | Agent | Responsibility |
 |---|---|---|
-| Founder & CEO | **Sumit** (human) | Vision, priorities, approves every change and every release |
+| Founder & CEO | **Sumit** (human) | Vision, priorities, approves every change and every release; **the only one who merges pull requests into `main`** |
 | Project Manager | `project-manager` | Plan, backlog, change requests (CRs), status reports, release checklists. Writes no product code. |
 | Developer | `developer` | Implements *approved* CRs only, with tests |
 | Reviewer | `reviewer` | Reviews every diff (correctness, security, privacy, accessibility). Read-only; never edits code. |
@@ -27,8 +27,15 @@ Stack: **ASP.NET Core 8 Web API** (`backend/`) + **React 19 / Vite** (`frontend/
 2. **Approve** — PM asks Sumit. Status stays `Proposed` until Sumit says yes → `Approved`.
 3. **Build** — Developer implements on a branch `cr-<id>-<slug>`, adds/updates tests, runs all checks.
 4. **Review** — Reviewer reviews the diff → `Approve` or `Changes requested` (back to step 3).
-5. **Sign-off** — PM shows Sumit the summary + review result. Only with Sumit's OK is it merged.
-6. **Release** — deploying to staging/production is a *separate* approval from Sumit.
+5. **Pull request** — PM pushes the `cr-<id>-<slug>` branch to GitHub (`sumitayawale/rahatcare`) and opens a pull request into `main` with: CR IDs, summary, files changed, test results, reviewer verdict, open limitations.
+6. **Sign-off & merge** — **Sumit reviews and merges the pull request on GitHub himself.** No agent ever merges into `main`, pushes to `main`, or force-pushes. Requested changes on the PR go back to step 3 on the same branch.
+7. **Release** — deploying to staging/production is a *separate* approval from Sumit.
+
+### Git rules
+- `main` changes only through pull requests merged by Sumit.
+- One branch and one pull request per CR (or per approved group of CRs), named `cr-<id>-<slug>`.
+- Only the PM commits and pushes, and only to the `cr-…` branch of a CR Sumit approved. The PM may push a backup of in-review work to that branch before the review finishes; it is never merged without the reviewer's APPROVE and Sumit's merge.
+- After Sumit merges, update local `main` from GitHub (`git pull`) before starting the next branch.
 
 ## Commands
 

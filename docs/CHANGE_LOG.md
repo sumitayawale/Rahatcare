@@ -69,7 +69,7 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 ## Proposed follow-ups from the developer's CR-001…CR-009 hand-off (10 Dec 2026), waiting for Sumit
 
 ### CR-010 — Database migrations instead of EnsureCreated
-- Status: **Approved by Sumit on 10 Dec 2026** → In progress · Risk: Medium (needed before any real data) · Effort: S
+- Status: **Done** — approved by Sumit, reviewer APPROVE, merged 10 Dec 2026 · Risk: Medium (needed before any real data) · Effort: S
 - Why: Today a schema change means deleting the database. Real user data must survive upgrades.
 
 ### CR-011 — Revoking a caregiver ends their login immediately
@@ -81,7 +81,7 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 - Why: Behind a proxy, all users would share one limit. Configure forwarded headers for trusted proxies.
 
 ### CR-013 — Structured city/locality field on addresses
-- Status: **Approved by Sumit on 10 Dec 2026** → In progress · Risk: Medium (privacy) · Effort: M
+- Status: **Done** — approved by Sumit, reviewer APPROVE, merged 10 Dec 2026 · Risk: Medium (privacy) · Effort: M
 - Why: The "area" shown to caregivers is taken from free text; "…, Flat 4B" would leak. Store city/locality separately.
 
 ### CR-014 — Show times in the elder's time zone (IST) in API messages
@@ -107,7 +107,7 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 ## Proposed 10 Dec 2026 after Sumit confirmed launch markets India + UAE — waiting for Sumit
 
 ### CR-018 — Brand name, launch prices and India/UAE markets in the app
-- Status: **Approved by Sumit on 10 Dec 2026** → Queued (after CR-010/013) · Risk: Low · Effort: M
+- Status: **Done** — approved by Sumit, reviewer APPROVE, merged 10 Dec 2026 · Risk: Low · Effort: M
 - Why: Demo must show the real name and prices; UAE customers must see AED.
 - Scope: rename app (name chosen by Sumit), country on each user (India/UAE) with INR/AED prices per service, updated service list and prices (see PM proposal), currency shown everywhere, demo data for both countries.
 
@@ -116,7 +116,7 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 - Why: Large NRI market — children in the UAE paying for parents' care in India. Family account in the UAE manages an elder in India, pays a monthly plan in AED.
 
 ### CR-020 — Shareable demo hosting
-- Status: **Approved by Sumit on 10 Dec 2026** → Queued (after CR-010/013) · Risk: Low · Effort: S
+- Status: **Done** — approved by Sumit, reviewer APPROVE, merged 10 Dec 2026 · Risk: Low · Effort: S
 - Why: Demo people need a link. Small cloud hosting with demo data only, no real personal data.
 
 #### Sumit's decisions, 10 Dec 2026

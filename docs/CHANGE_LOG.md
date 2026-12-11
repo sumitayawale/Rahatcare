@@ -145,3 +145,10 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 - Status: **Approved by Sumit on 10 Dec 2026** → **Done** — merged by Sumit (PR #1)
 - Why: Sumit approves and merges every change himself on GitHub.
 - Scope: `CLAUDE.md` workflow and git rules; `.claude/agents/developer.md`, `project-manager.md`, `reviewer.md`. Docs only, no code.
+
+### CR-022 — Small fixes after CR-019
+- Status: **Approved by Sumit on 11 Dec 2026** → In progress · Risk: Low · Effort: S
+- Scope:
+  1. Make the month-end-sensitive test (`FamilyApiTests`, booking one hour ahead) independent of the real clock.
+  2. Admin stats count a plan as active (and in plan revenue) only while its paid period has not lapsed; lapsed-but-Active plans shown separately as "Payment due".
+  3. `.claude/agents/reviewer.md`: replace leftover "SahayCare" with "RahatCare".

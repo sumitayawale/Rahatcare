@@ -30,6 +30,12 @@ public class User
     public string Bio { get; set; } = "";
     public bool IsVerified { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>
+    /// CR-011: copied into every access token; changing it makes all of the user's existing access tokens invalid
+    /// at their next request (checked in JwtBearer OnTokenValidated). Changed when an admin revokes a caregiver.
+    /// </summary>
+    public string SecurityStamp { get; set; } = NewSecurityStamp();
+    public static string NewSecurityStamp() => Guid.NewGuid().ToString("N");
 
     // CR-019: an elder managed by a Family user. Managed elders have no email/password and cannot log in.
     public int? ManagedByUserId { get; set; }
@@ -102,6 +108,11 @@ public class RefreshToken
     public DateTime ExpiresAt { get; set; }
     public DateTime? RevokedAt { get; set; }
     public int? ReplacedById { get; set; }
+    /// <summary>
+    /// CR-011 review: the user's security stamp when this token was issued. A refresh is refused unless it still matches
+    /// (null = issued before stamps existed = refused), so no session survives a revoke, even one racing with a refresh.
+    /// </summary>
+    public string? SecurityStamp { get; set; }
 }
 
 public class SosAlert

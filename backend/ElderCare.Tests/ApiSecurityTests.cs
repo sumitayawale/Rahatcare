@@ -167,8 +167,14 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
         string token;
         using (var scope = _factory.Services.CreateScope())
         {
+            // CR-011: tokens are only accepted for an existing user with a matching security stamp, so use a real user
+            // and give only the token an undefined role.
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var user = new User { FullName = "X", Email = Unique("x"), Role = UserRole.Elder };
+            db.Users.Add(user);
+            await db.SaveChangesAsync();
             var tokens = scope.ServiceProvider.GetRequiredService<TokenService>();
-            token = tokens.Create(new User { Id = 12345, FullName = "X", Email = "x@x.com", Role = (UserRole)99 });
+            token = tokens.Create(new User { Id = user.Id, FullName = "X", Email = user.Email, Role = (UserRole)99, SecurityStamp = user.SecurityStamp });
         }
         var res = await _factory.Browser().SendAsync(Bearer(HttpMethod.Get, "/api/bookings/mine", token));
         Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);

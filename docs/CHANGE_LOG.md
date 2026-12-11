@@ -73,11 +73,11 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 - Why: Today a schema change means deleting the database. Real user data must survive upgrades.
 
 ### CR-011 — Revoking a caregiver ends their login immediately
-- Status: Proposed · Risk: Low · Effort: S
+- Status: **Approved by Sumit on 11 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: S
 - Why: Revoked caregivers keep their login for up to 30 min (they can't act on jobs). Revoke their refresh tokens and check account status on each request.
 
 ### CR-012 — Login limits work behind a load balancer
-- Status: Proposed · Risk: Low now, required before production · Effort: S
+- Status: **Approved by Sumit on 11 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Low now, required before production · Effort: S
 - Why: Behind a proxy, all users would share one limit. Configure forwarded headers for trusted proxies.
 
 ### CR-013 — Structured city/locality field on addresses
@@ -155,5 +155,11 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
   4. Added by Sumit on 11 Dec 2026: also rename "SahayCare" → "RahatCare" in `.claude/agents/developer.md`, `.claude/agents/project-manager.md` and `docs/PLAN.md`.
 
 ### CR-023 — Update the plan for India and UAE
-- Status: **Approved by Sumit on 11 Dec 2026** ("update the plan for India and UAE") → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: S
+- Status: **Approved by Sumit on 11 Dec 2026** ("update the plan for India and UAE") → **Done** — merged by Sumit (PR #4) · Risk: Low · Effort: S
 - Scope: `docs/PLAN.md` rewritten for India + UAE (markets, prices, family plan, licensing, data rules, timeline, demo kit); `docs/STATUS.md` refreshed. Docs only.
+
+#### Reviewer findings on CR-011/012 — Sumit's decisions, 11 Dec 2026 (all approved)
+1. CR-011: refresh re-checks the user's security stamp and refuses if it changed during the refresh (no session survives a revoke).
+2. CR-012 docs: DEPLOY.md client-IP step uses a method that works with our container; marked "to confirm on the real Azure setup".
+3. CR-012 docs: Azure internal-network trust reworded as "expected; confirm with Microsoft's documentation".
+4. CR-012: trusted-proxy config requires full IPv4 addresses and warns about public (non-private) ranges.

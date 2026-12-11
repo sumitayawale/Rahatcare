@@ -172,3 +172,7 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 ### CR-024 — Visit times in the parent's local time for families abroad
 - Status: **Approved by Sumit on 11 Dec 2026** → In progress · Risk: Medium (wrong visit times for UAE families) · Effort: S
 - Why: Found in the live demo: a family in Dubai booking for a parent in Pune enters the time in Dubai time; the visit is stored 1.5 h later in Pune time. Times must be entered and shown in the parent's (visit's) local time, with a label (e.g. "Pune time, IST").
+
+#### Reviewer findings on CR-024 — Sumit's decisions, 11 Dec 2026 (approved)
+1. Admin care-plan dates use the parent's country (add the elder's country to the plan subscription data) instead of hard-coded India.
+2. An unknown or missing country shows times in UTC with a "UTC" label (matching the backend) instead of silently using IST.

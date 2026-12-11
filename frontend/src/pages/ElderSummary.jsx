@@ -1,14 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { api, formatDate, paidUntil, priceText } from '../api'
+import { api, formatDate, formatMonth, paidUntil, priceText } from '../api'
 import Alert from '../components/Alert'
 import StatusBadge from '../components/StatusBadge'
 
-const monthName = iso => {
-  // The month starts at local midnight in the parent's country; a day later is safely inside that month anywhere.
-  const d = new Date(new Date(iso.endsWith('Z') ? iso : iso + 'Z').getTime() + 24 * 3600 * 1000)
-  return d.toLocaleString(undefined, { month: 'long', year: 'numeric' })
-}
 
 /** CR-019: monthly summary for one parent — plan, visits used and this month's visits. */
 export default function ElderSummary() {
@@ -22,7 +17,7 @@ export default function ElderSummary() {
   return (
     <>
       <div className="page-head">
-        <h1>{s.elder.fullName} — {monthName(s.monthStart)}</h1>
+        <h1>{s.elder.fullName} — {formatMonth(s.monthStart, s.elder.country)}</h1>
         <Link to="/family" className="btn btn-ghost">← My parents</Link>
       </div>
       <div className="card">
@@ -46,7 +41,7 @@ export default function ElderSummary() {
                 <h3>{b.service.name}</h3>
                 <StatusBadge status={b.status} />
               </div>
-              <p><b>{formatDate(b.scheduledAt)}</b> · {priceText(b)}</p>
+              <p><b>{formatDate(b.scheduledAt, b.country)}</b> · {priceText(b)}</p>
               <p>Caregiver: {b.caregiverName ? <b>{b.caregiverName}</b>
                 : b.cancelledCaregiverName ? <><b>{b.cancelledCaregiverName}</b> <span className="muted">(was assigned)</span></>
                 : <span className="muted">{b.status === 'Cancelled' ? 'none' : 'not assigned yet'}</span>}</p>

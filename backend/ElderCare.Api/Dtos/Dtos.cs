@@ -75,7 +75,8 @@ public record SosRequest([StringLength(300)] string? Message);
 
 /// <remarks>CR-019: RaisedBy* are set when a family member raised the alert for a managed elder.</remarks>
 public record SosDto(int Id, int ElderId, string ElderName, string ElderPhone, string Address, string EmergencyContact,
-    string Message, bool Resolved, DateTime CreatedAt, string? RaisedByName, string? RaisedByPhone);
+    string Message, bool Resolved, DateTime CreatedAt, string? RaisedByName, string? RaisedByPhone,
+    string ElderCountry); // CR-024: the elder's country, for showing the time in their zone
 
 /// <summary>CR-004: verify/revoke result. InProgressBookings need manual follow-up by operations.</summary>
 public record CaregiverVerificationDto(UserDto User, int ReturnedToOpenBookings, int InProgressBookings);

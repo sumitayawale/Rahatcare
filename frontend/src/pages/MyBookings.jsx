@@ -62,7 +62,7 @@ export default function MyBookings() {
               <StatusBadge status={b.status} />
             </div>
             {isFamily && <p>For <b>{b.elderName}</b></p>}
-            <p><b>{formatDate(b.scheduledAt)}</b> · {priceText(b)}</p>
+            <p><b>{formatDate(b.scheduledAt, b.country)}</b> · {priceText(b)}</p>
             <p className="muted">{b.address}</p>
             {b.caregiverName && <p>Caregiver: <b>{b.caregiverName}</b> · <a href={`tel:${b.caregiverPhone}`}>📞 {b.caregiverPhone}</a></p>}
             {b.cancelledCaregiverName && <p className="muted">Caregiver who was assigned: <b>{b.cancelledCaregiverName}</b></p>}

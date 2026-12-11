@@ -1,15 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api, CATEGORY_ICON, CATEGORY_LABEL, money, paidUntil, priceIn } from '../api'
+import { api, CATEGORY_ICON, CATEGORY_LABEL, defaultVisitTime, money, paidUntil, priceIn, zonedToIso, zoneLabel } from '../api'
 import { useAuth } from '../auth'
 import Alert from '../components/Alert'
 import SosButton from '../components/SosButton'
-
-function defaultTime() {
-  const d = new Date(Date.now() + 24 * 3600 * 1000)
-  d.setMinutes(0, 0, 0); d.setHours(10)
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-}
 
 /**
  * Elder: books for themselves. CR-019: a family member books for a parent they manage — pass `elder`
@@ -25,7 +19,8 @@ export default function BookService({ elder, allowance = [], plan = null }) {
   const [selected, setSelected] = useState(null)
   // CR-013: the visit address starts as the elder's profile address and can be changed for this booking.
   const [form, setForm] = useState({
-    scheduledAt: defaultTime(), addressLine: user.addressLine ?? '', locality: user.locality ?? '', city: user.city ?? '',
+    // CR-024: the date/time is entered in the visit's local time (the elder's country), not the browser's.
+    scheduledAt: defaultVisitTime(user.country), addressLine: user.addressLine ?? '', locality: user.locality ?? '', city: user.city ?? '',
     pincode: user.pincode ?? '', notes: '',
   })
   const set = key => e => setForm({ ...form, [key]: e.target.value })
@@ -35,7 +30,7 @@ export default function BookService({ elder, allowance = [], plan = null }) {
   const planLeft = s => { const a = allowance.find(x => x.serviceId === s.id); return a ? Math.max(a.included - a.used, 0) : null }
   // CR-019 review: only visits inside the paid period are covered (the period end is exclusive).
   const outsidePaid = () => plan?.status === 'Active' && plan.currentPeriodEnd &&
-    new Date(form.scheduledAt) >= new Date(plan.currentPeriodEnd.endsWith('Z') ? plan.currentPeriodEnd : plan.currentPeriodEnd + 'Z')
+    new Date(zonedToIso(form.scheduledAt, user.country)) >= new Date(plan.currentPeriodEnd.endsWith('Z') ? plan.currentPeriodEnd : plan.currentPeriodEnd + 'Z')
   const planHint = s => {
     const normal = `${price(s)} — pay the caregiver after the visit`
     if (planLeft(s) === null) return normal
@@ -61,7 +56,7 @@ export default function BookService({ elder, allowance = [], plan = null }) {
     e.preventDefault()
     setBusy(true); setError('')
     try {
-      const body = { serviceId: selected.id, ...form, pincode: isIndia ? form.pincode : '', scheduledAt: new Date(form.scheduledAt).toISOString() }
+      const body = { serviceId: selected.id, ...form, pincode: isIndia ? form.pincode : '', scheduledAt: zonedToIso(form.scheduledAt, user.country) }
       const b = await api(elder ? `/family/elders/${elder.id}/bookings` : '/bookings', { method: 'POST', body })
       navigate('/bookings', { state: { booked: selected.name, covered: b.coveredByPlan } })
     } catch (err) { setError(err.message) } finally { setBusy(false) }
@@ -101,7 +96,9 @@ export default function BookService({ elder, allowance = [], plan = null }) {
           <form className="card modal form" role="dialog" aria-modal="true" aria-labelledby="book-title" onSubmit={book}>
             <h2 id="book-title">Book: {selected.name}</h2>
             <p className="muted">{planHint(selected)}</p>
-            <label>Date & time<input type="datetime-local" required value={form.scheduledAt} onChange={e => setForm({ ...form, scheduledAt: e.target.value })} /></label>
+            <label>Date & time ({zoneLabel(user.country, form.city || user.city)})<input type="datetime-local" required value={form.scheduledAt}
+              onChange={e => setForm({ ...form, scheduledAt: e.target.value })} aria-describedby="time-hint" /></label>
+            {elder && <p className="muted" id="time-hint">Enter the time as it will be in {form.city || elder.city}, where the visit takes place.</p>}
             <fieldset>
               <legend>Visit address</legend>
               <label>House / flat / street<input required maxLength={200} value={form.addressLine} onChange={set('addressLine')} /></label>

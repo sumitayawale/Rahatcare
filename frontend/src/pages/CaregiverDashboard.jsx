@@ -7,7 +7,6 @@ import StatusBadge from '../components/StatusBadge'
 const START_WINDOW_MINUTES = 30 // CR-005: must match BookingService.StartWindowMinutes
 
 const toDate = iso => new Date(iso.endsWith('Z') ? iso : iso + 'Z')
-const timeOnly = d => d.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 /** Shows only what the server sent: full contact details only on active jobs assigned to this caregiver (CR-002). */
 function JobCard({ b, children }) {
@@ -17,7 +16,7 @@ function JobCard({ b, children }) {
         <h3>{CATEGORY_ICON[b.service.category]} {b.service.name}</h3>
         <StatusBadge status={b.status} />
       </div>
-      <p><b>{formatDate(b.scheduledAt)}</b> · {money(b.price)} · {b.service.durationMinutes} min</p>
+      <p><b>{formatDate(b.scheduledAt, b.country)}</b> · {money(b.price)} · {b.service.durationMinutes} min</p>
       <p>👵 {b.elderName}{b.elderPhone && <> · <a href={`tel:${b.elderPhone}`}>📞 {b.elderPhone}</a></>}</p>
       {b.address && <p className="muted">📍 {b.address}</p>}
       {b.notes && <p className="note">📝 {b.notes}</p>}
@@ -28,14 +27,15 @@ function JobCard({ b, children }) {
 }
 
 /** Open request: reduced details only (service, time, "Locality, City"). Elder's name, address and phone appear after accepting. */
-function OpenJobCard({ j, children }) {
+/** CR-024: open jobs carry no country; caregivers only ever see jobs in their own country (CR-018), so use theirs. */
+function OpenJobCard({ j, country, children }) {
   return (
     <div className="card booking">
       <div className="booking-head">
         <h3>{CATEGORY_ICON[j.service.category]} {j.service.name}</h3>
         <StatusBadge status={j.status} />
       </div>
-      <p><b>{formatDate(j.scheduledAt)}</b> · {money(j.price)} · {j.service.durationMinutes} min</p>
+      <p><b>{formatDate(j.scheduledAt, country)}</b> · {money(j.price)} · {j.service.durationMinutes} min</p>
       <p>📍 {j.area || 'Area shared after you accept'}</p>
       <p className="muted">The elder's name, full address and phone number are shown after you accept the job.</p>
       <div className="row">{children}</div>
@@ -104,7 +104,7 @@ export default function CaregiverDashboard() {
                 <button className="btn" disabled={tooEarly} aria-describedby={tooEarly ? `start-hint-${b.id}` : undefined}
                   onClick={() => act(b.id, 'start')}>Start visit</button>
                 <button className="btn btn-ghost" onClick={() => act(b.id, 'release')}>Can't make it</button>
-                {tooEarly && <p className="muted" id={`start-hint-${b.id}`}>You can start this visit from {timeOnly(opensAt)}.</p>}
+                {tooEarly && <p className="muted" id={`start-hint-${b.id}`}>You can start this visit from {formatDate(opensAt.toISOString(), b.country)}.</p>}
               </>}
               {b.status === 'InProgress' && <button className="btn" onClick={() => act(b.id, 'complete')}>Mark completed</button>}
             </JobCard>
@@ -117,7 +117,7 @@ export default function CaregiverDashboard() {
       {verified && open.length === 0 && <p className="muted">No open requests matching your skills right now.</p>}
       <div className="list">
         {open.map(j => (
-          <OpenJobCard key={j.id} j={j}>
+          <OpenJobCard key={j.id} j={j} country={user.country}>
             <button className="btn" onClick={() => act(j.id, 'accept')}>Accept job</button>
           </OpenJobCard>
         ))}

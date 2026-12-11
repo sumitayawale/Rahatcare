@@ -85,7 +85,7 @@ export default function AdminDashboard() {
         <div className="list">
           {sos.map(a => (
             <div key={a.id} className="card sos-alert">
-              <p><b>{a.elderName}</b> · <a href={`tel:${a.elderPhone}`}>📞 {a.elderPhone}</a> · {formatDate(a.createdAt)}</p>
+              <p><b>{a.elderName}</b> · <a href={`tel:${a.elderPhone}`}>📞 {a.elderPhone}</a> · {formatDate(a.createdAt, a.elderCountry)}</p>
               <p>{a.message}</p>
               <p className="muted">📍 {a.address || 'No address'} · Emergency contact: {a.emergencyContact || '—'}</p>
               {a.raisedByName && <p>Raised by family: <b>{a.raisedByName}</b> · <a href={`tel:${a.raisedByPhone}`}>📞 {a.raisedByPhone}</a></p>}
@@ -110,7 +110,7 @@ export default function AdminDashboard() {
                 <tr key={p.id}>
                   <td>{p.familyName}<br /><a href={`tel:${p.familyPhone}`}>{p.familyPhone}</a><br /><small className="muted">{p.familyEmail}</small></td>
                   <td>{p.elderName}<br /><small className="muted">{p.elderCity}</small></td>
-                  <td>{p.planName}<br /><small className="muted">Requested {formatDate(p.createdAt)}</small></td>
+                  <td>{p.planName}<br /><small className="muted">Requested {formatDate(p.createdAt, 'India')}</small></td>
                   <td>{money(p.price)} / month</td>
                   <td>{p.status}</td>
                   <td>{p.currentPeriodEnd ? <>{paidUntil(p.currentPeriodEnd, 'India')}
@@ -164,7 +164,7 @@ export default function AdminDashboard() {
                 <td>{money(b.price)}{b.coveredByPlan && <><br /><small className="muted">Included in plan</small></>}</td>
                 <td>{b.elderName}</td>
                 <td>{b.caregiverName ?? (b.cancelledCaregiverName ? `${b.cancelledCaregiverName} (was assigned)` : '—')}</td>
-                <td>{formatDate(b.scheduledAt)}</td>
+                <td>{formatDate(b.scheduledAt, b.country)}</td>
                 <td><StatusBadge status={b.status} /></td>
                 <td>{['Requested', 'Accepted'].includes(b.status) &&
                   <button className="btn btn-sm btn-ghost" onClick={() => window.confirm('Cancel this booking?') && post(`/bookings/${b.id}/cancel`)}>Cancel</button>}</td>

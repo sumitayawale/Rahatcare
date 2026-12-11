@@ -72,10 +72,47 @@ export async function api(path, { method = 'GET', body, quiet401 = false } = {})
 export const CATEGORY_LABEL = { Bathing: 'Bathing', Nursing: 'Nursing', HelpingHand: 'Helping Hand' }
 export const CATEGORY_ICON = { Bathing: '🛁', Nursing: '🩺', HelpingHand: '🤝' }
 
-export function formatDate(iso) {
-  const d = new Date(iso.endsWith('Z') ? iso : iso + 'Z')
-  return d.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+// ---------- CR-024: times in the visit's (elder's) local time, never the browser's ----------
+// One place for the country -> time zone mapping on the frontend (the backend's is CareCalendar, CR-014; same labels).
+// Neither India nor the UAE uses daylight saving, so the offsets are fixed.
+export const TIME_ZONES = {
+  India: { tz: 'Asia/Kolkata', label: 'IST', offset: '+05:30' },
+  UAE: { tz: 'Asia/Dubai', label: 'GST', offset: '+04:00' },
 }
+const zoneOf = country => TIME_ZONES[country] ?? TIME_ZONES.India
+
+/** A UTC instant from the API (with or without a trailing Z). */
+export const parseUtc = iso => new Date(iso.endsWith('Z') || /[+-]\d\d:\d\d$/.test(iso) ? iso : iso + 'Z')
+
+/** e.g. "Sat, 12 Dec, 21:00 IST": the time in the country's zone, with its label, whatever the browser's zone is. */
+export function formatDate(iso, country) {
+  const zone = zoneOf(country)
+  return parseUtc(iso).toLocaleString(undefined, {
+    weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: zone.tz,
+  }) + ` ${zone.label}`
+}
+
+/** "Pune time, IST" — the label for time fields and lists (city optional). */
+export const zoneLabel = (country, city) => `${city ? `${city} time, ` : ''}${zoneOf(country).label}`
+
+/**
+ * A datetime-local value ("2026-12-12T21:00"), meant as wall-clock time in the country, to an ISO string with that
+ * country's offset ("2026-12-12T21:00:00+05:30"). The API stores the exact instant (CR-006 requires the offset).
+ */
+export const zonedToIso = (localValue, country) => `${localValue.length === 16 ? `${localValue}:00` : localValue}${zoneOf(country).offset}`
+
+/** Tomorrow at 10:00 in the country's zone, as a datetime-local value. */
+export function defaultVisitTime(country) {
+  // Today's date in that zone (en-CA gives YYYY-MM-DD), then add one day.
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: zoneOf(country).tz })
+  const d = new Date(`${today}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 1)
+  return `${d.toISOString().slice(0, 10)}T10:00`
+}
+
+/** A month name in the country's zone, e.g. "December 2026" for a period starting 1 Dec 00:00 IST. */
+export const formatMonth = (iso, country) =>
+  parseUtc(iso).toLocaleString(undefined, { month: 'long', year: 'numeric', timeZone: zoneOf(country).tz })
 // CR-018: every amount from the API comes as { amount, currency }. INR is shown as ₹ (Indian digit grouping), AED as "AED".
 const FORMATTERS = {
   INR: new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }),
@@ -84,12 +121,10 @@ const FORMATTERS = {
 export const money = m => (m ? (FORMATTERS[m.currency]?.format(m.amount) ?? `${m.currency} ${m.amount}`) : '')
 /** CR-019: what a booking costs the elder / family — plan visits are "Included in plan" (no charge). */
 export const priceText = b => (b.coveredByPlan ? 'Included in plan (no charge)' : money(b.price))
-const TIME_ZONES = { India: 'Asia/Kolkata', UAE: 'Asia/Dubai' }
 /** CR-019 review: the last paid day of a plan; the server's period end is exclusive (midnight in the parent's country). */
-export const paidUntil = (endIso, country) => {
-  const end = new Date(endIso.endsWith('Z') ? endIso : endIso + 'Z')
-  return new Date(end.getTime() - 1).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric', timeZone: TIME_ZONES[country] })
-}
+export const paidUntil = (endIso, country) =>
+  new Date(parseUtc(endIso).getTime() - 1).toLocaleDateString(undefined,
+    { day: 'numeric', month: 'long', year: 'numeric', timeZone: zoneOf(country).tz }) + ` (${zoneOf(country).label})`
 /** The service price in the given currency (services carry one price per market). */
 export const priceIn = (service, currency) => service.prices.find(p => p.currency === currency)
 /** Adds up amounts per currency, e.g. caregiver earnings: [{ amount, currency }, ...]. Never mixes currencies. */

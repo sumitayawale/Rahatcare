@@ -73,11 +73,11 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 - Why: Today a schema change means deleting the database. Real user data must survive upgrades.
 
 ### CR-011 — Revoking a caregiver ends their login immediately
-- Status: **Approved by Sumit on 11 Dec 2026** → In progress · Risk: Low · Effort: S
+- Status: **Approved by Sumit on 11 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: S
 - Why: Revoked caregivers keep their login for up to 30 min (they can't act on jobs). Revoke their refresh tokens and check account status on each request.
 
 ### CR-012 — Login limits work behind a load balancer
-- Status: **Approved by Sumit on 11 Dec 2026** → In progress · Risk: Low now, required before production · Effort: S
+- Status: **Approved by Sumit on 11 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Low now, required before production · Effort: S
 - Why: Behind a proxy, all users would share one limit. Configure forwarded headers for trusted proxies.
 
 ### CR-013 — Structured city/locality field on addresses

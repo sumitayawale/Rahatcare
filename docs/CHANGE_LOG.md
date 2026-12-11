@@ -157,3 +157,9 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 ### CR-023 — Update the plan for India and UAE
 - Status: **Approved by Sumit on 11 Dec 2026** ("update the plan for India and UAE") → **Done** — merged by Sumit (PR #4) · Risk: Low · Effort: S
 - Scope: `docs/PLAN.md` rewritten for India + UAE (markets, prices, family plan, licensing, data rules, timeline, demo kit); `docs/STATUS.md` refreshed. Docs only.
+
+#### Reviewer findings on CR-011/012 — Sumit's decisions, 11 Dec 2026 (all approved)
+1. CR-011: refresh re-checks the user's security stamp and refuses if it changed during the refresh (no session survives a revoke).
+2. CR-012 docs: DEPLOY.md client-IP step uses a method that works with our container; marked "to confirm on the real Azure setup".
+3. CR-012 docs: Azure internal-network trust reworded as "expected; confirm with Microsoft's documentation".
+4. CR-012: trusted-proxy config requires full IPv4 addresses and warns about public (non-private) ranges.

@@ -164,3 +164,7 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 2. CR-012 docs: DEPLOY.md client-IP step uses a method that works with our container; marked "to confirm on the real Azure setup".
 3. CR-012 docs: Azure internal-network trust reworded as "expected; confirm with Microsoft's documentation".
 4. CR-012: trusted-proxy config requires full IPv4 addresses and warns about public (non-private) ranges.
+
+#### Reviewer findings on CR-014…017 — Sumit's decisions, 11 Dec 2026 (approved)
+1. CR-015: logging out also revokes every token rotated from the presented one (follow `ReplacedById`); README and code comment describe the "thief rotates first" case.
+2. CR-015 frontend: if browser storage is blocked, skip tab coordination instead of failing the refresh.

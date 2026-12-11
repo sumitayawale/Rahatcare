@@ -85,16 +85,16 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 - Why: The "area" shown to caregivers is taken from free text; "…, Flat 4B" would leak. Store city/locality separately.
 
 ### CR-014 — Show times in the elder's time zone (IST) in API messages
-- Status: **Approved by Sumit on 11 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: S
+- Status: **Approved by Sumit on 11 Dec 2026** → **Done** — merged by Sumit (PR #6) · Risk: Low · Effort: S
 
 ### CR-015 — Multiple browser tabs should not log the user out on refresh
-- Status: **Approved by Sumit on 11 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: S
+- Status: **Approved by Sumit on 11 Dec 2026** → **Done** — merged by Sumit (PR #6) · Risk: Low · Effort: S
 
 ### CR-016 — Show caregiver name on the elder's cancelled bookings
-- Status: **Approved by Sumit on 11 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: S
+- Status: **Approved by Sumit on 11 Dec 2026** → **Done** — merged by Sumit (PR #6) · Risk: Low · Effort: S
 
 ### CR-017 — Housekeeping: update README/docs for cookie login, update test SDK package, validate enum query strings
-- Status: **Approved by Sumit on 11 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: S
+- Status: **Approved by Sumit on 11 Dec 2026** → **Done** — merged by Sumit (PR #6) · Risk: Low · Effort: S
 - Added by Sumit on 11 Dec 2026: fix compiler warning CS8620 (`ApiSecurityTests.cs`); refuse proxy addresses with leading zeros (e.g. `010.0.0.1`); DEPLOY.md diagnostic wording "when behind a proxy".
 
 ---
@@ -168,3 +168,7 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 #### Reviewer findings on CR-014…017 — Sumit's decisions, 11 Dec 2026 (approved)
 1. CR-015: logging out also revokes every token rotated from the presented one (follow `ReplacedById`); README and code comment describe the "thief rotates first" case.
 2. CR-015 frontend: if browser storage is blocked, skip tab coordination instead of failing the refresh.
+
+### CR-024 — Visit times in the parent's local time for families abroad
+- Status: **Approved by Sumit on 11 Dec 2026** → In progress · Risk: Medium (wrong visit times for UAE families) · Effort: S
+- Why: Found in the live demo: a family in Dubai booking for a parent in Pune enters the time in Dubai time; the visit is stored 1.5 h later in Pune time. Times must be entered and shown in the parent's (visit's) local time, with a label (e.g. "Pune time, IST").

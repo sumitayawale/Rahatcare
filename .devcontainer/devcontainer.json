@@ -1,0 +1,23 @@
+// CR-025: one-click demo in GitHub Codespaces (Code → Codespaces → Create codespace).
+// The demo (API + built React app on one port, demo data) starts automatically; see README "Live demo in GitHub Codespaces".
+{
+  "name": "RahatCare demo",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/dotnet:2": { "version": "8.0" },
+    "ghcr.io/devcontainers/features/node:1": { "version": "20" }
+  },
+  "forwardPorts": [5080],
+  "portsAttributes": {
+    "5080": { "label": "RahatCare demo", "onAutoForward": "openBrowser" }
+  },
+  // Once, when the codespace is created: restore packages and build, so starting the demo is quick.
+  "postCreateCommand": "cd frontend && npm ci && cd ../backend && dotnet restore && dotnet build ElderCare.Api -c Release --no-restore",
+  // Every time the codespace is opened: start the demo in the terminal (fresh demo data each start).
+  "postAttachCommand": "bash scripts/demo.sh",
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-dotnettools.csharp", "dbaeumer.vscode-eslint"]
+    }
+  }
+}

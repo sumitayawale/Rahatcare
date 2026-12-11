@@ -10,7 +10,7 @@ namespace ElderCare.Api.Controllers;
 /// so elder contact details reach a caregiver only while they are the assigned caregiver on an active job.
 /// </remarks>
 [Authorize, Route("api/bookings")]
-public class BookingsController(BookingService bookings) : ApiControllerBase
+public class BookingsController(BookingService bookings, PayoutSettings payouts) : ApiControllerBase
 {
     [Authorize(Roles = "Elder"), HttpPost]
     public Task<IActionResult> Create(CreateBookingRequest req) =>
@@ -29,6 +29,15 @@ public class BookingsController(BookingService bookings) : ApiControllerBase
     [Authorize(Roles = "Caregiver"), HttpGet("open")]
     public Task<IActionResult> Open() =>
         Run(async () => (await bookings.OpenForCaregiverAsync(CurrentUserId)).Select(b => b.ToOpenJobDto()).ToList());
+
+    /// <summary>CR-019 review: the caregiver's share of their completed visits (plan visits included), per currency.</summary>
+    [Authorize(Roles = "Caregiver"), HttpGet("earnings")]
+    public Task<IActionResult> Earnings() =>
+        Run(async () =>
+        {
+            var done = (await bookings.ForUserAsync(CurrentUserId, Domain.UserRole.Caregiver)).Where(b => b.Status == Domain.BookingStatus.Completed);
+            return new CaregiverEarningsDto(payouts.CaregiverSharePercent, payouts.ShareOf(done.Select(b => (b.Currency, b.Price))));
+        });
 
     [Authorize(Roles = "Caregiver"), HttpPost("{id:int}/accept")]
     public Task<IActionResult> Accept(int id) =>

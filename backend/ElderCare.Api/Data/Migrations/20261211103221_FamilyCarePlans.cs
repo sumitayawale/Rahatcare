@@ -124,6 +124,8 @@ namespace ElderCare.Api.Data.Migrations
                     Currency = table.Column<string>(type: "TEXT", maxLength: 3, nullable: false),
                     CurrentPeriodStart = table.Column<DateTime>(type: "TEXT", nullable: true),
                     CurrentPeriodEnd = table.Column<DateTime>(type: "TEXT", nullable: true),
+                    PaidMonths = table.Column<int>(type: "INTEGER", nullable: false),
+                    LastPaymentAt = table.Column<DateTime>(type: "TEXT", nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                     ActivatedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
                     CancelledAt = table.Column<DateTime>(type: "TEXT", nullable: true)
@@ -242,6 +244,10 @@ namespace ElderCare.Api.Data.Migrations
                 onDelete: ReferentialAction.Restrict);
 
             // CR-019: the approved care plan is catalogue data (always present, like the services).
+            // CR-019 review: its services must exist (LaunchCatalogue migration); otherwise stop with a clear message
+            // instead of creating a plan that silently lacks a service.
+            foreach (var (service, _) in PlanItems)
+                migrationBuilder.Sql(MissingServiceGuard(service));
             migrationBuilder.Sql(
                 "INSERT INTO \"CarePlans\" (\"Name\", \"Description\", \"ElderCountry\", \"Price\", \"Currency\", \"IsActive\")\n" +
                 $"SELECT {Q(PlanName)}, {Q(PlanDescription)}, 'India', 499, 'AED', 1\n" +
@@ -253,6 +259,22 @@ namespace ElderCare.Api.Data.Migrations
                     $"WHERE p.\"Name\" = {Q(PlanName)} AND s.\"Name\" = {Q(service)}\n" +
                     "AND NOT EXISTS (SELECT 1 FROM \"CarePlanItems\" i WHERE i.\"CarePlanId\" = p.\"Id\" AND i.\"ServiceOfferingId\" = s.\"Id\");");
         }
+
+        /// <summary>
+        /// SQLite can only raise a custom error inside a trigger, so: a temporary table whose insert trigger aborts with
+        /// the message, and one row inserted only when the service is missing. Aborting fails (and rolls back) the migration.
+        /// </summary>
+        public static string MissingServiceGuard(string service) =>
+            "CREATE TEMP TABLE \"__PlanServiceGuard\" (\"Missing\" TEXT);\n" +
+            "CREATE TEMP TRIGGER \"__PlanServiceGuardAbort\" BEFORE INSERT ON \"__PlanServiceGuard\"\n" +
+            $"BEGIN SELECT RAISE(ABORT, {Q(MissingServiceMessage(service))}); END;\n" +
+            $"INSERT INTO \"__PlanServiceGuard\" SELECT {Q(service)} WHERE NOT EXISTS (SELECT 1 FROM \"Services\" WHERE \"Name\" = {Q(service)});\n" +
+            "DROP TRIGGER \"__PlanServiceGuardAbort\";\n" +
+            "DROP TABLE \"__PlanServiceGuard\";";
+
+        public static string MissingServiceMessage(string service) =>
+            $"Care plan setup failed: the service \"{service}\" was not found in the Services table. " +
+            "It is created by the LaunchCatalogue migration; restore it (same name) and run the migrations again.";
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)

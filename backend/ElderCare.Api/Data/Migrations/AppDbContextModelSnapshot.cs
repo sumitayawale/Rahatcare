@@ -214,6 +214,12 @@ namespace ElderCare.Api.Data.Migrations
                     b.Property<int>("FamilyUserId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("LastPaymentAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PaidMonths")
+                        .HasColumnType("INTEGER");
+
                     b.Property<double>("Price")
                         .HasColumnType("REAL");
 

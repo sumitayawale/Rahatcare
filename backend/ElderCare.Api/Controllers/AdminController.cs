@@ -16,7 +16,10 @@ public class AdminController(AppDbContext db, BookingService bookings, CarePlanS
     {
         // CR-018: booking prices are snapshots; revenue is reported per currency (never added across currencies).
         var completed = await db.Bookings.Where(b => b.Status == BookingStatus.Completed)
-            .Select(b => new { b.Currency, b.Price }).ToListAsync();
+            .Select(b => new { b.Currency, b.Price, b.CoveredByPlan }).ToListAsync();
+        // CR-019 review: plan visits are paid for by the plan (already in plan revenue), so they are not booking revenue.
+        var paid = completed.Where(x => !x.CoveredByPlan).ToList();
+        var planVisits = completed.Where(x => x.CoveredByPlan).ToList();
         // CR-019: plan revenue = monthly price of active plans (AED), reported separately from booking GMV.
         var activePlanPrices = await db.PlanSubscriptions.Where(s => s.Status == SubscriptionStatus.Active)
             .Select(s => new { s.Price, s.Currency }).ToListAsync();
@@ -27,11 +30,12 @@ public class AdminController(AppDbContext db, BookingService bookings, CarePlanS
             await db.Bookings.CountAsync(b => b.Status == BookingStatus.Requested || b.Status == BookingStatus.Accepted || b.Status == BookingStatus.InProgress),
             completed.Count,
             await db.SosAlerts.CountAsync(a => !a.Resolved),
-            Money.Currencies.Select(c => new MoneyDto(completed.Where(x => x.Currency == c).Sum(x => x.Price), c)).ToList(),
+            Money.Currencies.Select(c => new MoneyDto(paid.Where(x => x.Currency == c).Sum(x => x.Price), c)).ToList(),
             activePlanPrices.Count,
             await db.PlanSubscriptions.CountAsync(s => s.Status == SubscriptionStatus.Pending),
             // All plans are sold in AED today; never add amounts of different currencies.
-            new MoneyDto(activePlanPrices.Where(p => p.Currency == Money.Aed).Sum(p => p.Price), Money.Aed));
+            new MoneyDto(activePlanPrices.Where(p => p.Currency == Money.Aed).Sum(p => p.Price), Money.Aed),
+            Money.Currencies.Select(c => new MoneyDto(planVisits.Where(x => x.Currency == c).Sum(x => x.Price), c)).ToList());
     }
 
     [HttpGet("users")]
@@ -61,6 +65,10 @@ public class AdminController(AppDbContext db, BookingService bookings, CarePlanS
     /// <summary>Payment received offline: activate the plan.</summary>
     [HttpPost("subscriptions/{id:int}/activate")]
     public Task<IActionResult> Activate(int id) => Run(async () => (await plans.ActivateAsync(id)).ToDto());
+
+    /// <summary>CR-019 review: "Record next month's payment" — extends an active plan's paid period by one month.</summary>
+    [HttpPost("subscriptions/{id:int}/renew")]
+    public Task<IActionResult> Renew(int id) => Run(async () => (await plans.RenewAsync(id)).ToDto());
 
     [HttpPost("subscriptions/{id:int}/cancel")]
     public Task<IActionResult> CancelSubscription(int id) => Run(async () => (await plans.CancelAsync(id)).ToDto());

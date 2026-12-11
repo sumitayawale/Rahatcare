@@ -124,12 +124,32 @@ public class MigrationTests : IDisposable
               ('HelpingHand','Custom Service','d',30,100,0,1);
             """);
 
-        _db.Database.Migrate();
+        // Up to the catalogue migration only: this old catalogue lacks the care plan's services (see the guard test below).
+        migrator.Migrate(_db.Database.GetMigrations().Single(m => m.EndsWith("_LaunchCatalogue")));
 
         var services = await _db.Services.AsNoTracking().ToListAsync();
         Assert.Equal(3, services.Count); // the catalogue is not added on top of existing services
         Assert.Equal((499m, 129m), services.Where(s => s.Name == "Assisted Bath").Select(s => (s.PriceInr, s.PriceAed)).Single());
         Assert.Equal(199m, services.Single(s => s.Name == "Nurse Home Visit").PriceAed);
         Assert.Equal(0m, services.Single(s => s.Name == "Custom Service").PriceAed); // unknown names are untouched
+    }
+
+    /// <summary>CR-019 review: the plan is never created without one of its services; the migration stops with a clear message.</summary>
+    [Fact]
+    public async Task FamilyCarePlans_FailsClearly_WhenAPlanServiceIsMissing_ThenSucceedsOnceRestored()
+    {
+        var migrator = _db.GetService<IMigrator>();
+        migrator.Migrate(_db.Database.GetMigrations().Single(m => m.EndsWith("_LaunchCatalogue")));
+        _db.Database.ExecuteSqlRaw("""UPDATE "Services" SET "Name" = 'Companion Visit' WHERE "Name" = 'Companion Walk & Chat';""");
+
+        var ex = Assert.ThrowsAny<Exception>(() => _db.Database.Migrate());
+        Assert.Contains("Care plan setup failed: the service \"Companion Walk & Chat\" was not found", ex.Message);
+        Assert.DoesNotContain(_db.Database.GetAppliedMigrations(), m => m.EndsWith("_FamilyCarePlans")); // rolled back
+
+        _db.Database.ExecuteSqlRaw("""UPDATE "Services" SET "Name" = 'Companion Walk & Chat' WHERE "Name" = 'Companion Visit';""");
+        _db.Database.Migrate();
+        var plan = await _db.CarePlans.Include(p => p.Items).ThenInclude(i => i.Service).SingleAsync();
+        Assert.Equal(new[] { "Companion Walk & Chat", "Nurse Home Visit (vitals & medicines)" },
+            plan.Items.Select(i => i.Service!.Name).Order().ToArray());
     }
 }

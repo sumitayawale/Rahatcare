@@ -160,9 +160,16 @@ public class PlanSubscription
     public SubscriptionStatus Status { get; set; } = SubscriptionStatus.Pending;
     public decimal Price { get; set; }
     public string Currency { get; set; } = "AED";
-    /// <summary>Current calendar month in the elder's local time (UTC instants); set on activation, rolled forward on read.</summary>
+    /// <summary>
+    /// The paid period [start, end) as UTC instants, in whole calendar months of the elder's local time.
+    /// Activation pays the current month; each "Record next month's payment" moves the end one month on.
+    /// Visits are covered only when scheduled inside this period.
+    /// </summary>
     public DateTime? CurrentPeriodStart { get; set; }
     public DateTime? CurrentPeriodEnd { get; set; }
+    /// <summary>Months paid so far (activation = 1, +1 per recorded payment).</summary>
+    public int PaidMonths { get; set; }
+    public DateTime? LastPaymentAt { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? ActivatedAt { get; set; }
     public DateTime? CancelledAt { get; set; }

@@ -163,9 +163,11 @@ public class FamilyApiTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/admin/subscriptions/{subId}/activate", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/admin/subscriptions/{subId}/activate", null)).StatusCode);
 
-        var covered = Parse(await (await family.PostAsync($"/api/family/elders/{elderId}/bookings", Json(BookingBody(nurse, 2)))).Content.ReadAsStringAsync());
-        Assert.True(covered.GetProperty("coveredByPlan").GetBoolean());
-        Assert.Equal((0m, "AED"), (covered.GetProperty("price").GetProperty("amount").GetDecimal(), covered.GetProperty("price").GetProperty("currency").GetString()));
+        // One hour ahead: inside this month's paid period (and this month's allowance) except in the month's last hour.
+        var soon = $$"""{"serviceId":{{nurse}},"scheduledAt":"{{DateTime.UtcNow.AddHours(1):O}}"}""";
+        var covered = Parse(await (await family.PostAsync($"/api/family/elders/{elderId}/bookings", Json(soon))).Content.ReadAsStringAsync());
+        Assert.True(covered.GetProperty("coveredByPlan").GetBoolean()); // the family's UI shows "Included in plan"
+        Assert.Equal((799m, "INR"), (covered.GetProperty("price").GetProperty("amount").GetDecimal(), covered.GetProperty("price").GetProperty("currency").GetString()));
 
         var summary = Parse(await family.GetStringAsync($"/api/family/elders/{elderId}/summary"));
         Assert.Equal("Active", summary.GetProperty("plan").GetProperty("status").GetString());
@@ -176,7 +178,14 @@ public class FamilyApiTests : IClassFixture<ApiFactory>
         Assert.True(stats.GetProperty("activePlans").GetInt32() >= 1);
         Assert.Equal("AED", stats.GetProperty("planRevenuePerMonth").GetProperty("currency").GetString());
 
+        // Record next month's payment: admin only, active plans only.
+        Assert.Equal(HttpStatusCode.Forbidden, (await family.PostAsync($"/api/admin/subscriptions/{subId}/renew", null)).StatusCode);
+        var renew = await admin.PostAsync($"/api/admin/subscriptions/{subId}/renew", null);
+        Assert.Equal(HttpStatusCode.OK, renew.StatusCode);
+        Assert.Equal(2, Parse(await renew.Content.ReadAsStringAsync()).GetProperty("paidMonths").GetInt32());
+
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/admin/subscriptions/{subId}/cancel", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/admin/subscriptions/{subId}/renew", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/admin/subscriptions/{subId}/cancel", null)).StatusCode);
     }
 
@@ -194,5 +203,47 @@ public class FamilyApiTests : IClassFixture<ApiFactory>
         Assert.Equal(("Shabana Sheikh", "Omar Family", "+971 50 000 0004"), (sos.GetProperty("elderName").GetString(),
             sos.GetProperty("raisedByName").GetString(), sos.GetProperty("raisedByPhone").GetString()));
         Assert.Contains("Kothrud, Pune 411038", sos.GetProperty("address").GetString());
+    }
+
+    /// <summary>CR-019 review: plan visits show their INR value to caregivers, and caregivers earn 75% of it.</summary>
+    [Fact]
+    public async Task CoveredVisit_CaregiverSeesInrValue_AndEarns75Percent()
+    {
+        var (family, _) = await Register("Family", "UAE");
+        var elderId = await AddElder(family);
+        var nurse = await ServiceId("Nurse Home Visit (vitals & medicines)");
+        var planId = Parse(await _factory.Browser().GetStringAsync("/api/plans")).EnumerateArray().Single().GetProperty("id").GetInt32();
+        var subId = Parse(await (await family.PostAsync($"/api/family/elders/{elderId}/plan", Json($$"""{"carePlanId":{{planId}}}"""))).Content.ReadAsStringAsync()).GetProperty("id").GetInt32();
+        var admin = await Admin();
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/admin/subscriptions/{subId}/activate", null)).StatusCode);
+        // Tomorrow is in the paid month unless today is the month's last day (IST); then renew so tomorrow is paid too.
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/admin/subscriptions/{subId}/renew", null)).StatusCode);
+        var booked = Parse(await (await family.PostAsync($"/api/family/elders/{elderId}/bookings", Json(BookingBody(nurse)))).Content.ReadAsStringAsync());
+        Assert.True(booked.GetProperty("coveredByPlan").GetBoolean());
+        var bookingId = booked.GetProperty("id").GetInt32();
+
+        var (cg, cgId) = await Register("Caregiver");
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var u = (await db.Users.FindAsync(cgId))!;
+            (u.IsVerified, u.Skills) = (true, "Bathing,Nursing,HelpingHand");
+            await db.SaveChangesAsync();
+        }
+        var job = Parse(await cg.GetStringAsync("/api/bookings/open")).EnumerateArray().Single(j => j.GetProperty("id").GetInt32() == bookingId);
+        Assert.Equal((799m, "INR"), (job.GetProperty("price").GetProperty("amount").GetDecimal(), job.GetProperty("price").GetProperty("currency").GetString()));
+
+        using (var scope = _factory.Services.CreateScope()) // the visit is done (start/complete need the real visit time)
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var b = (await db.Bookings.FindAsync(bookingId))!;
+            (b.CaregiverId, b.Status, b.CompletedAt) = (cgId, BookingStatus.Completed, DateTime.UtcNow);
+            await db.SaveChangesAsync();
+        }
+        var earnings = Parse(await cg.GetStringAsync("/api/bookings/earnings"));
+        Assert.Equal(75, earnings.GetProperty("sharePercent").GetInt32());
+        var inr = earnings.GetProperty("earned").EnumerateArray().Single(m => m.GetProperty("currency").GetString() == "INR");
+        Assert.Equal(599.25m, inr.GetProperty("amount").GetDecimal());
+        Assert.Equal(HttpStatusCode.Forbidden, (await family.GetAsync("/api/bookings/earnings")).StatusCode);
     }
 }

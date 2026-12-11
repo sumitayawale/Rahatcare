@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api, CATEGORY_ICON, CATEGORY_LABEL, money, priceIn } from '../api'
+import { api, CATEGORY_ICON, CATEGORY_LABEL, money, paidUntil, priceIn } from '../api'
 import { useAuth } from '../auth'
 import Alert from '../components/Alert'
 import SosButton from '../components/SosButton'
@@ -13,9 +13,10 @@ function defaultTime() {
 
 /**
  * Elder: books for themselves. CR-019: a family member books for a parent they manage — pass `elder`
- * (the managed elder) and `allowance` (the plan's visits used / included this month, empty without an active plan).
+ * (the managed elder), `allowance` (the plan's visits used / included this month, empty without an active plan)
+ * and `plan` (their current plan, if any).
  */
-export default function BookService({ elder, allowance = [] }) {
+export default function BookService({ elder, allowance = [], plan = null }) {
   const { user: me } = useAuth()
   const user = elder ?? me // whose address, country and currency apply
   const navigate = useNavigate()
@@ -32,6 +33,16 @@ export default function BookService({ elder, allowance = [] }) {
   const price = s => money(priceIn(s, user.currency))
   // CR-019: visits left in the plan this month (the server decides at booking time; this is only a hint).
   const planLeft = s => { const a = allowance.find(x => x.serviceId === s.id); return a ? Math.max(a.included - a.used, 0) : null }
+  // CR-019 review: only visits inside the paid period are covered (the period end is exclusive).
+  const outsidePaid = () => plan?.status === 'Active' && plan.currentPeriodEnd &&
+    new Date(form.scheduledAt) >= new Date(plan.currentPeriodEnd.endsWith('Z') ? plan.currentPeriodEnd : plan.currentPeriodEnd + 'Z')
+  const planHint = s => {
+    const normal = `${price(s)} — pay the caregiver after the visit`
+    if (planLeft(s) === null) return normal
+    if (outsidePaid()) return `Not covered: plan paid until ${paidUntil(plan.currentPeriodEnd, elder.country)}. ${normal}`
+    if (planLeft(s) > 0) return `Included in ${elder.fullName.split(' ')[0]}'s care plan — nothing extra to pay (${planLeft(s)} left this month)`
+    return `This month's plan visits are used up. ${normal}`
+  }
   const priceLabel = s => (planLeft(s) > 0 ? `Included in plan (${planLeft(s)} left this month)` : price(s))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -89,9 +100,7 @@ export default function BookService({ elder, allowance = [] }) {
         <div className="modal-backdrop">
           <form className="card modal form" role="dialog" aria-modal="true" aria-labelledby="book-title" onSubmit={book}>
             <h2 id="book-title">Book: {selected.name}</h2>
-            <p className="muted">{planLeft(selected) > 0
-              ? `Included in ${elder.fullName.split(' ')[0]}'s care plan — nothing extra to pay (${planLeft(selected)} left this month)`
-              : `${price(selected)} — pay the caregiver after the visit`}</p>
+            <p className="muted">{planHint(selected)}</p>
             <label>Date & time<input type="datetime-local" required value={form.scheduledAt} onChange={e => setForm({ ...form, scheduledAt: e.target.value })} /></label>
             <fieldset>
               <legend>Visit address</legend>

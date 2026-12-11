@@ -73,7 +73,7 @@ public static class SeedData
         var (start, end) = CareCalendar.MonthOf(Country.India, now);
         db.PlanSubscriptions.Add(new PlanSubscription { FamilyUserId = family.Id, ElderId = mother.Id, CarePlanId = plan.Id,
             Status = SubscriptionStatus.Active, Price = plan.Price, Currency = plan.Currency, CreatedAt = now, ActivatedAt = now,
-            CurrentPeriodStart = start, CurrentPeriodEnd = end });
+            CurrentPeriodStart = start, CurrentPeriodEnd = end, PaidMonths = 1, LastPaymentAt = now }); // paid for this month
         db.SaveChanges();
     }
 }

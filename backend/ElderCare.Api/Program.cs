@@ -21,6 +21,7 @@ builder.Services.AddScoped<AuthSessionService>();
 builder.Services.AddScoped<BookingService>();
 builder.Services.AddScoped<FamilyService>();     // CR-019
 builder.Services.AddScoped<CarePlanService>();   // CR-019
+builder.Services.AddSingleton(PayoutSettings.From(builder.Configuration)); // CR-019 review: caregiver share
 
 builder.Services.AddDbContext<AppDbContext>(o =>
     o.UseSqlite(builder.Configuration.GetConnectionString("Default") ?? "Data Source=eldercare.db"));

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, CATEGORY_LABEL, formatDate, money, priceText } from '../api'
+import { api, CATEGORY_LABEL, formatDate, money, paidUntil } from '../api'
 import Alert from '../components/Alert'
 import StatusBadge from '../components/StatusBadge'
 
@@ -38,9 +38,11 @@ export default function AdminDashboard() {
 
   // CR-019: plans are paid offline; the admin activates after payment is received, or cancels.
   const setPlan = async (sub, action) => {
-    const question = action === 'activate'
-      ? `Activate “${sub.planName}” for ${sub.elderName}? Only do this after ${money(sub.price)} has been received from ${sub.familyName}.`
-      : `Cancel “${sub.planName}” for ${sub.elderName}? New visits will no longer be included.`
+    const question = {
+      activate: `Activate “${sub.planName}” for ${sub.elderName}? Only do this after ${money(sub.price)} has been received from ${sub.familyName}.`,
+      renew: `Record next month's payment of ${money(sub.price)} from ${sub.familyName}? ${sub.elderName}'s plan will be paid one more month.`,
+      cancel: `Cancel “${sub.planName}” for ${sub.elderName}? New visits will no longer be included.`,
+    }[action]
     if (!window.confirm(question)) return
     setError(''); setNotice('')
     try { await api(`/admin/subscriptions/${sub.id}/${action}`, { method: 'POST' }); await load() } catch (e) { setError(e.message) }
@@ -61,7 +63,10 @@ export default function AdminDashboard() {
           <div className="stat"><span>{stats.openBookings}</span>Open bookings</div>
           <div className="stat"><span>{stats.completedBookings}</span>Completed</div>
           {/* CR-018: revenue (GMV) per currency */}
-          {stats.revenue.map(r => <div key={r.currency} className="stat"><span>{money(r)}</span>GMV ({r.currency})</div>)}
+          {stats.revenue.map(r => <div key={r.currency} className="stat"><span>{money(r)}</span>GMV ({r.currency}, excl. plan visits)</div>)}
+          {/* CR-019 review: value of completed plan visits (paid through the plan, so not GMV) */}
+          {stats.planVisitsValue.filter(v => v.amount > 0).map(v =>
+            <div key={v.currency} className="stat"><span>{money(v)}</span>Plan visits value ({v.currency})</div>)}
           {/* CR-019: plan revenue is monthly and in AED, kept apart from visit GMV */}
           <div className="stat"><span>{stats.activePlans}</span>Active plans{stats.pendingPlans > 0 && ` (${stats.pendingPlans} waiting)`}</div>
           <div className="stat"><span>{money(stats.planRevenuePerMonth)}</span>Plan revenue / month</div>
@@ -93,7 +98,7 @@ export default function AdminDashboard() {
       {subs.length === 0 ? <p className="muted">No plans here.</p> : (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Family member</th><th>Parent</th><th>Plan</th><th>Price</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>Family member</th><th>Parent</th><th>Plan</th><th>Price</th><th>Status</th><th>Paid until</th><th></th></tr></thead>
             <tbody>
               {subs.map(p => (
                 <tr key={p.id}>
@@ -102,8 +107,10 @@ export default function AdminDashboard() {
                   <td>{p.planName}<br /><small className="muted">Requested {formatDate(p.createdAt)}</small></td>
                   <td>{money(p.price)} / month</td>
                   <td>{p.status}</td>
+                  <td>{p.currentPeriodEnd ? <>{paidUntil(p.currentPeriodEnd, 'India')}<br /><small className="muted">{p.paidMonths} month(s) paid</small></> : '—'}</td>
                   <td>
                     {p.status === 'Pending' && <button className="btn" onClick={() => setPlan(p, 'activate')}>Payment received — activate</button>}
+                    {p.status === 'Active' && <button className="btn" onClick={() => setPlan(p, 'renew')}>Record next month's payment</button>}
                     {p.status !== 'Cancelled' && <button className="btn btn-ghost" onClick={() => setPlan(p, 'cancel')}>Cancel plan</button>}
                   </td>
                 </tr>
@@ -146,7 +153,7 @@ export default function AdminDashboard() {
                 <td>{b.id}</td>
                 <td>{b.service.name}</td>
                 <td>{b.country}</td>
-                <td>{priceText(b)}</td>
+                <td>{money(b.price)}{b.coveredByPlan && <><br /><small className="muted">Included in plan</small></>}</td>
                 <td>{b.elderName}</td>
                 <td>{b.caregiverName ?? '—'}</td>
                 <td>{formatDate(b.scheduledAt)}</td>

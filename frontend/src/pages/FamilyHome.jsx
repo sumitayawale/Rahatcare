@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, money } from '../api'
+import { api, money, paidUntil } from '../api'
 import Alert from '../components/Alert'
 import SosButton from '../components/SosButton'
 
@@ -72,7 +72,8 @@ export default function FamilyHome() {
                 <span className="muted">📍 {elder.city}, {elder.country}</span>
               </div>
               {plan
-                ? <p><b>{PLAN_STATUS[plan.status]}</b>{plan.status === 'Active' && ` · ${plan.planName}`}</p>
+                ? <p><b>{PLAN_STATUS[plan.status]}</b>{plan.status === 'Active' &&
+                    ` · ${plan.planName} · paid until ${paidUntil(plan.currentPeriodEnd, elder.country)}`}</p>
                 : <p className="muted">No care plan — visits are paid one by one ({elder.currency}).</p>}
               {plan?.status === 'Active' && allowance.length > 0 && (
                 <p>This month: {allowance.map(a => `${a.serviceName.split(' (')[0]} ${a.used} of ${a.included}`).join(' · ')}</p>

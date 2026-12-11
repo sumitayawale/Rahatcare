@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { api, formatDate, priceText } from '../api'
+import { api, formatDate, paidUntil, priceText } from '../api'
 import Alert from '../components/Alert'
 import StatusBadge from '../components/StatusBadge'
 
@@ -30,7 +30,8 @@ export default function ElderSummary() {
         {!s.plan && <p>No care plan. Visits are paid one by one.</p>}
         {s.plan?.status === 'Pending' && <p>⏳ {s.plan.planName} requested — our team will contact you for payment.</p>}
         {s.plan?.status === 'Active' && <>
-          <p>✅ <b>{s.plan.planName}</b> is active.</p>
+          <p>✅ <b>{s.plan.planName}</b> is active, paid until <b>{paidUntil(s.plan.currentPeriodEnd, s.elder.country)}</b>.
+            Visits after that date are charged normally until the next payment.</p>
           <ul className="allowance">
             {s.allowance.map(a => <li key={a.serviceId}><b>{a.serviceName}</b>: {a.used} of {a.included} visits used</li>)}
           </ul>

@@ -117,8 +117,11 @@ public class CarePlanTests : IDisposable
         var (elder, sub) = await ElderWithActivePlan();
         var covered = new List<Booking>();
         for (var i = 0; i < 4; i++) covered.Add(await BookFor(elder, _nurse, Day(1 + i)));
-        Assert.All(covered, b => Assert.Equal((0m, "AED", true, (int?)sub.Id), (b.Price, b.Currency, b.CoveredByPlan, b.PlanSubscriptionId)));
+        // CR-019 review: plan visits keep their normal INR value; CoveredByPlan marks them "Included in plan" for the family.
+        Assert.All(covered, b => Assert.Equal((_nurse.PriceInr, "INR", true, (int?)sub.Id), (b.Price, b.Currency, b.CoveredByPlan, b.PlanSubscriptionId)));
         Assert.True(covered[0].ToDto(_familyUser.Id, UserRole.Family).CoveredByPlan);
+        // The caregiver sees the INR value of the plan visit on the open job.
+        Assert.Equal(new MoneyDto(_nurse.PriceInr, "INR"), (await _bookings.GetAsync(covered[0].Id)).ToOpenJobDto().Price);
 
         var fifth = await BookFor(elder, _nurse, Day(5));
         Assert.Equal((_nurse.PriceInr, "INR", false), (fifth.Price, fifth.Currency, fifth.CoveredByPlan));
@@ -144,14 +147,46 @@ public class CarePlanTests : IDisposable
     }
 
     [Fact]
-    public async Task Allowance_IsPerCalendarMonthInTheEldersTimeZone()
+    public async Task Allowance_IsPerCalendarMonthInTheEldersTimeZone_WithinThePaidPeriod()
     {
-        var (elder, _) = await ElderWithActivePlan();
+        var (elder, sub) = await ElderWithActivePlan();
+        await _plans.RenewAsync(sub.Id); // January paid too
         for (var i = 0; i < 4; i++) Assert.True((await BookFor(elder, _nurse, Day(1 + i))).CoveredByPlan);
         // 31 Dec 18:00 UTC is still December in India (23:30 IST) -> December allowance is used up.
         Assert.False((await BookFor(elder, _nurse, new DateTime(2026, 12, 31, 18, 0, 0, DateTimeKind.Utc))).CoveredByPlan);
         // 31 Dec 19:00 UTC is 1 January 00:30 IST -> a new month with a fresh allowance.
         Assert.True((await BookFor(elder, _nurse, new DateTime(2026, 12, 31, 19, 0, 0, DateTimeKind.Utc))).CoveredByPlan);
+    }
+
+    [Fact]
+    public async Task VisitAfterThePaidPeriod_IsChargedNormally_UntilNextMonthsPaymentIsRecorded()
+    {
+        var (elder, sub) = await ElderWithActivePlan(); // paid for December (IST)
+        Assert.Equal((1, _clock.Now.UtcDateTime), (sub.PaidMonths, sub.LastPaymentAt));
+        var january = new DateTime(2026, 12, 31, 19, 0, 0, DateTimeKind.Utc); // 1 Jan 00:30 IST
+        var unpaid = await BookFor(elder, _nurse, january);
+        Assert.Equal((_nurse.PriceInr, "INR", false), (unpaid.Price, unpaid.Currency, unpaid.CoveredByPlan));
+        Assert.True((await BookFor(elder, _nurse, january.AddMinutes(-31))).CoveredByPlan); // 31 Dec 23:59 IST: still paid
+
+        _clock.Now = _clock.Now.AddDays(20); // the family pays for January on 30 Dec
+        var renewed = await _plans.RenewAsync(sub.Id);
+        Assert.Equal((new DateTime(2026, 11, 30, 18, 30, 0), new DateTime(2027, 1, 31, 18, 30, 0), 2, _clock.Now.UtcDateTime),
+            (renewed.CurrentPeriodStart, renewed.CurrentPeriodEnd, renewed.PaidMonths, renewed.LastPaymentAt)); // Dec + Jan, IST
+        Assert.True((await BookFor(elder, _nurse, january.AddHours(1))).CoveredByPlan);
+        Assert.False((await BookFor(elder, _nurse, new DateTime(2027, 1, 31, 18, 30, 0, DateTimeKind.Utc))).CoveredByPlan); // 1 Feb IST
+        Assert.Equal(new DateTime(2027, 2, 28, 18, 30, 0), (await _plans.RenewAsync(sub.Id)).CurrentPeriodEnd); // 1 Mar 00:00 IST
+    }
+
+    [Fact]
+    public async Task Renew_OnlyForActivePlans()
+    {
+        var elder = await _family.AddElderAsync(_familyUser.Id, PuneMother());
+        var sub = await _plans.RequestAsync(_familyUser.Id, elder.Id, _plan.Id);
+        Assert.Equal(409, (await Assert.ThrowsAsync<BookingException>(() => _plans.RenewAsync(sub.Id))).StatusCode); // Pending
+        await _plans.ActivateAsync(sub.Id);
+        await _plans.CancelAsync(sub.Id);
+        Assert.Equal(409, (await Assert.ThrowsAsync<BookingException>(() => _plans.RenewAsync(sub.Id))).StatusCode); // Cancelled
+        Assert.Equal(404, (await Assert.ThrowsAsync<BookingException>(() => _plans.RenewAsync(9999))).StatusCode);
     }
 
     [Fact]
@@ -228,6 +263,34 @@ public class CarePlanTests : IDisposable
         var stats = await new AdminController(_db, _bookings, _plans).Stats();
         Assert.Equal((1, 1, new MoneyDto(499m, "AED")), (stats.ActivePlans, stats.PendingPlans, stats.PlanRevenuePerMonth));
         Assert.Equal(new[] { new MoneyDto(0m, "INR"), new MoneyDto(0m, "AED") }, stats.Revenue); // no completed visits
+    }
+
+    /// <summary>CR-019 review: completed plan visits are not booking revenue (the plan paid for them); caregivers earn 75% of all.</summary>
+    [Fact]
+    public async Task CompletedPlanVisits_AreExcludedFromGmv_ShownAsPlanVisitsValue_AndCaregiverEarns75Percent()
+    {
+        var (elder, _) = await ElderWithActivePlan();
+        async Task Complete(Booking b)
+        {
+            await _bookings.AcceptAsync(b.Id, _caregiver.Id);
+            _clock.Now = new DateTimeOffset(b.ScheduledAt, TimeSpan.Zero);
+            await _bookings.StartAsync(b.Id, _caregiver.Id);
+            await _bookings.CompleteAsync(b.Id, _caregiver.Id);
+            _clock.Now = new DateTimeOffset(2026, 12, 10, 6, 0, 0, TimeSpan.Zero);
+        }
+        var covered = await BookFor(elder, _nurse, Day(1));
+        var charged = await BookFor(elder, _other, Day(2));
+        Assert.True(covered.CoveredByPlan); Assert.False(charged.CoveredByPlan);
+        await Complete(covered);
+        await Complete(charged);
+
+        var stats = await new AdminController(_db, _bookings, _plans).Stats();
+        Assert.Equal(new[] { new MoneyDto(_other.PriceInr, "INR"), new MoneyDto(0m, "AED") }, stats.Revenue);
+        Assert.Equal(new[] { new MoneyDto(_nurse.PriceInr, "INR"), new MoneyDto(0m, "AED") }, stats.PlanVisitsValue);
+
+        var done = (await _bookings.ForUserAsync(_caregiver.Id, UserRole.Caregiver)).Select(b => (b.Currency, b.Price));
+        Assert.Equal(new[] { new MoneyDto((_nurse.PriceInr + _other.PriceInr) * 0.75m, "INR"), new MoneyDto(0m, "AED") },
+            new PayoutSettings(75).ShareOf(done));
     }
 
     [Fact]

@@ -68,10 +68,11 @@ public class BookingService(AppDbContext db, TimeProvider clock)
         {
             ElderId = elderId, ServiceOfferingId = service.Id, ScheduledAt = when, BookedByUserId = bookedByUserId,
             // CR-018: snapshot price and currency so later price changes don't alter this booking.
-            // CR-019: a visit included in an active care plan costs nothing extra (plan currency, "Included in plan").
+            // CR-019 review: a plan visit keeps its normal value (what the caregiver's share is based on); CoveredByPlan
+            // tells the family it is "Included in plan" (no charge to them).
             Country = elder.Country,
-            Price = cover is null ? Money.PriceFor(service, elder.Country) : 0m,
-            Currency = cover?.Currency ?? Money.CurrencyFor(elder.Country),
+            Price = Money.PriceFor(service, elder.Country),
+            Currency = Money.CurrencyFor(elder.Country),
             CoveredByPlan = cover is not null, PlanSubscriptionId = cover?.Id,
             AddressLine = address.AddressLine, Locality = address.Locality, City = address.City, Pincode = address.Pincode,
             Notes = string.IsNullOrWhiteSpace(req.Notes) ? elder.CareNotes : req.Notes.Trim(), CreatedAt = Now,

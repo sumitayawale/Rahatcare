@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace ElderCare.Api.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261210142840_FamilyCarePlans")]
+    [Migration("20261211103221_FamilyCarePlans")]
     partial class FamilyCarePlans
     {
         /// <inheritdoc />
@@ -215,6 +215,12 @@ namespace ElderCare.Api.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("FamilyUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("LastPaymentAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PaidMonths")
                         .HasColumnType("INTEGER");
 
                     b.Property<double>("Price")

@@ -65,5 +65,5 @@ public static class Mapping
     public static PlanSubscriptionDto ToDto(this PlanSubscription s) => new(s.Id, s.CarePlanId, s.CarePlan?.Name ?? "",
         s.Status.ToString(), new MoneyDto(s.Price, s.Currency), s.ElderId, s.Elder?.FullName ?? "", s.Elder?.City ?? "",
         s.FamilyUserId, s.FamilyUser?.FullName ?? "", s.FamilyUser?.Phone ?? "", s.FamilyUser?.Email ?? "",
-        s.CurrentPeriodStart, s.CurrentPeriodEnd, s.CreatedAt, s.ActivatedAt, s.CancelledAt);
+        s.CurrentPeriodStart, s.CurrentPeriodEnd, s.CreatedAt, s.ActivatedAt, s.CancelledAt, s.PaidMonths, s.LastPaymentAt);
 }

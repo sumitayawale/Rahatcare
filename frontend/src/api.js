@@ -62,8 +62,14 @@ const FORMATTERS = {
   AED: new Intl.NumberFormat('en-AE', { style: 'currency', currency: 'AED', currencyDisplay: 'code', maximumFractionDigits: 0 }),
 }
 export const money = m => (m ? (FORMATTERS[m.currency]?.format(m.amount) ?? `${m.currency} ${m.amount}`) : '')
-/** CR-019: what a booking costs — "Included in plan" for visits covered by a care plan. */
-export const priceText = b => (b.coveredByPlan ? 'Included in plan' : money(b.price))
+/** CR-019: what a booking costs the elder / family — plan visits are "Included in plan" (no charge). */
+export const priceText = b => (b.coveredByPlan ? 'Included in plan (no charge)' : money(b.price))
+const TIME_ZONES = { India: 'Asia/Kolkata', UAE: 'Asia/Dubai' }
+/** CR-019 review: the last paid day of a plan; the server's period end is exclusive (midnight in the parent's country). */
+export const paidUntil = (endIso, country) => {
+  const end = new Date(endIso.endsWith('Z') ? endIso : endIso + 'Z')
+  return new Date(end.getTime() - 1).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric', timeZone: TIME_ZONES[country] })
+}
 /** The service price in the given currency (services carry one price per market). */
 export const priceIn = (service, currency) => service.prices.find(p => p.currency === currency)
 /** Adds up amounts per currency, e.g. caregiver earnings: [{ amount, currency }, ...]. Never mixes currencies. */

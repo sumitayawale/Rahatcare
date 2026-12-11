@@ -28,7 +28,7 @@ public class FamilyController(FamilyService family, BookingService bookings, Car
     public Task<IActionResult> UpdateElder(int id, UpsertManagedElderRequest req) =>
         Run(async () => (await family.UpdateElderAsync(CurrentUserId, id, req)).ToManagedDto());
 
-    /// <summary>Book a service for a managed elder. Priced in the elder's currency unless covered by their care plan.</summary>
+    /// <summary>Book a service for a managed elder. Priced in the elder's currency; visits covered by an active, paid plan are marked "Included in plan".</summary>
     [HttpPost("elders/{id:int}/bookings")]
     public Task<IActionResult> Book(int id, CreateBookingRequest req) =>
         Run(async () =>

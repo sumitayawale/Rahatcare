@@ -12,5 +12,5 @@ export default function FamilyBook() {
   useEffect(() => { api(`/family/elders/${id}/summary`).then(setSummary).catch(e => setError(e.message)) }, [id])
   if (error) return <Alert>{error}</Alert>
   if (!summary) return <p className="muted" role="status">Loading…</p>
-  return <BookService key={id} elder={summary.elder} allowance={summary.allowance} />
+  return <BookService key={id} elder={summary.elder} allowance={summary.allowance} plan={summary.plan} />
 }

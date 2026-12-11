@@ -11,3 +11,7 @@ frontend/dist/
 .vscode/
 **/.env*
 docs/screenshots/
+
+# CR-025: local demo build output and demo data
+backend/ElderCare.Api/wwwroot
+.demo

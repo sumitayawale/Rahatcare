@@ -11,3 +11,7 @@ dist/
 .env*
 !.env.example
 TestResults/
+
+# CR-025: demo build output and demo database (scripts/demo.sh)
+backend/ElderCare.Api/wwwroot/
+.demo/

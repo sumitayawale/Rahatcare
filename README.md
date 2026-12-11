@@ -3,6 +3,31 @@
 Elders and families book verified caregivers for **Bathing**, **Nursing** and **Helping Hand** services, with one-tap **SOS**.
 Launch markets: **India** (prices in ₹ INR) and the **UAE** (prices in AED). Each user has a country; caregivers only see jobs in their own country.
 
+## Live demo in GitHub Codespaces
+*Demo only — never enter real personal or health data.*
+
+1. On GitHub open **sumitayawale/rahatcare** → green **Code** button → **Codespaces** tab → **Create codespace on main**.
+2. Wait a few minutes. The first time it installs .NET 8 and Node and builds the app; then the demo starts by itself in
+   the terminal and a new browser tab opens with RahatCare *(to confirm on first run)*. If no tab opens: **Ports** tab →
+   port **5080 "RahatCare demo"** → click the globe icon.
+3. Log in with the demo buttons on the login page (password `Demo@123`): elder or caregiver in Pune or Dubai, or the
+   Dubai family member whose mother lives in Pune.
+   **Admin:** `admin@rahatcare.demo` with a password that is **new every time the demo starts**. It is shown in the
+   codespace terminal in a box ("Admin login: …") and saved in `.demo/admin-password.txt` (not committed). To keep
+   the same admin password, add a Codespaces secret `DEMO_ADMIN_PASSWORD` for this repository (GitHub → Settings →
+   Codespaces → Secrets); use a strong password.
+4. **To share with someone** *(to confirm on first run)*: **Ports** tab → right-click port **5080** → **Port visibility**
+   → **Public**, then right-click again → **Copy Local Address** and send that link. Anyone with the link can open the
+   demo while the codespace is running; set it back to Private when you are done. If **Public** is not offered, an
+   organisation policy may block public ports.
+5. **Stop the codespace afterwards** to save your free Codespaces hours: github.com/codespaces → **…** → **Stop
+   codespace** (it also stops by itself after a while without use).
+
+The demo data, the login sessions and the admin password are reset every time the demo starts. Because every visitor
+comes through the same Codespaces proxy, the demo allows 60 login attempts per minute in total (normally 10 per
+visitor). The demo runs in production mode (no Swagger page). To restart it by hand: `bash scripts/demo.sh` in the
+terminal (`PORT=5199 bash scripts/demo.sh` for another port).
+
 - `backend/` — ASP.NET Core 8 Web API (EF Core + SQLite, cookie-based login, Swagger), xUnit tests
 - `frontend/` — React 19 + Vite
 - `docs/PLAN.md` — plan from MVP to go-live · `docs/CHANGE_LOG.md` — change requests · `docs/STATUS.md` — status

@@ -45,6 +45,23 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
                 ctx.Token = ctx.Request.Cookies[AuthSessionService.AccessCookie];
             return Task.CompletedTask;
         },
+        // CR-011: a token is accepted only while its security stamp matches the user's current one (and the user
+        // still exists). One primary-key lookup per authenticated request; deliberately not cached, so a revoke
+        // takes effect on the very next request (a cache of N seconds would leave an N-second window).
+        OnTokenValidated = async ctx =>
+        {
+            var principal = ctx.Principal;
+            if (!int.TryParse(principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var userId))
+            {
+                ctx.Fail("Invalid token");
+                return;
+            }
+            var stamp = principal!.FindFirst(TokenService.SecurityStampClaim)?.Value;
+            var db = ctx.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+            var current = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.SecurityStamp).FirstOrDefaultAsync();
+            if (current is null || stamp is null || !string.Equals(current, stamp, StringComparison.Ordinal))
+                ctx.Fail("Session ended");
+        },
     };
 });
 builder.Services.AddAuthorization();
@@ -85,7 +102,13 @@ builder.Services.AddRateLimiter(o =>
 var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"];
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
+// CR-012: forwarded headers from trusted proxies only (validated at startup; null = none trusted).
+var forwardedHeaders = ForwardedHeadersSetup.FromConfig(builder.Configuration);
+
 var app = builder.Build();
+
+// CR-012: first in the pipeline, so the real client IP / scheme is used by rate limiting, auth and cookie decisions.
+if (forwardedHeaders is not null) app.UseForwardedHeaders(forwardedHeaders);
 
 using (var scope = app.Services.CreateScope())
 {

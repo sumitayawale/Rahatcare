@@ -218,10 +218,16 @@ public class BookingService(AppDbContext db, TimeProvider clock)
         var u = await db.Users.FirstOrDefaultAsync(x => x.Id == caregiverId && x.Role == UserRole.Caregiver)
                 ?? throw new BookingException("Caregiver not found", 404);
         u.IsVerified = verified;
+        // CR-011: revoking ends the caregiver's login at once (same transaction): a new security stamp invalidates their
+        // access tokens at the next request, and their refresh tokens are revoked. Verifying doesn't restore old sessions.
+        if (!verified) u.SecurityStamp = User.NewSecurityStamp();
         await db.SaveChangesAsync();
         int returned = 0, inProgress = 0;
         if (!verified)
         {
+            var now = Now;
+            await db.RefreshTokens.Where(t => t.UserId == caregiverId && t.RevokedAt == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now));
             returned = await db.Bookings
                 .Where(x => x.CaregiverId == caregiverId && x.Status == BookingStatus.Accepted)
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.CaregiverId, (int?)null).SetProperty(x => x.Status, BookingStatus.Requested));

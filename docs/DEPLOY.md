@@ -23,10 +23,56 @@ from configuration.
 
 The container listens on port **8080** and has a health check on `GET /api/health`.
 
-> **Rate limiting behind a proxy:** login/register limits are per client IP. Behind Azure's front end (or any reverse
-> proxy) the app currently sees the proxy's address, so all visitors may share one limit. Trusting forwarded IP headers
-> safely is **CR-012 (not yet approved)**; until then, if demo visitors hit "Too many attempts", raise
-> `RateLimiting__Auth__PermitLimit` for the demo instead.
+> **Rate limiting behind a proxy:** see "Client IP behind a proxy (CR-012)" below. Until a trusted proxy is configured,
+> every visitor coming through the same proxy shares one login limit.
+
+## Client IP behind a proxy (CR-012)
+
+Login/register limits (`RateLimiting__Auth__*`) are counted **per client IP**. Behind a load balancer or Azure's front
+end, the app's TCP peer is the proxy, and the visitor's real IP is only in the `X-Forwarded-For` header. The app reads
+`X-Forwarded-For` and `X-Forwarded-Proto` **only from proxies you list**:
+
+| Setting | Default | Notes |
+|---|---|---|
+| `ForwardedHeaders__KnownProxies__0`, `__1`, … | empty | Exact proxy IP addresses, e.g. `10.0.0.4`. |
+| `ForwardedHeaders__KnownNetworks__0`, `__1`, … | empty | Proxy address ranges in CIDR form, e.g. `10.0.0.0/24`. |
+| `ForwardedHeaders__ForwardLimit` | `1` | Proxy hops to read from the right of the header (1 = only the proxy directly in front of the app). |
+
+- **Both lists empty (the default): the headers are ignored completely.** A visitor can't spoof a new IP with a fake
+  `X-Forwarded-For`. In that case everyone behind one proxy shares one limit.
+- Never trust everyone: `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` and `0.0.0.0/0` are refused at startup: anyone could
+  then pick their own IP and bypass the login limit.
+- A wrong entry (not an IP / not a CIDR) stops the app at startup with a clear message.
+- The headers are applied first in the pipeline, so the rate limiter, login cookies (`Secure`) and logs all see the real
+  client IP and scheme.
+
+### Azure App Service
+
+App Service's front end ends HTTPS and forwards the request to the container, adding `X-Forwarded-For` (client IP) and
+`X-Forwarded-Proto`. **The front end's addresses are not fixed or documented as a stable list**, so we can't give an exact
+range here. The safe procedure:
+
+1. Deploy with the lists empty (safe default; everyone shares one limit — raise `RateLimiting__Auth__PermitLimit` for the
+   demo if needed).
+2. Find the address the front end connects from: open **SSH** for the app in the portal (Development Tools → SSH) and,
+   while loading the site, run `netstat -tn` (or `ss -tn`) and look at the remote addresses of connections to port 8080.
+   These are private (internal) addresses.
+3. Set `ForwardedHeaders__KnownNetworks__0` to the **smallest private range** that covers them (e.g. the `/24` or `/16`
+   they belong to — never a public range), restart, and check that two different devices no longer share a limit.
+4. Re-check after platform changes (scale up/out, moving region): if the internal range changes, the app falls back to
+   the safe behaviour (headers ignored), it never starts trusting strangers.
+
+Because only the front end can reach the container's port, trusting the private range it uses is safe. If **Azure Front
+Door** is put in front later, the app must also only accept traffic from Front Door (App Service access restrictions with
+the `AzureFrontDoor.Backend` service tag and the `X-Azure-FDID` header check), and `ForwardLimit` must be raised to cover
+both hops; verify the exact setup against Microsoft's current documentation before relying on it.
+
+### Rate limits are per instance
+
+The limits are kept **in memory in each running instance**. The demo runs a **single instance**, so this is exact. If
+the app is scaled out to several instances, each one counts separately (a visitor could get up to N × the limit), and a
+restart resets the counts. A shared store (e.g. Redis) would be needed for exact limits across instances — a separate
+change.
 
 ## Run locally with Docker
 

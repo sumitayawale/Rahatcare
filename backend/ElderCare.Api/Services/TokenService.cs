@@ -19,6 +19,9 @@ public class JwtOptions
 
 public class TokenService(JwtOptions options)
 {
+    /// <summary>CR-011: the user's security stamp at the time the access token was issued.</summary>
+    public const string SecurityStampClaim = "rc_stamp";
+
     public string Create(User user)
     {
         var claims = new[]
@@ -27,6 +30,7 @@ public class TokenService(JwtOptions options)
             new Claim(ClaimTypes.Name, user.FullName),
             new Claim(ClaimTypes.Email, user.Email),
             new Claim(ClaimTypes.Role, user.Role.ToString()),
+            new Claim(SecurityStampClaim, user.SecurityStamp), // CR-011
         };
         var creds = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.Key)), SecurityAlgorithms.HmacSha256);
         var token = new JwtSecurityToken(options.Issuer, options.Audience, claims,

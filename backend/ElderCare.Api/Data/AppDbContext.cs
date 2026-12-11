@@ -62,6 +62,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             b.Entity(t).Property<string>(nameof(User.Pincode)).HasMaxLength(6);
         }
         b.Entity<User>().Ignore(u => u.SkillList);
+        b.Entity<User>().Property(u => u.SecurityStamp).HasMaxLength(64); // CR-011
         b.Entity<User>().Property(u => u.Role).HasConversion<string>();
         b.Entity<ServiceOffering>().Property(s => s.Category).HasConversion<string>();
         b.Entity<ServiceOffering>().Property(s => s.PriceInr).HasConversion<double>();

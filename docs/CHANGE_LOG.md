@@ -112,8 +112,9 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 - Scope: rename app (name chosen by Sumit), country on each user (India/UAE) with INR/AED prices per service, updated service list and prices (see PM proposal), currency shown everywhere, demo data for both countries.
 
 ### CR-019 — "Care for parents in India" plan for families living in the UAE
-- Status: Proposed · Risk: Low · Effort: M
+- Status: **Approved by Sumit on 10 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: M
 - Why: Large NRI market — children in the UAE paying for parents' care in India. Family account in the UAE manages an elder in India, pays a monthly plan in AED.
+- Plan (as proposed to Sumit): **AED 499/month** per elder in India — 4 nurse visits (weekly), 8 companion visits, SOS, monthly visit summary for the family. Online payment is not built yet: admin activates a plan after payment is received.
 
 ### CR-020 — Shareable demo hosting
 - Status: **Done** — approved by Sumit, reviewer APPROVE, merged 10 Dec 2026 · Risk: Low · Effort: S
@@ -133,7 +134,14 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 6. CR-018: migration sets approved AED prices for existing services.
 - Backup branch of the in-review work pushed to GitHub (not merged), approved by Sumit.
 
+#### Reviewer findings on CR-019 — Sumit's decisions, 10 Dec 2026 (approved)
+1. Plan covers only visits scheduled inside the **paid period**; admin gets "Record next month's payment" to extend the plan by one month.
+2. Plan visits keep their normal INR value (shown to caregivers); the family sees "Included in plan". **Caregivers are paid their usual ~75% share of the INR value** for plan visits.
+4. The plan's service-list migration fails with a clear message if a plan service is missing.
+- Finding 3 (retry on serialization failure) → follow-up for the PostgreSQL move (new CR when that is planned).
+- Fixes verified by reviewer: APPROVE (11 Dec 2026). Pull request opened.
+
 ### CR-021 — Every change goes through a GitHub pull request merged by Sumit
-- Status: **Approved by Sumit on 10 Dec 2026** → Pull request opened
+- Status: **Approved by Sumit on 10 Dec 2026** → **Done** — merged by Sumit (PR #1)
 - Why: Sumit approves and merges every change himself on GitHub.
 - Scope: `CLAUDE.md` workflow and git rules; `.claude/agents/developer.md`, `project-manager.md`, `reviewer.md`. Docs only, no code.

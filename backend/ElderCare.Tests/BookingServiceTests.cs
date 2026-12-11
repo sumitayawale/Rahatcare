@@ -507,7 +507,7 @@ public class BookingServiceTests : IDisposable
         await Complete(await Book(), _caregiver.Id);
         await Complete(await _svc.CreateAsync(uaeElder.Id, new CreateBookingRequest(_bath.Id, Tomorrow, null, null, null, null, null)), uaeCaregiver.Id);
 
-        var stats = await new ElderCare.Api.Controllers.AdminController(_db, _svc).Stats();
+        var stats = await new ElderCare.Api.Controllers.AdminController(_db, _svc, new CarePlanService(_db, _clock)).Stats();
         Assert.Equal(3, stats.CompletedBookings);
         Assert.Equal(new[] { new MoneyDto(1000m, "INR"), new MoneyDto(129m, "AED") }, stats.Revenue);
     }

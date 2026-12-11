@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, CATEGORY_ICON, formatDate, money, totalsByCurrency } from '../api'
+import { api, CATEGORY_ICON, formatDate, money } from '../api'
 import { useAuth } from '../auth'
 import Alert from '../components/Alert'
 import StatusBadge from '../components/StatusBadge'
@@ -48,13 +48,14 @@ export default function CaregiverDashboard() {
   const [verified, setVerified] = useState(user.isVerified)
   const [open, setOpen] = useState([])
   const [mine, setMine] = useState([])
+  const [earnings, setEarnings] = useState(null) // CR-019 review: the caregiver's share, worked out by the server
   const [error, setError] = useState('')
   const [now, setNow] = useState(() => Date.now())
 
   const load = useCallback(async () => {
     try {
-      const [me, m] = await Promise.all([api('/auth/me'), api('/bookings/mine')])
-      setVerified(me.isVerified); setMine(m)
+      const [me, m, e] = await Promise.all([api('/auth/me'), api('/bookings/mine'), api('/bookings/earnings')])
+      setVerified(me.isVerified); setMine(m); setEarnings(e)
       // CR-002: open jobs are only for verified caregivers.
       setOpen(me.isVerified ? await api('/bookings/open') : [])
     } catch (e) { setError(e.message) }
@@ -71,8 +72,9 @@ export default function CaregiverDashboard() {
 
   const active = mine.filter(b => ['Accepted', 'InProgress'].includes(b.status))
   const done = mine.filter(b => b.status === 'Completed')
-  // CR-018: earnings per currency (booking price snapshots), never added across currencies.
-  const earnings = totalsByCurrency(done.map(b => b.price))
+  // CR-018: earnings per currency, never added across currencies. CR-019 review: the caregiver's share of every
+  // completed visit's value, care plan visits included.
+  const earned = (earnings?.earned ?? []).filter(m => m.amount > 0)
 
   return (
     <>
@@ -85,7 +87,8 @@ export default function CaregiverDashboard() {
       <div className="stats">
         <div className="stat"><span>{active.length}</span>Upcoming</div>
         <div className="stat"><span>{done.length}</span>Completed</div>
-        <div className="stat"><span>{earnings.length ? earnings.map(money).join(' + ') : money({ amount: 0, currency: user.currency })}</span>Earned</div>
+        <div className="stat"><span>{earned.length ? earned.map(money).join(' + ') : money({ amount: 0, currency: user.currency })}</span>
+          Your earnings{earnings && ` (${earnings.sharePercent}%)`}</div>
       </div>
 
       <h2>My schedule</h2>

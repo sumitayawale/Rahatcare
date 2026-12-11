@@ -12,6 +12,10 @@ export default function Navbar() {
           <NavLink to="/book">Book Help</NavLink>
           <NavLink to="/bookings">My Bookings</NavLink>
         </>}
+        {user?.role === 'Family' && <>
+          <NavLink to="/family" end>My parents</NavLink>
+          <NavLink to="/bookings">Visits</NavLink>
+        </>}
         {user?.role === 'Caregiver' && <NavLink to="/caregiver">My Jobs</NavLink>}
         {user?.role === 'Admin' && <NavLink to="/admin">Dashboard</NavLink>}
         {user

@@ -33,7 +33,8 @@ public class BookingService(AppDbContext db, TimeProvider clock)
     private IQueryable<Booking> WithDetails() =>
         db.Bookings.AsNoTracking().Include(b => b.Service).Include(b => b.Elder).Include(b => b.Caregiver);
 
-    public async Task<Booking> CreateAsync(int elderId, CreateBookingRequest req)
+    /// <param name="bookedByUserId">CR-019: the family member booking on behalf of a managed elder (null = the elder).</param>
+    public async Task<Booking> CreateAsync(int elderId, CreateBookingRequest req, int? bookedByUserId = null)
     {
         var elder = await db.Users.FindAsync(elderId) ?? throw new BookingException("User not found", 404);
         if (elder.Role != UserRole.Elder) throw new BookingException("Only elders (or their family accounts) can book services", 403);
@@ -58,16 +59,28 @@ public class BookingService(AppDbContext db, TimeProvider clock)
             ? AddressRules.Normalize(elder.Country, elder.AddressLine, elder.Locality, elder.City, elder.Pincode)
             : AddressRules.Normalize(elder.Country, req.AddressLine, req.Locality, req.City, req.Pincode);
 
+        // CR-019: the allowance check and the insert run in one serializable transaction, so two bookings made
+        // at the same moment can't both take the last included visit of the month.
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        var cover = await CarePlanService.FindCoverAsync(db, elder, service.Id, when);
+
         var booking = new Booking
         {
-            ElderId = elderId, ServiceOfferingId = service.Id, ScheduledAt = when,
+            ElderId = elderId, ServiceOfferingId = service.Id, ScheduledAt = when, BookedByUserId = bookedByUserId,
             // CR-018: snapshot price and currency so later price changes don't alter this booking.
-            Country = elder.Country, Price = Money.PriceFor(service, elder.Country), Currency = Money.CurrencyFor(elder.Country),
+            // CR-019 review: a plan visit keeps its normal value (what the caregiver's share is based on); CoveredByPlan
+            // tells the family it is "Included in plan" (no charge to them).
+            Country = elder.Country,
+            Price = Money.PriceFor(service, elder.Country),
+            Currency = Money.CurrencyFor(elder.Country),
+            CoveredByPlan = cover is not null, PlanSubscriptionId = cover?.Id,
             AddressLine = address.AddressLine, Locality = address.Locality, City = address.City, Pincode = address.Pincode,
-            Notes = req.Notes?.Trim() ?? "", CreatedAt = Now,
+            Notes = string.IsNullOrWhiteSpace(req.Notes) ? elder.CareNotes : req.Notes.Trim(), CreatedAt = Now,
         };
         db.Bookings.Add(booking);
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        db.Entry(booking).State = EntityState.Detached;
         return await GetAsync(booking.Id);
     }
 
@@ -79,6 +92,8 @@ public class BookingService(AppDbContext db, TimeProvider clock)
         UserRole.Elder => await WithDetails().Where(b => b.ElderId == userId).OrderByDescending(b => b.ScheduledAt).ToListAsync(),
         UserRole.Caregiver => await WithDetails().Where(b => b.CaregiverId == userId).OrderBy(b => b.ScheduledAt).ToListAsync(),
         UserRole.Admin => await WithDetails().OrderByDescending(b => b.CreatedAt).ToListAsync(),
+        // CR-019: a family member sees the bookings of the elders they manage, and nothing else.
+        UserRole.Family => await WithDetails().Where(b => b.Elder!.ManagedByUserId == userId).OrderByDescending(b => b.ScheduledAt).ToListAsync(),
         _ => throw new BookingException("Your account does not have access to bookings", 403), // CR-001: never fall through to admin view
     };
 
@@ -154,21 +169,35 @@ public class BookingService(AppDbContext db, TimeProvider clock)
     public async Task<Booking> CancelAsync(int bookingId, int userId, UserRole role)
     {
         var b = await GetAsync(bookingId);
-        if (role != UserRole.Admin && (role != UserRole.Elder || b.ElderId != userId)) throw new BookingException("Not your booking", 403);
+        if (!MayActForElder(b, userId, role) && role != UserRole.Admin) throw new BookingException("Not your booking", 403);
         Require(b, BookingStatus.Requested, BookingStatus.Accepted);
         // CR-002: clearing the caregiver removes their access to the booking and the elder's details.
-        // CR-003: only cancels if still Requested/Accepted; the elder check is repeated in the WHERE clause.
+        // CR-003: only cancels if still Requested/Accepted; the owner check is repeated in the WHERE clause.
+        // CR-019: a cancelled plan visit no longer counts towards the month's allowance.
         var isAdmin = role == UserRole.Admin;
-        await Transition(x => x.Id == bookingId && (isAdmin || x.ElderId == userId)
+        var isFamily = role == UserRole.Family;
+        var isElder = role == UserRole.Elder;
+        await Transition(x => x.Id == bookingId
+                              && (isAdmin || (isElder && x.ElderId == userId)
+                                  || (isFamily && db.Users.Any(u => u.Id == x.ElderId && u.ManagedByUserId == userId)))
                               && (x.Status == BookingStatus.Requested || x.Status == BookingStatus.Accepted),
             s => s.SetProperty(x => x.Status, BookingStatus.Cancelled).SetProperty(x => x.CaregiverId, (int?)null));
         return await GetAsync(bookingId);
     }
 
-    public async Task<Booking> RateAsync(int bookingId, int elderId, RateBookingRequest req)
+    /// <summary>The elder themselves, or (CR-019) the family member who manages the elder.</summary>
+    private static bool MayActForElder(Booking b, int userId, UserRole role) => role switch
+    {
+        UserRole.Elder => b.ElderId == userId,
+        UserRole.Family => b.Elder?.ManagedByUserId == userId,
+        _ => false,
+    };
+
+    public async Task<Booking> RateAsync(int bookingId, int userId, RateBookingRequest req, UserRole role = UserRole.Elder)
     {
         var b = await GetAsync(bookingId);
-        if (b.ElderId != elderId) throw new BookingException("Not your booking", 403);
+        if (!MayActForElder(b, userId, role)) throw new BookingException("Not your booking", 403);
+        var elderId = b.ElderId;
         Require(b, BookingStatus.Completed);
         if (b.Rating.HasValue) throw new BookingException("This booking has already been rated");
         var review = req.Review?.Trim() ?? "";

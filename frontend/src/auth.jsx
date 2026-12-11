@@ -43,4 +43,4 @@ export function AuthProvider({ children }) {
 
 export const useAuth = () => useContext(AuthContext)
 
-export const homeFor = role => ({ Elder: '/book', Caregiver: '/caregiver', Admin: '/admin' }[role] ?? '/')
+export const homeFor = role => ({ Elder: '/book', Caregiver: '/caregiver', Admin: '/admin', Family: '/family' }[role] ?? '/')

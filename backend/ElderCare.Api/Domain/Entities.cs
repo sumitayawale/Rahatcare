@@ -1,6 +1,7 @@
 namespace ElderCare.Api.Domain;
 
-public enum UserRole { Elder, Caregiver, Admin }
+/// <summary>CR-019: Family = relative who arranges care for managed elders (e.g. a child in the UAE for a parent in India).</summary>
+public enum UserRole { Elder, Caregiver, Admin, Family }
 
 public enum ServiceCategory { Bathing, Nursing, HelpingHand }
 
@@ -29,6 +30,12 @@ public class User
     public string Bio { get; set; } = "";
     public bool IsVerified { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    // CR-019: an elder managed by a Family user. Managed elders have no email/password and cannot log in.
+    public int? ManagedByUserId { get; set; }
+    public User? ManagedBy { get; set; }
+    /// <summary>CR-019: health/mobility notes for a managed elder (sensitive; family, admin and assigned caregiver only).</summary>
+    public string CareNotes { get; set; } = "";
 
     public IEnumerable<ServiceCategory> SkillList =>
         Skills.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -74,6 +81,11 @@ public class Booking
     public string Review { get; set; } = "";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? CompletedAt { get; set; }
+
+    // CR-019: booked by a family member on behalf of a managed elder; covered by the elder's care plan.
+    public int? BookedByUserId { get; set; }
+    public bool CoveredByPlan { get; set; }
+    public int? PlanSubscriptionId { get; set; }
 }
 
 /// <summary>
@@ -97,8 +109,68 @@ public class SosAlert
     public int Id { get; set; }
     public int ElderId { get; set; }
     public User? Elder { get; set; }
+    /// <summary>CR-019: set when a family member raised the alert for a managed elder.</summary>
+    public int? RaisedByUserId { get; set; }
+    public User? RaisedBy { get; set; }
     public string Message { get; set; } = "";
     public bool Resolved { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? ResolvedAt { get; set; }
+}
+
+/// <summary>CR-019: a monthly care plan, e.g. "Parents in India — Care Plan" (AED 499 / month).</summary>
+public class CarePlan
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string Description { get; set; } = "";
+    /// <summary>Country where the elder lives (the plan is sold for elders in this country).</summary>
+    public Country ElderCountry { get; set; }
+    public decimal Price { get; set; }
+    public string Currency { get; set; } = "AED";
+    public bool IsActive { get; set; } = true;
+    public List<CarePlanItem> Items { get; set; } = [];
+}
+
+/// <summary>CR-019: visits of one service included per calendar month.</summary>
+public class CarePlanItem
+{
+    public int Id { get; set; }
+    public int CarePlanId { get; set; }
+    public int ServiceOfferingId { get; set; }
+    public ServiceOffering? Service { get; set; }
+    public int VisitsPerMonth { get; set; }
+}
+
+public enum SubscriptionStatus { Pending, Active, Cancelled }
+
+/// <summary>
+/// CR-019: a family member's plan for one managed elder. Pending until an admin activates it after payment is
+/// received offline. Price and currency are snapshots of the plan price at request time.
+/// </summary>
+public class PlanSubscription
+{
+    public int Id { get; set; }
+    public int FamilyUserId { get; set; }
+    public User? FamilyUser { get; set; }
+    public int ElderId { get; set; }
+    public User? Elder { get; set; }
+    public int CarePlanId { get; set; }
+    public CarePlan? CarePlan { get; set; }
+    public SubscriptionStatus Status { get; set; } = SubscriptionStatus.Pending;
+    public decimal Price { get; set; }
+    public string Currency { get; set; } = "AED";
+    /// <summary>
+    /// The paid period [start, end) as UTC instants, in whole calendar months of the elder's local time.
+    /// Activation pays the current month; each "Record next month's payment" moves the end one month on.
+    /// Visits are covered only when scheduled inside this period.
+    /// </summary>
+    public DateTime? CurrentPeriodStart { get; set; }
+    public DateTime? CurrentPeriodEnd { get; set; }
+    /// <summary>Months paid so far (activation = 1, +1 per recorded payment).</summary>
+    public int PaidMonths { get; set; }
+    public DateTime? LastPaymentAt { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime? ActivatedAt { get; set; }
+    public DateTime? CancelledAt { get; set; }
 }

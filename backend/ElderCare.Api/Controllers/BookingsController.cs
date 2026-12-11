@@ -10,13 +10,13 @@ namespace ElderCare.Api.Controllers;
 /// so elder contact details reach a caregiver only while they are the assigned caregiver on an active job.
 /// </remarks>
 [Authorize, Route("api/bookings")]
-public class BookingsController(BookingService bookings) : ApiControllerBase
+public class BookingsController(BookingService bookings, PayoutSettings payouts) : ApiControllerBase
 {
     [Authorize(Roles = "Elder"), HttpPost]
     public Task<IActionResult> Create(CreateBookingRequest req) =>
         Run(async () => (await bookings.CreateAsync(CurrentUserId, req)).ToDto(CurrentUserId, CurrentRole));
 
-    /// <summary>Elder: own bookings. Caregiver: assigned jobs. Admin: everything.</summary>
+    /// <summary>Elder: own bookings. Family: bookings of the elders they manage. Caregiver: assigned jobs. Admin: everything.</summary>
     [HttpGet("mine")]
     public Task<IActionResult> Mine() =>
         Run(async () =>
@@ -29,6 +29,15 @@ public class BookingsController(BookingService bookings) : ApiControllerBase
     [Authorize(Roles = "Caregiver"), HttpGet("open")]
     public Task<IActionResult> Open() =>
         Run(async () => (await bookings.OpenForCaregiverAsync(CurrentUserId)).Select(b => b.ToOpenJobDto()).ToList());
+
+    /// <summary>CR-019 review: the caregiver's share of their completed visits (plan visits included), per currency.</summary>
+    [Authorize(Roles = "Caregiver"), HttpGet("earnings")]
+    public Task<IActionResult> Earnings() =>
+        Run(async () =>
+        {
+            var done = (await bookings.ForUserAsync(CurrentUserId, Domain.UserRole.Caregiver)).Where(b => b.Status == Domain.BookingStatus.Completed);
+            return new CaregiverEarningsDto(payouts.CaregiverSharePercent, payouts.ShareOf(done.Select(b => (b.Currency, b.Price))));
+        });
 
     [Authorize(Roles = "Caregiver"), HttpPost("{id:int}/accept")]
     public Task<IActionResult> Accept(int id) =>
@@ -46,11 +55,11 @@ public class BookingsController(BookingService bookings) : ApiControllerBase
     public Task<IActionResult> Complete(int id) =>
         Run(async () => (await bookings.CompleteAsync(id, CurrentUserId)).ToDto(CurrentUserId, CurrentRole));
 
-    [Authorize(Roles = "Elder,Admin"), HttpPost("{id:int}/cancel")]
+    [Authorize(Roles = "Elder,Admin,Family"), HttpPost("{id:int}/cancel")]
     public Task<IActionResult> Cancel(int id) =>
         Run(async () => (await bookings.CancelAsync(id, CurrentUserId, CurrentRole)).ToDto(CurrentUserId, CurrentRole));
 
-    [Authorize(Roles = "Elder"), HttpPost("{id:int}/rate")]
+    [Authorize(Roles = "Elder,Family"), HttpPost("{id:int}/rate")]
     public Task<IActionResult> Rate(int id, RateBookingRequest req) =>
-        Run(async () => (await bookings.RateAsync(id, CurrentUserId, req)).ToDto(CurrentUserId, CurrentRole));
+        Run(async () => (await bookings.RateAsync(id, CurrentUserId, req, CurrentRole)).ToDto(CurrentUserId, CurrentRole));
 }

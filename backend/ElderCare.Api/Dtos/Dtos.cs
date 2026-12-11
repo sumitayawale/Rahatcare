@@ -61,7 +61,8 @@ public record RateBookingRequest([Range(1, 5)] int Rating, [StringLength(500)] s
 public record BookingDto(int Id, ServiceDto Service, string Status, DateTime ScheduledAt, string Country, MoneyDto Price,
     string AddressLine, string Locality, string City, string Pincode, string Address, string Notes,
     int ElderId, string ElderName, string ElderPhone, int? CaregiverId, string? CaregiverName, string? CaregiverPhone,
-    int? Rating, string Review, DateTime CreatedAt, DateTime? CompletedAt);
+    int? Rating, string Review, DateTime CreatedAt, DateTime? CompletedAt,
+    bool CoveredByPlan); // CR-019: true = "Included in plan" — no charge to the family; Price stays the visit's normal value
 
 /// <summary>
 /// CR-002: reduced view of an open request for caregivers who have not accepted it yet.
@@ -71,14 +72,57 @@ public record OpenJobDto(int Id, ServiceDto Service, string Status, DateTime Sch
 
 public record SosRequest([StringLength(300)] string? Message);
 
+/// <remarks>CR-019: RaisedBy* are set when a family member raised the alert for a managed elder.</remarks>
 public record SosDto(int Id, int ElderId, string ElderName, string ElderPhone, string Address, string EmergencyContact,
-    string Message, bool Resolved, DateTime CreatedAt);
+    string Message, bool Resolved, DateTime CreatedAt, string? RaisedByName, string? RaisedByPhone);
 
 /// <summary>CR-004: verify/revoke result. InProgressBookings need manual follow-up by operations.</summary>
 public record CaregiverVerificationDto(UserDto User, int ReturnedToOpenBookings, int InProgressBookings);
 
 public record AdminStatsDto(int Elders, int Caregivers, int PendingVerifications, int OpenBookings,
-    int CompletedBookings, int ActiveSos, List<MoneyDto> Revenue); // CR-018: revenue per currency
+    int CompletedBookings, int ActiveSos, List<MoneyDto> Revenue, // CR-018: booking revenue (GMV) per currency, excl. plan visits
+    int ActivePlans, int PendingPlans, MoneyDto PlanRevenuePerMonth, // CR-019: plan revenue kept separate from GMV
+    List<MoneyDto> PlanVisitsValue); // CR-019 review: normal value of completed plan visits, per currency (not revenue)
+
+/// <summary>CR-019 review: a caregiver's share of completed visits (plan visits included), per currency.</summary>
+public record CaregiverEarningsDto(int SharePercent, List<MoneyDto> Earned);
 
 /// <summary>CR-020: public, non-sensitive settings the frontend needs.</summary>
 public record AppConfigDto(bool DemoMode);
+
+// ---------- CR-019: family accounts, managed elders, care plans ----------
+
+/// <summary>An elder managed by a family member (no login). CareNotes are sensitive: family and admin only.</summary>
+public record ManagedElderDto(int Id, string FullName, string Phone, string Country, string Currency,
+    string AddressLine, string Locality, string City, string Pincode, string Address, string EmergencyContact, string CareNotes);
+
+public record UpsertManagedElderRequest(
+    [Required, StringLength(100, MinimumLength = 2)] string FullName,
+    [Required, Phone] string Phone,
+    [Required] Country? Country,
+    [Required, StringLength(AddressRules.LineMax)] string AddressLine,
+    [Required, StringLength(AddressRules.PartMax)] string Locality,
+    [Required, StringLength(AddressRules.PartMax)] string City,
+    [RegularExpression(AddressRules.PincodePattern, ErrorMessage = AddressRules.PincodeMessage)] string? Pincode,
+    [StringLength(200)] string? EmergencyContact,
+    [StringLength(500)] string? CareNotes);
+
+public record CarePlanItemDto(int ServiceId, string ServiceName, int VisitsPerMonth);
+
+public record CarePlanDto(int Id, string Name, string Description, string ElderCountry, MoneyDto Price, List<CarePlanItemDto> Items);
+
+public record RequestPlanRequest([Required] int CarePlanId);
+
+/// <summary>Admins see the family member's contact details to arrange payment; family members see their own.</summary>
+public record PlanSubscriptionDto(int Id, int CarePlanId, string PlanName, string Status, MoneyDto Price,
+    int ElderId, string ElderName, string ElderCity, int FamilyUserId, string FamilyName, string FamilyPhone, string FamilyEmail,
+    DateTime? CurrentPeriodStart, DateTime? CurrentPeriodEnd, DateTime CreatedAt, DateTime? ActivatedAt, DateTime? CancelledAt,
+    int PaidMonths, DateTime? LastPaymentAt); // CR-019 review: CurrentPeriodEnd = paid until (exclusive)
+
+public record AllowanceDto(int ServiceId, string ServiceName, int Used, int Included);
+
+/// <summary>Monthly summary for one managed elder: plan, allowance used this month and this month's visits.</summary>
+public record ElderSummaryDto(ManagedElderDto Elder, PlanSubscriptionDto? Plan, List<AllowanceDto> Allowance,
+    DateTime MonthStart, DateTime MonthEnd, List<BookingDto> Visits);
+
+public record FamilySosRequest([StringLength(300)] string? Message);

@@ -31,6 +31,7 @@ public class DemoModeTests(DemoApiFactory factory) : IClassFixture<DemoApiFactor
     [InlineData("caregiver@rahatcare.demo", "India", "INR")]
     [InlineData("elder.dubai@rahatcare.demo", "UAE", "AED")]
     [InlineData("caregiver.dubai@rahatcare.demo", "UAE", "AED")]
+    [InlineData("family.dubai@rahatcare.demo", "UAE", "AED")] // CR-019
     public async Task DemoUsers_CanLogIn(string email, string country, string currency)
     {
         var res = await factory.Browser().PostAsync("/api/auth/login", Json($$"""{"email":"{{email}}","password":"Demo@123"}"""));
@@ -38,6 +39,20 @@ public class DemoModeTests(DemoApiFactory factory) : IClassFixture<DemoApiFactor
         var me = JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement;
         Assert.Equal(country, me.GetProperty("country").GetString());
         Assert.Equal(currency, me.GetProperty("currency").GetString());
+    }
+
+    /// <summary>CR-019: the Dubai family member manages their mother in Pune, whose India care plan is active.</summary>
+    [Fact]
+    public async Task DemoFamily_HasMotherInPune_WithActivePlan()
+    {
+        var client = factory.Browser();
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/auth/login",
+            Json("""{"email":"family.dubai@rahatcare.demo","password":"Demo@123"}"""))).StatusCode);
+        var mother = JsonDocument.Parse(await client.GetStringAsync("/api/family/elders")).RootElement.EnumerateArray().Single();
+        Assert.Equal(("India", "Pune", "INR"), (mother.GetProperty("country").GetString(), mother.GetProperty("city").GetString(),
+            mother.GetProperty("currency").GetString()));
+        var summary = JsonDocument.Parse(await client.GetStringAsync($"/api/family/elders/{mother.GetProperty("id").GetInt32()}/summary")).RootElement;
+        Assert.Equal("Active", summary.GetProperty("plan").GetProperty("status").GetString());
     }
 
     [Theory]

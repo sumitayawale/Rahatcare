@@ -174,7 +174,7 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 - Why: Found in the live demo: a family in Dubai booking for a parent in Pune enters the time in Dubai time; the visit is stored 1.5 h later in Pune time. Times must be entered and shown in the parent's (visit's) local time, with a label (e.g. "Pune time, IST").
 
 ### CR-025 — One-click demo in GitHub Codespaces
-- Status: **Approved by Sumit on 11 Dec 2026** → In progress · Risk: Low · Effort: S
+- Status: **Approved by Sumit on 11 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: S
 - Why: Sumit and his co-founder can open a live, clickable demo in the browser without installing anything, and share it by link.
 - Scope: `.devcontainer/` (pinned .NET 8 + Node), a demo start script that builds the frontend into the API and runs it with demo data on one port, port forwarding, README section. Dev/demo only — no change to the app itself.
 

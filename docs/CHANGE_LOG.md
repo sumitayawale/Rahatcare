@@ -85,16 +85,16 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 - Why: The "area" shown to caregivers is taken from free text; "…, Flat 4B" would leak. Store city/locality separately.
 
 ### CR-014 — Show times in the elder's time zone (IST) in API messages
-- Status: **Approved by Sumit on 11 Dec 2026** → In progress · Risk: Low · Effort: S
+- Status: **Approved by Sumit on 11 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: S
 
 ### CR-015 — Multiple browser tabs should not log the user out on refresh
-- Status: **Approved by Sumit on 11 Dec 2026** → In progress · Risk: Low · Effort: S
+- Status: **Approved by Sumit on 11 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: S
 
 ### CR-016 — Show caregiver name on the elder's cancelled bookings
-- Status: **Approved by Sumit on 11 Dec 2026** → In progress · Risk: Low · Effort: S
+- Status: **Approved by Sumit on 11 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: S
 
 ### CR-017 — Housekeeping: update README/docs for cookie login, update test SDK package, validate enum query strings
-- Status: **Approved by Sumit on 11 Dec 2026** → In progress · Risk: Low · Effort: S
+- Status: **Approved by Sumit on 11 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: S
 - Added by Sumit on 11 Dec 2026: fix compiler warning CS8620 (`ApiSecurityTests.cs`); refuse proxy addresses with leading zeros (e.g. `010.0.0.1`); DEPLOY.md diagnostic wording "when behind a proxy".
 
 ---

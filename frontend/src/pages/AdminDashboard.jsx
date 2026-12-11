@@ -36,6 +36,10 @@ export default function AdminDashboard() {
     } catch (e) { setError(e.message) }
   }
 
+  // CR-022: an active plan whose paid period has ended (the period end is exclusive).
+  const paymentDue = p => p.status === 'Active' && p.currentPeriodEnd &&
+    new Date(p.currentPeriodEnd.endsWith('Z') ? p.currentPeriodEnd : p.currentPeriodEnd + 'Z').getTime() <= Date.now()
+
   // CR-019: plans are paid offline; the admin activates after payment is received, or cancels.
   const setPlan = async (sub, action) => {
     const question = {
@@ -69,6 +73,8 @@ export default function AdminDashboard() {
             <div key={v.currency} className="stat"><span>{money(v)}</span>Plan visits value ({v.currency})</div>)}
           {/* CR-019: plan revenue is monthly and in AED, kept apart from visit GMV */}
           <div className="stat"><span>{stats.activePlans}</span>Active plans{stats.pendingPlans > 0 && ` (${stats.pendingPlans} waiting)`}</div>
+          {/* CR-022: active plans whose paid period has ended */}
+          <div className={`stat ${stats.paymentDuePlans ? 'stat-alert' : ''}`}><span>{stats.paymentDuePlans}</span>Payment due</div>
           <div className="stat"><span>{money(stats.planRevenuePerMonth)}</span>Plan revenue / month</div>
           <div className={`stat ${stats.activeSos ? 'stat-alert' : ''}`}><span>{stats.activeSos}</span>Active SOS</div>
         </div>
@@ -107,7 +113,9 @@ export default function AdminDashboard() {
                   <td>{p.planName}<br /><small className="muted">Requested {formatDate(p.createdAt)}</small></td>
                   <td>{money(p.price)} / month</td>
                   <td>{p.status}</td>
-                  <td>{p.currentPeriodEnd ? <>{paidUntil(p.currentPeriodEnd, 'India')}<br /><small className="muted">{p.paidMonths} month(s) paid</small></> : '—'}</td>
+                  <td>{p.currentPeriodEnd ? <>{paidUntil(p.currentPeriodEnd, 'India')}
+                    {paymentDue(p) && <> · <b className="payment-due">Payment due</b></>}
+                    <br /><small className="muted">{p.paidMonths} month(s) paid</small></> : '—'}</td>
                   <td>
                     {p.status === 'Pending' && <button className="btn" onClick={() => setPlan(p, 'activate')}>Payment received — activate</button>}
                     {p.status === 'Active' && <button className="btn" onClick={() => setPlan(p, 'renew')}>Record next month's payment</button>}

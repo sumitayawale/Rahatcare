@@ -177,3 +177,9 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 - Status: **Approved by Sumit on 11 Dec 2026** → In progress · Risk: Low · Effort: S
 - Why: Sumit and his co-founder can open a live, clickable demo in the browser without installing anything, and share it by link.
 - Scope: `.devcontainer/` (pinned .NET 8 + Node), a demo start script that builds the frontend into the API and runs it with demo data on one port, port forwarding, README section. Dev/demo only — no change to the app itself.
+
+#### Reviewer findings on CR-025 — Sumit's decisions, 11 Dec 2026 (approved)
+1. Demo start generates a fresh random JWT key and a fresh admin password each time (admin password printed only in the codespace terminal, not in the README); demo runs in Production mode with demo settings (no Swagger / developer error page).
+2. Start lock so two starts can't run at once.
+4. README Codespaces steps marked "to confirm on first run".
+- Note: login limit raised to 60/min for the demo only (demo script environment variable).

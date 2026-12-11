@@ -64,6 +64,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<User>().Ignore(u => u.SkillList);
         b.Entity<User>().Property(u => u.SecurityStamp).HasMaxLength(64); // CR-011
         b.Entity<RefreshToken>().Property(t => t.SecurityStamp).HasMaxLength(64); // CR-011 review
+        b.Entity<Booking>().Property(x => x.CancelledCaregiverName).HasMaxLength(100); // CR-016
         b.Entity<User>().Property(u => u.Role).HasConversion<string>();
         b.Entity<ServiceOffering>().Property(s => s.Category).HasConversion<string>();
         b.Entity<ServiceOffering>().Property(s => s.PriceInr).HasConversion<double>();

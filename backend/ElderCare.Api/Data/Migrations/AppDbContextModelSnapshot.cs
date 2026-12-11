@@ -31,6 +31,11 @@ namespace ElderCare.Api.Data.Migrations
                     b.Property<int?>("BookedByUserId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("CancelledCaregiverName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("CaregiverId")
                         .HasColumnType("INTEGER");
 
@@ -255,6 +260,9 @@ namespace ElderCare.Api.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("RotatedAt")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("SecurityStamp")

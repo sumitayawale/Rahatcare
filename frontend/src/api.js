@@ -9,13 +9,33 @@ let onSessionExpired = () => {}
 /** Called by AuthProvider: what to do when the session cannot be renewed (log out, go to /login). */
 export function setSessionExpiredHandler(fn) { onSessionExpired = fn }
 
+// CR-015: tabs share the login cookies. To avoid two tabs renewing at the same moment, renewals take a browser-wide
+// lock (Web Locks API, where available), and a tab that waited checks whether another tab renewed a moment ago; if so it
+// just retries with the cookies that tab received. Only a timestamp is kept in localStorage — never a token.
+// (The server also tolerates the rare double renewal for 30 seconds, so this is a nicety, not a requirement.)
+const LAST_RENEWAL_KEY = 'rahatcare.sessionRenewedAt'
+const RECENT_RENEWAL_MS = 5000
+const withRefreshLock = fn => (navigator.locks?.request ? navigator.locks.request('rahatcare-session-refresh', fn) : fn())
+// Browser storage can be blocked (privacy settings, some private modes) and then throws: tab coordination is skipped,
+// but the renewal itself still happens.
+function lastRenewal() {
+  try { return Number(localStorage.getItem(LAST_RENEWAL_KEY) ?? 0) || 0 } catch { return 0 }
+}
+function rememberRenewal() {
+  try { localStorage.setItem(LAST_RENEWAL_KEY, String(Date.now())) } catch { /* storage blocked: nothing to share */ }
+}
+
 let refreshing = null
-/** One refresh at a time, shared by all requests that got a 401 together. */
+/** One refresh at a time, shared by all requests (and tabs) that got a 401 together. */
 function refreshSession() {
-  refreshing ??= fetch(`${BASE}/api/auth/refresh`, { method: 'POST', credentials: 'include', headers: CSRF_HEADER })
-    .then(r => r.ok)
-    .catch(() => false)
-    .finally(() => { refreshing = null })
+  refreshing ??= withRefreshLock(async () => {
+    if (Date.now() - lastRenewal() < RECENT_RENEWAL_MS) return true // another tab just renewed the shared cookies
+    const ok = await fetch(`${BASE}/api/auth/refresh`, { method: 'POST', credentials: 'include', headers: CSRF_HEADER })
+      .then(r => r.ok)
+      .catch(() => false)
+    if (ok) rememberRenewal()
+    return ok
+  }).catch(() => false).finally(() => { refreshing = null })
   return refreshing
 }
 

@@ -65,6 +65,7 @@ export default function MyBookings() {
             <p><b>{formatDate(b.scheduledAt)}</b> · {priceText(b)}</p>
             <p className="muted">{b.address}</p>
             {b.caregiverName && <p>Caregiver: <b>{b.caregiverName}</b> · <a href={`tel:${b.caregiverPhone}`}>📞 {b.caregiverPhone}</a></p>}
+            {b.cancelledCaregiverName && <p className="muted">Caregiver who was assigned: <b>{b.cancelledCaregiverName}</b></p>}
             {['Requested', 'Accepted'].includes(b.status) && <button className="btn btn-ghost" onClick={() => cancel(b.id)}>Cancel booking</button>}
             {b.status === 'Completed' && (b.rating
               ? <p>Your rating: <span className="stars-static" aria-hidden="true">{'★'.repeat(b.rating)}{'☆'.repeat(5 - b.rating)}</span> {b.rating} out of 5 {b.review && `“${b.review}”`}</p>

@@ -6,9 +6,30 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ElderCare.Api.Services;
 
-/// <summary>CR-019: calendar months are counted in the elder's local time (India +05:30, UAE +04:00; neither has DST).</summary>
+/// <summary>
+/// CR-019: calendar months are counted in the elder's local time (India +05:30, UAE +04:00; neither has DST).
+/// CR-014: the one place that maps a country to its time zone, also used for times in user-facing messages.
+/// </summary>
 public static class CareCalendar
 {
+    /// <summary>CR-014: short zone label shown with local times.</summary>
+    public static string ZoneLabel(Country country) => country switch
+    {
+        Country.India => "IST",
+        Country.UAE => "GST",
+        _ => "UTC",
+    };
+
+    /// <summary>CR-014: a UTC instant as local time in the country, e.g. "11 Dec, 15:30 IST".</summary>
+    public static string FormatLocal(Country country, DateTime utc) =>
+        (DateTime.SpecifyKind(utc, DateTimeKind.Utc) + OffsetFor(country))
+            .ToString("d MMM, HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " " + ZoneLabel(country);
+
+    /// <summary>CR-014: the local calendar date of a UTC instant, e.g. "31 Dec 2026".</summary>
+    public static string FormatLocalDate(Country country, DateTime utc) =>
+        (DateTime.SpecifyKind(utc, DateTimeKind.Utc) + OffsetFor(country))
+            .ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+
     public static TimeSpan OffsetFor(Country country) => country switch
     {
         Country.India => TimeSpan.FromMinutes(330),
@@ -67,7 +88,11 @@ public class CarePlanService(AppDbContext db, TimeProvider clock)
                    ?? throw new BookingException("Plan not found", 404);
         if (plan.ElderCountry != elder.Country)
             throw new BookingException($"This plan is for parents living in {plan.ElderCountry}");
-        if (await db.PlanSubscriptions.AnyAsync(s => s.ElderId == elderId && (s.Status == SubscriptionStatus.Pending || s.Status == SubscriptionStatus.Active)))
+        var open = await db.PlanSubscriptions.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.ElderId == elderId && (s.Status == SubscriptionStatus.Pending || s.Status == SubscriptionStatus.Active));
+        if (open is { Status: SubscriptionStatus.Active, CurrentPeriodEnd: { } paidEnd })
+            throw new BookingException($"This parent already has an active plan, paid until {PaidUntilText(elder.Country, paidEnd)}", 409);
+        if (open is not null)
             throw new BookingException("This parent already has a plan (requested or active)", 409);
 
         var sub = new PlanSubscription
@@ -80,6 +105,10 @@ public class CarePlanService(AppDbContext db, TimeProvider clock)
         await tx.CommitAsync();
         return await GetAsync(sub.Id);
     }
+
+    /// <summary>CR-014: the last paid day (the stored period end is exclusive: midnight local time), e.g. "31 Dec 2026 (IST)".</summary>
+    public static string PaidUntilText(Country country, DateTime periodEndUtc) =>
+        $"{CareCalendar.FormatLocalDate(country, periodEndUtc.AddTicks(-1))} ({CareCalendar.ZoneLabel(country)})";
 
     public async Task<PlanSubscription> GetAsync(int id) =>
         await Subscriptions().FirstOrDefaultAsync(s => s.Id == id) ?? throw new BookingException("Plan subscription not found", 404);

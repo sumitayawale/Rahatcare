@@ -43,6 +43,8 @@ public class AuthSessionService(AppDbContext db, TokenService tokens, JwtOptions
 
         if (current.RevokedAt is not null)
         {
+            // CR-015: another tab rotated this token a moment ago (both tabs sent the same cookie at once).
+            if (await GraceSessionAsync(current.Id, http) is { } sameSession) return sameSession;
             // Reuse of a rotated/revoked token: someone else may hold a copy. Revoke the whole family.
             await RevokeAllForUserAsync(current.UserId);
             ClearCookies(http);
@@ -62,9 +64,11 @@ public class AuthSessionService(AppDbContext db, TokenService tokens, JwtOptions
         var now = Now;
         var rows = await db.RefreshTokens
             .Where(t => t.Id == current.Id && t.RevokedAt == null && db.Users.Any(u => u.Id == t.UserId && u.SecurityStamp == stamp))
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now));
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now).SetProperty(t => t.RotatedAt, now));
         if (rows == 0)
         {
+            // CR-015: another tab won the race to rotate this same token.
+            if (await GraceSessionAsync(current.Id, http) is { } sameSession) return sameSession;
             await RevokeAllForUserAsync(current.UserId);
             ClearCookies(http);
             return null;
@@ -83,17 +87,74 @@ public class AuthSessionService(AppDbContext db, TokenService tokens, JwtOptions
         return current.User;
     }
 
+    /// <summary>
+    /// CR-015: tabs share one cookie jar, so when two tabs refresh at once they send the same refresh token; the first
+    /// rotates it and the second used to look like token theft (logging the user out everywhere). If the presented
+    /// token was <i>rotated</i> (not revoked for any other reason) within the grace window, the second tab gets a fresh
+    /// access cookie only — its refresh cookie is left alone, so the browser keeps the one the first tab received.
+    /// CR-011 still applies: the token's stamp must match the user's current stamp. The token it was rotated into must
+    /// still be live — not logged out or revoked, and not rotated again itself (a second rotation within seconds is not
+    /// a tab race). Returns null when the grace path does not apply.
+    /// </summary>
+    /// <remarks>
+    /// Trade-offs, in both directions (the server can't tell which holder is genuine within the window):
+    /// - The real user rotates first, a thief presents the stolen old token within the window: the thief gets one access
+    ///   token (valid for Jwt:AccessTokenMinutes, still ended by a revoke) but never a refresh token.
+    /// - A thief rotates first, the real user presents the old token within the window: the user is let through with an
+    ///   access token while the thief holds the new refresh token. When the user logs out, SignOutAsync revokes every
+    ///   token rotated from the one they present, which ends the thief's session too. If the thief rotates again,
+    ///   the user's next renewal falls outside the grace rules and ends all sessions (theft detection).
+    /// Jwt:RefreshReuseGraceSeconds = 0 turns the grace path off.
+    /// </remarks>
+    private async Task<User?> GraceSessionAsync(int tokenId, HttpContext http)
+    {
+        if (options.RefreshReuseGraceSeconds <= 0) return null;
+        var token = await db.RefreshTokens.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tokenId);
+        if (token?.RotatedAt is not { } rotatedAt || Now - rotatedAt > TimeSpan.FromSeconds(options.RefreshReuseGraceSeconds)
+            || token.ExpiresAt <= Now) return null;
+        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == token.UserId);
+        if (user is null || token.SecurityStamp is null || token.SecurityStamp != user.SecurityStamp) return null;
+        if (token.ReplacedById is int nextId) // null = the other tab is still finishing its rotation
+        {
+            var next = await db.RefreshTokens.AsNoTracking().FirstOrDefaultAsync(t => t.Id == nextId);
+            // Logged out / revoked since, or already rotated again (CR-015 review): no grace.
+            if (next is null || next.RevokedAt is not null) return null;
+        }
+        http.Response.Cookies.Append(AccessCookie, tokens.Create(user),
+            CookieOptions(http, "/", TimeSpan.FromMinutes(options.AccessTokenMinutes)));
+        return user;
+    }
+
     public async Task SignOutAsync(HttpContext http)
     {
         var raw = http.Request.Cookies[RefreshCookie];
         if (!string.IsNullOrEmpty(raw))
         {
             var hash = Hash(raw);
-            await db.RefreshTokens.Where(t => t.TokenHash == hash && t.RevokedAt == null)
-                .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, Now));
+            var token = await db.RefreshTokens.AsNoTracking().FirstOrDefaultAsync(t => t.TokenHash == hash);
+            if (token is not null)
+            {
+                // CR-015 review: the presented token may already have been rotated (by another tab — or by a thief who
+                // rotated first). Follow ReplacedById to the end of the chain and revoke every successor as well.
+                var chain = new List<int> { token.Id };
+                var seen = new HashSet<int> { token.Id };
+                var nextId = token.ReplacedById;
+                while (nextId is int id && seen.Add(id) && chain.Count < MaxLogoutChain)
+                {
+                    chain.Add(id);
+                    nextId = await db.RefreshTokens.Where(t => t.Id == id && t.UserId == token.UserId)
+                        .Select(t => t.ReplacedById).FirstOrDefaultAsync();
+                }
+                var now = Now;
+                await db.RefreshTokens.Where(t => chain.Contains(t.Id) && t.UserId == token.UserId && t.RevokedAt == null)
+                    .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now));
+            }
         }
         ClearCookies(http);
     }
+
+    /// <summary>Upper bound when following a rotation chain on logout (a chain is normally 1–2 long; guards against loops).</summary>
+    private const int MaxLogoutChain = 1000;
 
     public Task<int> RevokeAllForUserAsync(int userId) =>
         db.RefreshTokens.Where(t => t.UserId == userId && t.RevokedAt == null)

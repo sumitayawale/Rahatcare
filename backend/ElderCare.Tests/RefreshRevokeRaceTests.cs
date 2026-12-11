@@ -65,7 +65,7 @@ public class RefreshRevokeRaceTests : IDisposable
         _caregiver = new User { FullName = "C", Email = "c@x.com", Role = UserRole.Caregiver, Skills = "Bathing", IsVerified = true };
         _db.Add(_caregiver);
         _db.SaveChanges();
-        var jwt = new JwtOptions { Key = "test-only-jwt-key-0123456789abcdef-0123456789" };
+        var jwt = new JwtOptions { Key = "test-only-jwt-key-0123456789abcdef-0123456789", RefreshReuseGraceSeconds = 0 }; // CR-015: reuse = theft here
         _sessions = new AuthSessionService(_db, new TokenService(jwt), jwt, TimeProvider.System, new TestEnv());
     }
 

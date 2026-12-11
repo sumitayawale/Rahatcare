@@ -4,7 +4,7 @@ import { api, setSessionExpiredHandler } from './api'
 
 const AuthContext = createContext(null)
 
-// CR-009: nothing about the session is kept in localStorage. On startup we ask the server who is logged in
+// CR-009: no token or user data is kept in localStorage (CR-015 keeps only a "renewed at" timestamp there). On startup we ask the server who is logged in
 // (the httpOnly cookie decides) and show a loading state until we know.
 export function AuthProvider({ children }) {
   const navigate = useNavigate()

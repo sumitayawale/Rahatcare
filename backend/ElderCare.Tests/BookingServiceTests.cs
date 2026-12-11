@@ -326,6 +326,54 @@ public class BookingServiceTests : IDisposable
         Assert.Equal(BookingStatus.InProgress, (await _svc.StartAsync(b.Id, _caregiver.Id)).Status);
     }
 
+    /// <summary>CR-016: after cancelling, elder and admin still see who was assigned (name only); the caregiver loses the booking.</summary>
+    [Fact]
+    public async Task CancelledBooking_KeepsCaregiverName_ForElderAndAdmin_NotForTheCaregiver()
+    {
+        _caregiver.Phone = "9000000777";
+        await _db.SaveChangesAsync();
+        var b = await Book();
+        await _svc.AcceptAsync(b.Id, _caregiver.Id);
+        var cancelled = await _svc.CancelAsync(b.Id, _elder.Id, UserRole.Elder);
+
+        var elderView = cancelled.ToDto(_elder.Id, UserRole.Elder);
+        Assert.Equal(("C", (int?)null, (string?)null, (string?)null), (elderView.CancelledCaregiverName, elderView.CaregiverId, elderView.CaregiverName, elderView.CaregiverPhone));
+        Assert.DoesNotContain("9000000777", System.Text.Json.JsonSerializer.Serialize(elderView));
+        Assert.Equal("C", cancelled.ToDto(1, UserRole.Admin).CancelledCaregiverName);
+        Assert.Null(cancelled.ToDto(_caregiver.Id, UserRole.Caregiver).CancelledCaregiverName);
+        Assert.Null(cancelled.ToDto(_otherElder.Id, UserRole.Elder).CancelledCaregiverName);
+        Assert.Empty(await _svc.ForUserAsync(_caregiver.Id, UserRole.Caregiver));
+
+        // Cancelled before anyone accepted: no name.
+        var early = await _svc.CancelAsync((await Book()).Id, _elder.Id, UserRole.Elder);
+        Assert.Null(early.ToDto(_elder.Id, UserRole.Elder).CancelledCaregiverName);
+    }
+
+    /// <summary>CR-014: the start time in the message is the visit's local time, with the zone label.</summary>
+    [Fact]
+    public async Task StartTooEarly_Message_ShowsLocalTime_IndiaAndUae()
+    {
+        var india = await Book(); // 11 Dec 06:00 UTC -> opens 05:30 UTC = 11:00 IST
+        await _svc.AcceptAsync(india.Id, _caregiver.Id);
+        var ex = await Assert.ThrowsAsync<BookingException>(() => _svc.StartAsync(india.Id, _caregiver.Id));
+        Assert.Equal("You can start this visit from 11 Dec, 11:00 IST (30 minutes before the scheduled time)", ex.Message);
+
+        var uaeElder = AddUser("m@x.com", UserRole.Elder, Country.UAE);
+        var uaeCaregiver = AddUser("j@x.com", UserRole.Caregiver, Country.UAE);
+        var uae = await _svc.CreateAsync(uaeElder.Id, new CreateBookingRequest(_bath.Id, Tomorrow, null, null, null, null, null));
+        await _svc.AcceptAsync(uae.Id, uaeCaregiver.Id);
+        ex = await Assert.ThrowsAsync<BookingException>(() => _svc.StartAsync(uae.Id, uaeCaregiver.Id));
+        Assert.Equal("You can start this visit from 11 Dec, 09:30 GST (30 minutes before the scheduled time)", ex.Message);
+    }
+
+    [Theory]
+    [InlineData(Country.India, "2026-12-31T18:29:00Z", "31 Dec, 23:59 IST")]
+    [InlineData(Country.India, "2026-12-31T18:30:00Z", "1 Jan, 00:00 IST")]
+    [InlineData(Country.UAE, "2026-12-31T20:00:00Z", "1 Jan, 00:00 GST")]
+    [InlineData(Country.UAE, "2026-12-11T11:30:00Z", "11 Dec, 15:30 GST")]
+    public void CareCalendar_FormatsLocalTimeWithZone(Country country, string utc, string expected) =>
+        Assert.Equal(expected, CareCalendar.FormatLocal(country, DateTime.Parse(utc, null, System.Globalization.DateTimeStyles.AdjustToUniversal)));
+
     [Fact]
     public async Task Start_LateIsStillAllowed()
     {

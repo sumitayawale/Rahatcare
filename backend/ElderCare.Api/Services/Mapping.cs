@@ -52,7 +52,8 @@ public static class Mapping
 
     public static SosDto ToDto(this SosAlert a) => new(a.Id, a.ElderId, a.Elder?.FullName ?? "", a.Elder?.Phone ?? "",
         a.Elder is null ? "" : AddressRules.Format(a.Elder.AddressLine, a.Elder.Locality, a.Elder.City, a.Elder.Pincode),
-        a.Elder?.EmergencyContact ?? "", a.Message, a.Resolved, a.CreatedAt, a.RaisedBy?.FullName, a.RaisedBy?.Phone);
+        a.Elder?.EmergencyContact ?? "", a.Message, a.Resolved, a.CreatedAt, a.RaisedBy?.FullName, a.RaisedBy?.Phone,
+        a.Elder?.Country.ToString() ?? ""); // CR-024: so the admin sees the alert time in the elder's zone
 
     // ---------- CR-019 ----------
 
@@ -67,5 +68,6 @@ public static class Mapping
     public static PlanSubscriptionDto ToDto(this PlanSubscription s) => new(s.Id, s.CarePlanId, s.CarePlan?.Name ?? "",
         s.Status.ToString(), new MoneyDto(s.Price, s.Currency), s.ElderId, s.Elder?.FullName ?? "", s.Elder?.City ?? "",
         s.FamilyUserId, s.FamilyUser?.FullName ?? "", s.FamilyUser?.Phone ?? "", s.FamilyUser?.Email ?? "",
-        s.CurrentPeriodStart, s.CurrentPeriodEnd, s.CreatedAt, s.ActivatedAt, s.CancelledAt, s.PaidMonths, s.LastPaymentAt);
+        s.CurrentPeriodStart, s.CurrentPeriodEnd, s.CreatedAt, s.ActivatedAt, s.CancelledAt, s.PaidMonths, s.LastPaymentAt,
+        s.Elder?.Country.ToString() ?? ""); // CR-024
 }

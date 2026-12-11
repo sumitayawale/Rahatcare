@@ -1,15 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api, CATEGORY_ICON, CATEGORY_LABEL, money, paidUntil, priceIn } from '../api'
+import { api, CATEGORY_ICON, CATEGORY_LABEL, defaultVisitTime, hasTimeZone, money, paidUntil, priceIn, zonedToIso, zoneLabel } from '../api'
 import { useAuth } from '../auth'
 import Alert from '../components/Alert'
 import SosButton from '../components/SosButton'
-
-function defaultTime() {
-  const d = new Date(Date.now() + 24 * 3600 * 1000)
-  d.setMinutes(0, 0, 0); d.setHours(10)
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-}
 
 /**
  * Elder: books for themselves. CR-019: a family member books for a parent they manage — pass `elder`
@@ -25,7 +19,8 @@ export default function BookService({ elder, allowance = [], plan = null }) {
   const [selected, setSelected] = useState(null)
   // CR-013: the visit address starts as the elder's profile address and can be changed for this booking.
   const [form, setForm] = useState({
-    scheduledAt: defaultTime(), addressLine: user.addressLine ?? '', locality: user.locality ?? '', city: user.city ?? '',
+    // CR-024: the date/time is entered in the visit's local time (the elder's country), not the browser's.
+    scheduledAt: defaultVisitTime(user.country), addressLine: user.addressLine ?? '', locality: user.locality ?? '', city: user.city ?? '',
     pincode: user.pincode ?? '', notes: '',
   })
   const set = key => e => setForm({ ...form, [key]: e.target.value })
@@ -34,8 +29,11 @@ export default function BookService({ elder, allowance = [], plan = null }) {
   // CR-019: visits left in the plan this month (the server decides at booking time; this is only a hint).
   const planLeft = s => { const a = allowance.find(x => x.serviceId === s.id); return a ? Math.max(a.included - a.used, 0) : null }
   // CR-019 review: only visits inside the paid period are covered (the period end is exclusive).
-  const outsidePaid = () => plan?.status === 'Active' && plan.currentPeriodEnd &&
-    new Date(form.scheduledAt) >= new Date(plan.currentPeriodEnd.endsWith('Z') ? plan.currentPeriodEnd : plan.currentPeriodEnd + 'Z')
+  // CR-024 review: without a known country we can't tell what time the user means, so booking is blocked (no guessing).
+  const timeZoneKnown = hasTimeZone(user.country)
+  const unknownZoneMessage = "We don't know which country this visit is in, so we can't set its time. Please update the address details or contact us."
+  const outsidePaid = () => timeZoneKnown && plan?.status === 'Active' && plan.currentPeriodEnd &&
+    new Date(zonedToIso(form.scheduledAt, user.country)) >= new Date(plan.currentPeriodEnd.endsWith('Z') ? plan.currentPeriodEnd : plan.currentPeriodEnd + 'Z')
   const planHint = s => {
     const normal = `${price(s)} — pay the caregiver after the visit`
     if (planLeft(s) === null) return normal
@@ -59,9 +57,10 @@ export default function BookService({ elder, allowance = [], plan = null }) {
 
   const book = async e => {
     e.preventDefault()
+    if (!timeZoneKnown) return setError(unknownZoneMessage)
     setBusy(true); setError('')
     try {
-      const body = { serviceId: selected.id, ...form, pincode: isIndia ? form.pincode : '', scheduledAt: new Date(form.scheduledAt).toISOString() }
+      const body = { serviceId: selected.id, ...form, pincode: isIndia ? form.pincode : '', scheduledAt: zonedToIso(form.scheduledAt, user.country) }
       const b = await api(elder ? `/family/elders/${elder.id}/bookings` : '/bookings', { method: 'POST', body })
       navigate('/bookings', { state: { booked: selected.name, covered: b.coveredByPlan } })
     } catch (err) { setError(err.message) } finally { setBusy(false) }
@@ -101,7 +100,9 @@ export default function BookService({ elder, allowance = [], plan = null }) {
           <form className="card modal form" role="dialog" aria-modal="true" aria-labelledby="book-title" onSubmit={book}>
             <h2 id="book-title">Book: {selected.name}</h2>
             <p className="muted">{planHint(selected)}</p>
-            <label>Date & time<input type="datetime-local" required value={form.scheduledAt} onChange={e => setForm({ ...form, scheduledAt: e.target.value })} /></label>
+            <label>Date & time ({zoneLabel(user.country, form.city || user.city)})<input type="datetime-local" required value={form.scheduledAt}
+              onChange={e => setForm({ ...form, scheduledAt: e.target.value })} aria-describedby="time-hint" /></label>
+            {elder && <p className="muted" id="time-hint">Enter the time as it will be in {form.city || elder.city}, where the visit takes place.</p>}
             <fieldset>
               <legend>Visit address</legend>
               <label>House / flat / street<input required maxLength={200} value={form.addressLine} onChange={set('addressLine')} /></label>
@@ -112,9 +113,9 @@ export default function BookService({ elder, allowance = [], plan = null }) {
             </fieldset>
             <label>Anything the caregiver should know?<textarea rows={3} placeholder="e.g. uses a walker, diabetic, prefers a female caregiver"
               value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} /></label>
-            <Alert>{error}</Alert>
+            <Alert>{error || (!timeZoneKnown && unknownZoneMessage)}</Alert>
             <div className="row">
-              <button className="btn btn-lg" disabled={busy}>{busy ? 'Booking…' : 'Confirm booking'}</button>
+              <button className="btn btn-lg" disabled={busy || !timeZoneKnown}>{busy ? 'Booking…' : 'Confirm booking'}</button>
               <button type="button" className="btn btn-lg btn-ghost" onClick={() => setSelected(null)}>Go back</button>
             </div>
           </form>

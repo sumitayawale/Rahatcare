@@ -261,6 +261,7 @@ public class CarePlanTests : IDisposable
         var sos = (await _family.RaiseSosAsync(_familyUser.Id, elder.Id, null)).ToDto();
         Assert.Equal((elder.Id, "Shabana", "Omar", "+971 50 000 0004"), (sos.ElderId, sos.ElderName, sos.RaisedByName, sos.RaisedByPhone));
         Assert.Contains("Kothrud, Pune 411038", sos.Address);
+        Assert.Equal("India", sos.ElderCountry); // CR-024: admin shows the alert time in the elder's zone
     }
 
     [Fact]
@@ -334,6 +335,7 @@ public class CarePlanTests : IDisposable
         var pending = Assert.Single(await _plans.ListAsync(SubscriptionStatus.Pending)).ToDto();
         Assert.Equal(("Omar", "+971 50 000 0004", "Shabana", "Pune", new MoneyDto(499m, "AED")),
             (pending.FamilyName, pending.FamilyPhone, pending.ElderName, pending.ElderCity, pending.Price));
+        Assert.Equal("India", pending.ElderCountry); // CR-024: admin shows plan dates in the parent's zone
         Assert.Empty(await _plans.ListAsync(SubscriptionStatus.Active));
     }
 }

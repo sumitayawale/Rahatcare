@@ -75,7 +75,8 @@ public record SosRequest([StringLength(300)] string? Message);
 
 /// <remarks>CR-019: RaisedBy* are set when a family member raised the alert for a managed elder.</remarks>
 public record SosDto(int Id, int ElderId, string ElderName, string ElderPhone, string Address, string EmergencyContact,
-    string Message, bool Resolved, DateTime CreatedAt, string? RaisedByName, string? RaisedByPhone);
+    string Message, bool Resolved, DateTime CreatedAt, string? RaisedByName, string? RaisedByPhone,
+    string ElderCountry); // CR-024: the elder's country, for showing the time in their zone
 
 /// <summary>CR-004: verify/revoke result. InProgressBookings need manual follow-up by operations.</summary>
 public record CaregiverVerificationDto(UserDto User, int ReturnedToOpenBookings, int InProgressBookings);
@@ -119,7 +120,8 @@ public record RequestPlanRequest([Required] int CarePlanId);
 public record PlanSubscriptionDto(int Id, int CarePlanId, string PlanName, string Status, MoneyDto Price,
     int ElderId, string ElderName, string ElderCity, int FamilyUserId, string FamilyName, string FamilyPhone, string FamilyEmail,
     DateTime? CurrentPeriodStart, DateTime? CurrentPeriodEnd, DateTime CreatedAt, DateTime? ActivatedAt, DateTime? CancelledAt,
-    int PaidMonths, DateTime? LastPaymentAt); // CR-019 review: CurrentPeriodEnd = paid until (exclusive)
+    int PaidMonths, DateTime? LastPaymentAt, // CR-019 review: CurrentPeriodEnd = paid until (exclusive)
+    string ElderCountry); // CR-024: the parent's country, so plan dates are shown in their zone
 
 public record AllowanceDto(int ServiceId, string ServiceName, int Used, int Included);
 

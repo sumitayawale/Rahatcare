@@ -119,6 +119,68 @@ public class MultiTabRefreshTests : IDisposable
         Assert.False(await AnyLiveToken());
     }
 
+    private async Task LogOut(string raw)
+    {
+        var http = new DefaultHttpContext();
+        http.Request.Headers.Cookie = $"{AuthSessionService.RefreshCookie}={raw}";
+        await _sessions.SignOutAsync(http);
+        Assert.Contains(http.Response.Headers.SetCookie, c => c!.StartsWith(AuthSessionService.RefreshCookie + "=;")); // cleared
+    }
+
+    /// <summary>CR-015 review: a thief rotates the stolen token first; the user's logout must end the thief's chain too.</summary>
+    [Fact]
+    public async Task ThiefRotatesFirst_UserLogsOutWithTheOldToken_ThiefsTokensAreRevoked()
+    {
+        var t1 = await SignIn();
+        var thief = await Refresh(t1);                 // T1 -> T2 (thief)
+        _clock.Advance(TimeSpan.FromSeconds(3));
+        var user = await Refresh(t1);                  // the user's tab presents T1 within the window
+        Assert.NotNull(user.User);                     // let through (can't tell who is genuine)
+        Assert.Null(user.Refresh);
+
+        await LogOut(t1);                              // the user logs out with the cookie they still have: T1
+
+        Assert.Null((await Refresh(thief.Refresh!)).User);
+        Assert.False(await AnyLiveToken());
+    }
+
+    [Fact]
+    public async Task ThiefRotatesTwice_UserLogsOut_WholeChainRevoked()
+    {
+        var t1 = await SignIn();
+        var t2 = (await Refresh(t1)).Refresh!;         // thief: T1 -> T2
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        var t3 = (await Refresh(t2)).Refresh!;         // thief: T2 -> T3
+        Assert.NotNull(t3);
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        // The successor of T1 was already rotated again: no grace for T1 — treated as theft, everything revoked.
+        Assert.Null((await Refresh(t1)).User);
+        Assert.Null((await Refresh(t3)).User);
+
+        // Same chain, but the user only logs out (no refresh first): T2 and T3 are revoked by following the chain.
+        var u1 = await SignIn();
+        var u2 = (await Refresh(u1)).Refresh!;
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        var u3 = (await Refresh(u2)).Refresh!;
+        await LogOut(u1);
+        Assert.Null((await Refresh(u3)).User);
+        Assert.False(await AnyLiveToken());
+    }
+
+    [Fact]
+    public async Task NormalLogout_RevokesThePresentedToken_OtherSessionsUnaffected()
+    {
+        var phone = await SignIn();
+        var laptop = await SignIn();
+        var laptop2 = (await Refresh(laptop)).Refresh!;
+        await LogOut(laptop2);
+        var phone2 = await Refresh(phone);
+        Assert.NotNull(phone2.User); // the other device's session continues
+        Assert.True(await _db.RefreshTokens.AnyAsync(t => t.UserId == _user.Id && t.RevokedAt == null));
+        // (Presenting the logged-out token again is reuse of a revoked token: that still ends all sessions, as before.)
+        Assert.Null((await Refresh(laptop2)).User);
+    }
+
     [Fact]
     public async Task LoggedOutToken_IsNotGivenGrace()
     {

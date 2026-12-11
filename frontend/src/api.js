@@ -16,17 +16,24 @@ export function setSessionExpiredHandler(fn) { onSessionExpired = fn }
 const LAST_RENEWAL_KEY = 'rahatcare.sessionRenewedAt'
 const RECENT_RENEWAL_MS = 5000
 const withRefreshLock = fn => (navigator.locks?.request ? navigator.locks.request('rahatcare-session-refresh', fn) : fn())
+// Browser storage can be blocked (privacy settings, some private modes) and then throws: tab coordination is skipped,
+// but the renewal itself still happens.
+function lastRenewal() {
+  try { return Number(localStorage.getItem(LAST_RENEWAL_KEY) ?? 0) || 0 } catch { return 0 }
+}
+function rememberRenewal() {
+  try { localStorage.setItem(LAST_RENEWAL_KEY, String(Date.now())) } catch { /* storage blocked: nothing to share */ }
+}
 
 let refreshing = null
 /** One refresh at a time, shared by all requests (and tabs) that got a 401 together. */
 function refreshSession() {
   refreshing ??= withRefreshLock(async () => {
-    const last = Number(localStorage.getItem(LAST_RENEWAL_KEY) ?? 0)
-    if (Date.now() - last < RECENT_RENEWAL_MS) return true // another tab just renewed the shared cookies
+    if (Date.now() - lastRenewal() < RECENT_RENEWAL_MS) return true // another tab just renewed the shared cookies
     const ok = await fetch(`${BASE}/api/auth/refresh`, { method: 'POST', credentials: 'include', headers: CSRF_HEADER })
       .then(r => r.ok)
       .catch(() => false)
-    if (ok) localStorage.setItem(LAST_RENEWAL_KEY, String(Date.now()))
+    if (ok) rememberRenewal()
     return ok
   }).catch(() => false).finally(() => { refreshing = null })
   return refreshing

@@ -46,7 +46,14 @@ The approved service catalogue (9 services, INR and AED prices) is always create
   the frontend's `api()` helper does this. Swagger and other tools may use `Authorization: Bearer <token>` instead.
 - On a 401 the app renews the session once with `POST /api/auth/refresh`, then sends the user to the login page.
 - Reusing an old refresh token is treated as theft and ends all of the user's sessions — except when two tabs renew
-  at the same moment (`Jwt:RefreshReuseGraceSeconds`, default 30 s; CR-015).
+  at the same moment (`Jwt:RefreshReuseGraceSeconds`, default 30 s; CR-015). Within that window the server can't tell
+  which holder is genuine, in either direction:
+  - the real user renewed first and a thief replays the old token → the thief gets one short-lived access token, never
+    a refresh token;
+  - a thief renewed first and the real user's tab presents the old token → the user is let through; when the user
+    logs out, every token renewed from the one they present is revoked too, ending the thief's session. If the thief
+    renews again, the old token no longer gets the grace and all sessions end (theft detection).
+  Set `Jwt:RefreshReuseGraceSeconds` to `0` to turn the window off.
 - Revoking a caregiver ends their login immediately (CR-011): their tokens stop working at the next request.
 - The token signing key `Jwt:Key` (32+ characters) has a dev-only value in `appsettings.Development.json`; everywhere
   else it must come from an environment variable (`Jwt__Key`) or user-secrets, never from git.

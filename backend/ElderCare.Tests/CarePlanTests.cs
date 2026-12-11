@@ -335,6 +335,7 @@ public class CarePlanTests : IDisposable
         var pending = Assert.Single(await _plans.ListAsync(SubscriptionStatus.Pending)).ToDto();
         Assert.Equal(("Omar", "+971 50 000 0004", "Shabana", "Pune", new MoneyDto(499m, "AED")),
             (pending.FamilyName, pending.FamilyPhone, pending.ElderName, pending.ElderCity, pending.Price));
+        Assert.Equal("India", pending.ElderCountry); // CR-024: admin shows plan dates in the parent's zone
         Assert.Empty(await _plans.ListAsync(SubscriptionStatus.Active));
     }
 }

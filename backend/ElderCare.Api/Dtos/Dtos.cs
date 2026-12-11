@@ -120,7 +120,8 @@ public record RequestPlanRequest([Required] int CarePlanId);
 public record PlanSubscriptionDto(int Id, int CarePlanId, string PlanName, string Status, MoneyDto Price,
     int ElderId, string ElderName, string ElderCity, int FamilyUserId, string FamilyName, string FamilyPhone, string FamilyEmail,
     DateTime? CurrentPeriodStart, DateTime? CurrentPeriodEnd, DateTime CreatedAt, DateTime? ActivatedAt, DateTime? CancelledAt,
-    int PaidMonths, DateTime? LastPaymentAt); // CR-019 review: CurrentPeriodEnd = paid until (exclusive)
+    int PaidMonths, DateTime? LastPaymentAt, // CR-019 review: CurrentPeriodEnd = paid until (exclusive)
+    string ElderCountry); // CR-024: the parent's country, so plan dates are shown in their zone
 
 public record AllowanceDto(int ServiceId, string ServiceName, int Used, int Included);
 

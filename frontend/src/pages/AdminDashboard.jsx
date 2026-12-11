@@ -110,10 +110,10 @@ export default function AdminDashboard() {
                 <tr key={p.id}>
                   <td>{p.familyName}<br /><a href={`tel:${p.familyPhone}`}>{p.familyPhone}</a><br /><small className="muted">{p.familyEmail}</small></td>
                   <td>{p.elderName}<br /><small className="muted">{p.elderCity}</small></td>
-                  <td>{p.planName}<br /><small className="muted">Requested {formatDate(p.createdAt, 'India')}</small></td>
+                  <td>{p.planName}<br /><small className="muted">Requested {formatDate(p.createdAt, p.elderCountry)}</small></td>
                   <td>{money(p.price)} / month</td>
                   <td>{p.status}</td>
-                  <td>{p.currentPeriodEnd ? <>{paidUntil(p.currentPeriodEnd, 'India')}
+                  <td>{p.currentPeriodEnd ? <>{paidUntil(p.currentPeriodEnd, p.elderCountry)}
                     {paymentDue(p) && <> · <b className="payment-due">Payment due</b></>}
                     <br /><small className="muted">{p.paidMonths} month(s) paid</small></> : '—'}</td>
                   <td>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api, CATEGORY_ICON, CATEGORY_LABEL, defaultVisitTime, money, paidUntil, priceIn, zonedToIso, zoneLabel } from '../api'
+import { api, CATEGORY_ICON, CATEGORY_LABEL, defaultVisitTime, hasTimeZone, money, paidUntil, priceIn, zonedToIso, zoneLabel } from '../api'
 import { useAuth } from '../auth'
 import Alert from '../components/Alert'
 import SosButton from '../components/SosButton'
@@ -29,7 +29,10 @@ export default function BookService({ elder, allowance = [], plan = null }) {
   // CR-019: visits left in the plan this month (the server decides at booking time; this is only a hint).
   const planLeft = s => { const a = allowance.find(x => x.serviceId === s.id); return a ? Math.max(a.included - a.used, 0) : null }
   // CR-019 review: only visits inside the paid period are covered (the period end is exclusive).
-  const outsidePaid = () => plan?.status === 'Active' && plan.currentPeriodEnd &&
+  // CR-024 review: without a known country we can't tell what time the user means, so booking is blocked (no guessing).
+  const timeZoneKnown = hasTimeZone(user.country)
+  const unknownZoneMessage = "We don't know which country this visit is in, so we can't set its time. Please update the address details or contact us."
+  const outsidePaid = () => timeZoneKnown && plan?.status === 'Active' && plan.currentPeriodEnd &&
     new Date(zonedToIso(form.scheduledAt, user.country)) >= new Date(plan.currentPeriodEnd.endsWith('Z') ? plan.currentPeriodEnd : plan.currentPeriodEnd + 'Z')
   const planHint = s => {
     const normal = `${price(s)} — pay the caregiver after the visit`
@@ -54,6 +57,7 @@ export default function BookService({ elder, allowance = [], plan = null }) {
 
   const book = async e => {
     e.preventDefault()
+    if (!timeZoneKnown) return setError(unknownZoneMessage)
     setBusy(true); setError('')
     try {
       const body = { serviceId: selected.id, ...form, pincode: isIndia ? form.pincode : '', scheduledAt: zonedToIso(form.scheduledAt, user.country) }
@@ -109,9 +113,9 @@ export default function BookService({ elder, allowance = [], plan = null }) {
             </fieldset>
             <label>Anything the caregiver should know?<textarea rows={3} placeholder="e.g. uses a walker, diabetic, prefers a female caregiver"
               value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} /></label>
-            <Alert>{error}</Alert>
+            <Alert>{error || (!timeZoneKnown && unknownZoneMessage)}</Alert>
             <div className="row">
-              <button className="btn btn-lg" disabled={busy}>{busy ? 'Booking…' : 'Confirm booking'}</button>
+              <button className="btn btn-lg" disabled={busy || !timeZoneKnown}>{busy ? 'Booking…' : 'Confirm booking'}</button>
               <button type="button" className="btn btn-lg btn-ghost" onClick={() => setSelected(null)}>Go back</button>
             </div>
           </form>

@@ -12,7 +12,7 @@
     "5080": { "label": "RahatCare demo", "onAutoForward": "openBrowser" }
   },
   // Once, when the codespace is created: restore packages and build, so starting the demo is quick.
-  "postCreateCommand": "cd frontend && npm ci && cd ../backend && dotnet restore && dotnet build ElderCare.Api --no-restore",
+  "postCreateCommand": "cd frontend && npm ci && cd ../backend && dotnet restore && dotnet build ElderCare.Api -c Release --no-restore",
   // Every time the codespace is opened: start the demo in the terminal (fresh demo data each start).
   "postAttachCommand": "bash scripts/demo.sh",
   "customizations": {

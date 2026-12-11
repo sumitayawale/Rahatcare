@@ -1,19 +1,18 @@
-# Status — 10 Dec 2026
+# Status — 11 Dec 2026
 
-**Phase:** 0 → 1 (app is demo-ready; preparing demos)
-**Code:** github.com/sumitayawale/rahatcare (private), branch `main`
+**Phase:** 0 done → 1 (demos)
+**Code:** github.com/sumitayawale/rahatcare (private) — every change via a pull request Sumit merges
 
-**Done today** (all approved by Sumit, reviewed, merged)
-- MVP: .NET 8 API + React; elder, caregiver and admin flows; SOS
-- CR-001…CR-009: security & privacy fixes, no double booking, start-time window, UTC times, login limits, accessibility, httpOnly cookie login
-- CR-010: safe database upgrades (EF migrations)
-- CR-013: structured address; caregivers see only "Locality, City" before accepting
-- CR-018: **RahatCare** brand; India (₹) and UAE (AED) with Sumit's approved prices; demo users in Pune and Dubai
-- CR-020: app packaged as one deployable (Dockerfile + Azure guide); not deployed
-- 135 automated tests passing
+**Done** (approved, reviewed, merged)
+- MVP app; CR-001…CR-010, CR-013, CR-018, CR-019, CR-020, CR-021, CR-022
+- RahatCare brand; India (₹) + UAE (AED) with approved prices; family care plan "Parents in India" (AED 499/month)
+- 163 automated tests passing
+
+**In progress**
+- CR-023: plan updated for India + UAE (this pull request)
 
 **Decisions / inputs needed from Sumit**
-1. Azure account for the shareable demo link, then a separate go-ahead to deploy
-2. Who to demo to (8–12 people: nurses, caregivers, agency owners, families in India and UAE)
-3. Proposed, not approved: CR-011, CR-012, CR-014, CR-015, CR-016, CR-017, CR-019 (UAE families → parents in India plan)
-4. Before public launch: trademark/domain check for "RahatCare"; UAE licensing (DHA/DOH) legal advice
+1. G1: demo guests (India + UAE families) — target 14 Dec
+2. Azure account for the demo link, then deploy approval
+3. Legal advice: UAE licensing partner and health-data rules
+4. Proposed, not approved: CR-011, CR-012, CR-014, CR-015, CR-016, CR-017

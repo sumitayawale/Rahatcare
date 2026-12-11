@@ -1,9 +1,9 @@
-# SahayCare — Plan from build to live
+# RahatCare — Plan from build to live
 
 **Owner:** Sumit (Founder & CEO) · **Prepared by:** Project Manager agent · **Start date:** Thu 10 Dec 2026
 **Target go-live:** Mon 12 Apr 2027 (about 18 weeks), subject to Sumit's go/no-go at each gate.
 
-> Assumptions to confirm with Sumit: launch market is **India** (₹ pricing, a first city such as Pune), the product name "SahayCare" is a working name, and the service prices in the demo are placeholders.
+> Assumptions to confirm with Sumit: launch market is **India** (₹ pricing, a first city such as Pune), the product name "RahatCare" is a working name, and the service prices in the demo are placeholders.
 
 ---
 

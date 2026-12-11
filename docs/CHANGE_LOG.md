@@ -152,3 +152,4 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
   1. Make the month-end-sensitive test (`FamilyApiTests`, booking one hour ahead) independent of the real clock.
   2. Admin stats count a plan as active (and in plan revenue) only while its paid period has not lapsed; lapsed-but-Active plans shown separately as "Payment due".
   3. `.claude/agents/reviewer.md`: replace leftover "SahayCare" with "RahatCare".
+  4. Added by Sumit on 11 Dec 2026: also rename "SahayCare" → "RahatCare" in `.claude/agents/developer.md`, `.claude/agents/project-manager.md` and `docs/PLAN.md`.

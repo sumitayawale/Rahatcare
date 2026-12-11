@@ -9,6 +9,8 @@ using ElderCare.Api.Domain;
 using ElderCare.Api.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ElderCare.Tests;
@@ -27,6 +29,9 @@ public class ApiFactory : WebApplicationFactory<Program>
     /// <summary>Demo:AdminPassword (null = not set, so no demo admin is created).</summary>
     protected virtual string? DemoAdminPassword => null;
 
+    /// <summary>CR-022: the app's clock (null = the real clock). Tests that depend on the calendar month pin it.</summary>
+    protected virtual TimeProvider? Clock => null;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -36,6 +41,8 @@ public class ApiFactory : WebApplicationFactory<Program>
         if (DemoAdminPassword is not null) builder.UseSetting("Demo:AdminPassword", DemoAdminPassword);
         builder.UseSetting("Database:MigrateOnStartup", "true"); // CR-010
         builder.UseSetting("RateLimiting:Auth:PermitLimit", AuthPermitLimit.ToString());
+        if (Clock is { } clock)
+            builder.ConfigureTestServices(s => { s.RemoveAll<TimeProvider>(); s.AddSingleton(clock); });
     }
 
     /// <summary>A browser-like client: https (so Secure cookies flow), own cookie jar, sends the anti-CSRF header.</summary>

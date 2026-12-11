@@ -7,11 +7,25 @@ using static ElderCare.Tests.ApiSecurityTests;
 
 namespace ElderCare.Tests;
 
-/// <summary>CR-019 end to end over HTTP: family registration, managed elders, IDOR protection, plans, SOS.</summary>
-public class FamilyApiTests : IClassFixture<ApiFactory>
+/// <summary>
+/// CR-022: the app runs on a fixed clock in the middle of a month (the 15th of next month, 11:30 in India), so plan
+/// periods and monthly allowances never depend on when the tests happen to run. It is in the future so login cookies stay valid.
+/// </summary>
+public class FamilyApiFactory : ApiFactory
 {
-    private readonly ApiFactory _factory;
-    public FamilyApiTests(ApiFactory factory) => _factory = factory;
+    public FakeClock FakeClock { get; } = new(new DateTimeOffset(
+        new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 15, 6, 0, 0, DateTimeKind.Utc).AddMonths(1)));
+    protected override TimeProvider? Clock => FakeClock;
+}
+
+/// <summary>CR-019 end to end over HTTP: family registration, managed elders, IDOR protection, plans, SOS.</summary>
+public class FamilyApiTests : IClassFixture<FamilyApiFactory>
+{
+    private readonly FamilyApiFactory _factory;
+    public FamilyApiTests(FamilyApiFactory factory) => _factory = factory;
+
+    /// <summary>"Now" as the app sees it (CR-022: a fixed mid-month time).</summary>
+    private DateTime Now => _factory.FakeClock.Now.UtcDateTime;
 
     private const string ElderBody =
         """{"fullName":"Shabana Sheikh","phone":"9000000005","country":"India","addressLine":"Flat 3B, Rose Apts","locality":"Kothrud","city":"Pune","pincode":"411038","careNotes":"Diabetic"}""";
@@ -55,8 +69,8 @@ public class FamilyApiTests : IClassFixture<ApiFactory>
         Parse(await _factory.Browser().GetStringAsync("/api/services")).EnumerateArray()
             .Single(s => s.GetProperty("name").GetString() == name).GetProperty("id").GetInt32();
 
-    private static string BookingBody(int serviceId, int days = 1) =>
-        $$"""{"serviceId":{{serviceId}},"scheduledAt":"{{DateTime.UtcNow.AddDays(days):O}}"}""";
+    private string BookingBody(int serviceId, int days = 1) =>
+        $$"""{"serviceId":{{serviceId}},"scheduledAt":"{{Now.AddDays(days):O}}"}""";
 
     [Fact]
     public async Task Family_CanRegisterWithoutAddress_AndSeesHomeData()
@@ -163,8 +177,8 @@ public class FamilyApiTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/admin/subscriptions/{subId}/activate", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/admin/subscriptions/{subId}/activate", null)).StatusCode);
 
-        // One hour ahead: inside this month's paid period (and this month's allowance) except in the month's last hour.
-        var soon = $$"""{"serviceId":{{nurse}},"scheduledAt":"{{DateTime.UtcNow.AddHours(1):O}}"}""";
+        // One hour ahead of the fixed mid-month clock: inside this month's paid period and allowance.
+        var soon = $$"""{"serviceId":{{nurse}},"scheduledAt":"{{Now.AddHours(1):O}}"}""";
         var covered = Parse(await (await family.PostAsync($"/api/family/elders/{elderId}/bookings", Json(soon))).Content.ReadAsStringAsync());
         Assert.True(covered.GetProperty("coveredByPlan").GetBoolean()); // the family's UI shows "Included in plan"
         Assert.Equal((799m, "INR"), (covered.GetProperty("price").GetProperty("amount").GetDecimal(), covered.GetProperty("price").GetProperty("currency").GetString()));
@@ -216,8 +230,6 @@ public class FamilyApiTests : IClassFixture<ApiFactory>
         var subId = Parse(await (await family.PostAsync($"/api/family/elders/{elderId}/plan", Json($$"""{"carePlanId":{{planId}}}"""))).Content.ReadAsStringAsync()).GetProperty("id").GetInt32();
         var admin = await Admin();
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/admin/subscriptions/{subId}/activate", null)).StatusCode);
-        // Tomorrow is in the paid month unless today is the month's last day (IST); then renew so tomorrow is paid too.
-        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/admin/subscriptions/{subId}/renew", null)).StatusCode);
         var booked = Parse(await (await family.PostAsync($"/api/family/elders/{elderId}/bookings", Json(BookingBody(nurse)))).Content.ReadAsStringAsync());
         Assert.True(booked.GetProperty("coveredByPlan").GetBoolean());
         var bookingId = booked.GetProperty("id").GetInt32();
@@ -237,7 +249,7 @@ public class FamilyApiTests : IClassFixture<ApiFactory>
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var b = (await db.Bookings.FindAsync(bookingId))!;
-            (b.CaregiverId, b.Status, b.CompletedAt) = (cgId, BookingStatus.Completed, DateTime.UtcNow);
+            (b.CaregiverId, b.Status, b.CompletedAt) = (cgId, BookingStatus.Completed, Now);
             await db.SaveChangesAsync();
         }
         var earnings = Parse(await cg.GetStringAsync("/api/bookings/earnings"));

@@ -260,9 +260,32 @@ public class CarePlanTests : IDisposable
         var elder2 = await _family.AddElderAsync(_otherFamily.Id, PuneMother());
         await _plans.RequestAsync(_otherFamily.Id, elder2.Id, _plan.Id); // pending: no revenue
 
-        var stats = await new AdminController(_db, _bookings, _plans).Stats();
+        var stats = await new AdminController(_db, _bookings, _plans, _clock).Stats();
         Assert.Equal((1, 1, new MoneyDto(499m, "AED")), (stats.ActivePlans, stats.PendingPlans, stats.PlanRevenuePerMonth));
         Assert.Equal(new[] { new MoneyDto(0m, "INR"), new MoneyDto(0m, "AED") }, stats.Revenue); // no completed visits
+    }
+
+    /// <summary>CR-022: only plans with a running paid period are active / in plan revenue; lapsed ones are "payment due".</summary>
+    [Fact]
+    public async Task Stats_SeparateActive_PaymentDue_AndPendingPlans()
+    {
+        var (_, paidAhead) = await ElderWithActivePlan();                    // paid for December...
+        await _plans.RenewAsync(paidAhead.Id);                               // ...and January
+        var lapsing = await _family.AddElderAsync(_familyUser.Id, PuneMother() with { FullName = "Father" });
+        await _plans.ActivateAsync((await _plans.RequestAsync(_familyUser.Id, lapsing.Id, _plan.Id)).Id); // December only
+        var pendingElder = await _family.AddElderAsync(_otherFamily.Id, PuneMother());
+        await _plans.RequestAsync(_otherFamily.Id, pendingElder.Id, _plan.Id);
+        var admin = new AdminController(_db, _bookings, _plans, _clock);
+
+        var dec = await admin.Stats();
+        Assert.Equal((2, 0, 1, new MoneyDto(998m, "AED")), (dec.ActivePlans, dec.PaymentDuePlans, dec.PendingPlans, dec.PlanRevenuePerMonth));
+
+        // 1 Jan 00:00 IST (31 Dec 18:30 UTC): December's payment has run out for the second plan.
+        _clock.Now = new DateTimeOffset(2026, 12, 31, 18, 30, 0, TimeSpan.Zero);
+        var jan = await admin.Stats();
+        Assert.Equal((1, 1, 1, new MoneyDto(499m, "AED")), (jan.ActivePlans, jan.PaymentDuePlans, jan.PendingPlans, jan.PlanRevenuePerMonth));
+        _clock.Now = _clock.Now.AddMinutes(-1); // 31 Dec 23:59 IST: still paid
+        Assert.Equal((2, 0), ((await admin.Stats()).ActivePlans, (await admin.Stats()).PaymentDuePlans));
     }
 
     /// <summary>CR-019 review: completed plan visits are not booking revenue (the plan paid for them); caregivers earn 75% of all.</summary>
@@ -284,7 +307,7 @@ public class CarePlanTests : IDisposable
         await Complete(covered);
         await Complete(charged);
 
-        var stats = await new AdminController(_db, _bookings, _plans).Stats();
+        var stats = await new AdminController(_db, _bookings, _plans, _clock).Stats();
         Assert.Equal(new[] { new MoneyDto(_other.PriceInr, "INR"), new MoneyDto(0m, "AED") }, stats.Revenue);
         Assert.Equal(new[] { new MoneyDto(_nurse.PriceInr, "INR"), new MoneyDto(0m, "AED") }, stats.PlanVisitsValue);
 
@@ -323,21 +346,23 @@ public class CarePlanConcurrencyTests : IDisposable
     {
         const int racers = 6;
         int elderId, familyId, nurseId;
-        var when = DateTime.UtcNow.AddDays(1);
+        // CR-022: a fixed mid-month clock, so "tomorrow" is never in the next (unpaid) month.
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 10, 6, 0, 0, TimeSpan.Zero));
+        var when = clock.Now.UtcDateTime.AddDays(1);
         using (var db = NewDb())
         {
             db.Database.Migrate();
             var family = new User { FullName = "F", Email = "f@x.com", Phone = "+971 50 000 0004", Role = UserRole.Family, Country = Country.UAE };
             db.Add(family);
             db.SaveChanges();
-            var elder = await new FamilyService(db, TimeProvider.System).AddElderAsync(family.Id,
+            var elder = await new FamilyService(db, clock).AddElderAsync(family.Id,
                 new UpsertManagedElderRequest("Mother", "9000000005", Country.India, "1 Road", "Kothrud", "Pune", "411038", null, null));
-            var plans = new CarePlanService(db, TimeProvider.System);
+            var plans = new CarePlanService(db, clock);
             var sub = await plans.RequestAsync(family.Id, elder.Id, db.CarePlans.Single().Id);
             await plans.ActivateAsync(sub.Id);
             nurseId = db.Services.Single(s => s.Name == "Nurse Home Visit (vitals & medicines)").Id;
             // 3 of the 4 nurse visits used already: exactly one racer may get the last one.
-            var svc = new BookingService(db, TimeProvider.System);
+            var svc = new BookingService(db, clock);
             for (var i = 0; i < 3; i++)
                 Assert.True((await svc.CreateAsync(elder.Id, new CreateBookingRequest(nurseId, when, null, null, null, null, null), family.Id)).CoveredByPlan);
             (elderId, familyId) = (elder.Id, family.Id);
@@ -347,7 +372,7 @@ public class CarePlanConcurrencyTests : IDisposable
         var results = await Task.WhenAll(Enumerable.Range(0, racers).Select(_ => Task.Run(async () =>
         {
             using var db = NewDb(); // own context + own connection
-            var svc = new BookingService(db, TimeProvider.System);
+            var svc = new BookingService(db, clock);
             gate.SignalAndWait();
             return await svc.CreateAsync(elderId, new CreateBookingRequest(nurseId, when, null, null, null, null, null), familyId);
         })));

@@ -128,3 +128,4 @@ th { background: #faf8f4; }
 .plan h2 { margin-top: 0; }
 .plan-price { font-size: 1.25rem; }
 .plan ul, .allowance { padding-left: 1.2rem; line-height: 1.7; }
+.payment-due { color: var(--danger); } /* CR-022 */

@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace ElderCare.Api.Controllers;
 
 [Authorize(Roles = "Admin"), Route("api/admin")]
-public class AdminController(AppDbContext db, BookingService bookings, CarePlanService plans) : ApiControllerBase
+public class AdminController(AppDbContext db, BookingService bookings, CarePlanService plans, TimeProvider clock) : ApiControllerBase
 {
     [HttpGet("stats")]
     public async Task<AdminStatsDto> Stats()
@@ -21,8 +21,14 @@ public class AdminController(AppDbContext db, BookingService bookings, CarePlanS
         var paid = completed.Where(x => !x.CoveredByPlan).ToList();
         var planVisits = completed.Where(x => x.CoveredByPlan).ToList();
         // CR-019: plan revenue = monthly price of active plans (AED), reported separately from booking GMV.
-        var activePlanPrices = await db.PlanSubscriptions.Where(s => s.Status == SubscriptionStatus.Active)
+        // CR-022: a plan counts as active (and in plan revenue) only while its paid period runs; Active plans whose
+        // paid period has ended are "payment due" until the admin records the next payment (or cancels).
+        var now = clock.GetUtcNow().UtcDateTime;
+        var activePlanPrices = await db.PlanSubscriptions
+            .Where(s => s.Status == SubscriptionStatus.Active && s.CurrentPeriodEnd != null && s.CurrentPeriodEnd > now)
             .Select(s => new { s.Price, s.Currency }).ToListAsync();
+        var paymentDue = await db.PlanSubscriptions
+            .CountAsync(s => s.Status == SubscriptionStatus.Active && (s.CurrentPeriodEnd == null || s.CurrentPeriodEnd <= now));
         return new AdminStatsDto(
             await db.Users.CountAsync(u => u.Role == UserRole.Elder),
             await db.Users.CountAsync(u => u.Role == UserRole.Caregiver),
@@ -35,7 +41,8 @@ public class AdminController(AppDbContext db, BookingService bookings, CarePlanS
             await db.PlanSubscriptions.CountAsync(s => s.Status == SubscriptionStatus.Pending),
             // All plans are sold in AED today; never add amounts of different currencies.
             new MoneyDto(activePlanPrices.Where(p => p.Currency == Money.Aed).Sum(p => p.Price), Money.Aed),
-            Money.Currencies.Select(c => new MoneyDto(planVisits.Where(x => x.Currency == c).Sum(x => x.Price), c)).ToList());
+            Money.Currencies.Select(c => new MoneyDto(planVisits.Where(x => x.Currency == c).Sum(x => x.Price), c)).ToList(),
+            paymentDue);
     }
 
     [HttpGet("users")]

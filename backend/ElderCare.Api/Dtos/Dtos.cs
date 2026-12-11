@@ -82,7 +82,8 @@ public record CaregiverVerificationDto(UserDto User, int ReturnedToOpenBookings,
 public record AdminStatsDto(int Elders, int Caregivers, int PendingVerifications, int OpenBookings,
     int CompletedBookings, int ActiveSos, List<MoneyDto> Revenue, // CR-018: booking revenue (GMV) per currency, excl. plan visits
     int ActivePlans, int PendingPlans, MoneyDto PlanRevenuePerMonth, // CR-019: plan revenue kept separate from GMV
-    List<MoneyDto> PlanVisitsValue); // CR-019 review: normal value of completed plan visits, per currency (not revenue)
+    List<MoneyDto> PlanVisitsValue, // CR-019 review: normal value of completed plan visits, per currency (not revenue)
+    int PaymentDuePlans); // CR-022: Active plans whose paid period has ended (not counted in ActivePlans / plan revenue)
 
 /// <summary>CR-019 review: a caregiver's share of completed visits (plan visits included), per currency.</summary>
 public record CaregiverEarningsDto(int SharePercent, List<MoneyDto> Earned);

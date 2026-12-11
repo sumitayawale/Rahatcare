@@ -196,7 +196,10 @@ public class CarePlanTests : IDisposable
         Assert.Equal((SubscriptionStatus.Active, new DateTime(2026, 11, 30, 18, 30, 0), new DateTime(2026, 12, 31, 18, 30, 0)),
             (sub.Status, sub.CurrentPeriodStart, sub.CurrentPeriodEnd)); // December in IST, stored as UTC
         Assert.Equal(409, (await Assert.ThrowsAsync<BookingException>(() => _plans.ActivateAsync(sub.Id))).StatusCode);
-        Assert.Equal(409, (await Assert.ThrowsAsync<BookingException>(() => _plans.RequestAsync(_familyUser.Id, elder.Id, _plan.Id))).StatusCode);
+        var dup = await Assert.ThrowsAsync<BookingException>(() => _plans.RequestAsync(_familyUser.Id, elder.Id, _plan.Id));
+        Assert.Equal(409, dup.StatusCode);
+        // CR-014: the paid-until date is the parent's local last paid day (the stored end is 1 Jan 00:00 IST, exclusive).
+        Assert.Equal("This parent already has an active plan, paid until 31 Dec 2026 (IST)", dup.Message);
 
         var cancelled = await _plans.CancelAsync(sub.Id);
         Assert.Equal(SubscriptionStatus.Cancelled, cancelled.Status);
@@ -241,7 +244,14 @@ public class CarePlanTests : IDisposable
         Assert.Equal(5, rated.Rating);
 
         var b2 = await BookFor(elder, _nurse, Day(2));
-        Assert.Equal(BookingStatus.Cancelled, (await _bookings.CancelAsync(b2.Id, _familyUser.Id, UserRole.Family)).Status);
+        await _bookings.AcceptAsync(b2.Id, _caregiver.Id);
+        var cancelled = await _bookings.CancelAsync(b2.Id, _familyUser.Id, UserRole.Family);
+        Assert.Equal(BookingStatus.Cancelled, cancelled.Status);
+        // CR-016: the family still sees who was assigned (name, no phone); another family doesn't.
+        var familyView = cancelled.ToDto(_familyUser.Id, UserRole.Family);
+        Assert.Equal(("C", (string?)null), (familyView.CancelledCaregiverName, familyView.CaregiverPhone));
+        Assert.Null(cancelled.ToDto(_otherFamily.Id, UserRole.Family).CancelledCaregiverName);
+        Assert.DoesNotContain(await _bookings.ForUserAsync(_caregiver.Id, UserRole.Caregiver), x => x.Id == b2.Id);
     }
 
     [Fact]

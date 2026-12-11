@@ -148,7 +148,8 @@ public class BookingService(AppDbContext db, TimeProvider clock)
         // CR-005: a visit can be started only from 30 minutes before the scheduled time.
         var opensAt = EarliestStart(b);
         if (Now < opensAt)
-            throw new BookingException($"You can start this visit from {opensAt:d MMM, HH:mm} UTC ({StartWindowMinutes} minutes before the scheduled time)");
+            // CR-014: in the visit's local time (the booking's country), with the zone label.
+            throw new BookingException($"You can start this visit from {CareCalendar.FormatLocal(b.Country, opensAt)} ({StartWindowMinutes} minutes before the scheduled time)");
         await Transition(x => x.Id == bookingId && x.CaregiverId == caregiverId && x.Status == BookingStatus.Accepted,
             s => s.SetProperty(x => x.Status, BookingStatus.InProgress), verifiedCaregiverId: caregiverId);
         return await GetAsync(bookingId);
@@ -181,7 +182,10 @@ public class BookingService(AppDbContext db, TimeProvider clock)
                               && (isAdmin || (isElder && x.ElderId == userId)
                                   || (isFamily && db.Users.Any(u => u.Id == x.ElderId && u.ManagedByUserId == userId)))
                               && (x.Status == BookingStatus.Requested || x.Status == BookingStatus.Accepted),
-            s => s.SetProperty(x => x.Status, BookingStatus.Cancelled).SetProperty(x => x.CaregiverId, (int?)null));
+            // CR-016: keep the assigned caregiver's name (the SET reads the row as it was before this UPDATE).
+            s => s.SetProperty(x => x.Status, BookingStatus.Cancelled).SetProperty(x => x.CaregiverId, (int?)null)
+                .SetProperty(x => x.CancelledCaregiverName,
+                    x => db.Users.Where(u => u.Id == x.CaregiverId).Select(u => u.FullName).FirstOrDefault() ?? ""));
         return await GetAsync(bookingId);
     }
 

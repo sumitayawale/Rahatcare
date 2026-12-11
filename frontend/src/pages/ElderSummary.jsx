@@ -47,7 +47,9 @@ export default function ElderSummary() {
                 <StatusBadge status={b.status} />
               </div>
               <p><b>{formatDate(b.scheduledAt)}</b> · {priceText(b)}</p>
-              <p>Caregiver: {b.caregiverName ? <b>{b.caregiverName}</b> : <span className="muted">not assigned yet</span>}</p>
+              <p>Caregiver: {b.caregiverName ? <b>{b.caregiverName}</b>
+                : b.cancelledCaregiverName ? <><b>{b.cancelledCaregiverName}</b> <span className="muted">(was assigned)</span></>
+                : <span className="muted">{b.status === 'Cancelled' ? 'none' : 'not assigned yet'}</span>}</p>
               {b.rating && <p>Rating: <span aria-hidden="true">{'★'.repeat(b.rating)}{'☆'.repeat(5 - b.rating)}</span> {b.rating} out of 5</p>}
             </div>
           ))}

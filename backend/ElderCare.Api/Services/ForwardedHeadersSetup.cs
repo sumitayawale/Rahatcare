@@ -36,12 +36,16 @@ public static class ForwardedHeadersSetup
         options.KnownProxies.Clear();
         options.KnownNetworks.Clear();
         foreach (var p in proxies.Where(p => !string.IsNullOrWhiteSpace(p)))
+        {
+            RejectLeadingZeros("KnownProxies", p.Trim());
             options.KnownProxies.Add(ParseFullAddress(p.Trim())
                 ?? throw new InvalidOperationException(
                     $"ForwardedHeaders:KnownProxies has an invalid IP address: '{p}'. Use a full address, e.g. 10.0.0.4 (four parts) or an IPv6 address."));
+        }
         foreach (var n in networks.Where(n => !string.IsNullOrWhiteSpace(n)))
         {
             var parts = n.Trim().Split('/');
+            RejectLeadingZeros("KnownNetworks", parts[0]);
             if (parts.Length != 2 || ParseFullAddress(parts[0]) is null || !System.Net.IPNetwork.TryParse(n.Trim(), out var net))
                 throw new InvalidOperationException(
                     $"ForwardedHeaders:KnownNetworks has an invalid CIDR range: '{n}'. Use a full address and prefix, e.g. 10.0.0.0/24.");
@@ -65,6 +69,18 @@ public static class ForwardedHeadersSetup
         if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6) return value.Contains(':') ? ip : null;
         var parts = value.Split('.');
         return parts.Length == 4 && parts.All(x => x.Length is > 0 and <= 3 && x.All(char.IsAsciiDigit)) ? ip : null;
+    }
+
+    /// <summary>
+    /// CR-017: "010.0.0.1" is ambiguous (some tools read a leading zero as octal, i.e. 8.0.0.1), so it is refused with a
+    /// clear message rather than guessed.
+    /// </summary>
+    private static void RejectLeadingZeros(string setting, string value)
+    {
+        var address = value.Split('/')[0];
+        if (!address.Contains(':') && address.Split('.').Any(part => part.Length > 1 && part[0] == '0'))
+            throw new InvalidOperationException(
+                $"ForwardedHeaders:{setting} entry '{value}' has a number with a leading zero. Write it without leading zeros, e.g. 10.0.0.1 (not 010.0.0.1).");
     }
 
     private static readonly System.Net.IPNetwork[] PrivateRanges =

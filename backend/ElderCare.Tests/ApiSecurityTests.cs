@@ -337,7 +337,7 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
         var json = JsonDocument.Parse(await _client.GetStringAsync("/api/services")).RootElement;
         var bath = json.EnumerateArray().First(s => s.GetProperty("name").GetString() == "Assisted Bath");
         var prices = bath.GetProperty("prices").EnumerateArray()
-            .Select(p => (p.GetProperty("currency").GetString(), p.GetProperty("amount").GetDecimal())).ToList();
+            .Select(p => (p.GetProperty("currency").GetString() ?? "", p.GetProperty("amount").GetDecimal())).ToList(); // CR-017: no nullable mismatch (CS8620)
         Assert.Equal(new[] { ("INR", 599m), ("AED", 129m) }, prices);
     }
 

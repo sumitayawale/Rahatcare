@@ -71,6 +71,11 @@ public class Booking
     public ServiceOffering? Service { get; set; }
     public int? CaregiverId { get; set; }
     public User? Caregiver { get; set; }
+    /// <summary>
+    /// CR-016: name of the caregiver who was assigned when the booking was cancelled. Cancelling still clears CaregiverId
+    /// (CR-002: the caregiver loses access); this snapshot only lets the elder, family and admin see who it was.
+    /// </summary>
+    public string CancelledCaregiverName { get; set; } = "";
     public DateTime ScheduledAt { get; set; }
     // CR-018: country of the visit (from the elder) and the price/currency agreed at booking time.
     public Country Country { get; set; } = Country.India;
@@ -107,6 +112,8 @@ public class RefreshToken
     public DateTime CreatedAt { get; set; }
     public DateTime ExpiresAt { get; set; }
     public DateTime? RevokedAt { get; set; }
+    /// <summary>CR-015: set (with RevokedAt) only when the token was rotated by a refresh — not on logout or revoke.</summary>
+    public DateTime? RotatedAt { get; set; }
     public int? ReplacedById { get; set; }
     /// <summary>
     /// CR-011 review: the user's security stamp when this token was issued. A refresh is refused unless it still matches

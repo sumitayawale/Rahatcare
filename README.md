@@ -3,7 +3,7 @@
 Elders and families book verified caregivers for **Bathing**, **Nursing** and **Helping Hand** services, with one-tap **SOS**.
 Launch markets: **India** (prices in ₹ INR) and the **UAE** (prices in AED). Each user has a country; caregivers only see jobs in their own country.
 
-- `backend/` — ASP.NET Core 8 Web API (EF Core + SQLite for dev, JWT auth, Swagger), xUnit tests
+- `backend/` — ASP.NET Core 8 Web API (EF Core + SQLite, cookie-based login, Swagger), xUnit tests
 - `frontend/` — React 19 + Vite
 - `docs/PLAN.md` — plan from MVP to go-live · `docs/CHANGE_LOG.md` — change requests · `docs/STATUS.md` — status
 - `CLAUDE.md` + `.claude/agents/` — team rules and the project-manager / developer / reviewer agents
@@ -28,12 +28,29 @@ cd backend && dotnet test
 Demo accounts (only when `Demo:Enabled` is true — on in Development; password `Demo@123`):
 - India (Pune): `elder@rahatcare.demo`, `caregiver@rahatcare.demo`
 - UAE (Dubai): `elder.dubai@rahatcare.demo`, `caregiver.dubai@rahatcare.demo`
+- Family (CR-019): `family.dubai@rahatcare.demo` — lives in Dubai and manages their mother in Pune, who is on the
+  "Parents in India — Care Plan" (AED 499 / month). The mother has no login of her own.
 - Admin: `admin@rahatcare.demo`, created only if `Demo:AdminPassword` is set. Local development uses the dev-only
   password `DevAdmin@123` from `appsettings.Development.json`; on a hosted demo set `Demo__AdminPassword` as a secret
   app setting (see `docs/DEPLOY.md`).
 
-The login page shows one-tap elder/caregiver demo buttons when the server reports demo mode (`GET /api/config`).
+The login page shows one-tap elder/caregiver/family demo buttons when the server reports demo mode (`GET /api/config`).
 The approved service catalogue (9 services, INR and AED prices) is always created by a database migration, demo mode or not.
+
+## Login and sessions
+- **Cookies, not localStorage (CR-009):** after login the server sets two `httpOnly`, `SameSite=Strict` cookies
+  (`Secure` outside plain-http Development): a 30-minute access token and a 7-day refresh token (path `/api/auth`)
+  that rotates on every use. Page scripts never see a token; nothing about the session is stored in localStorage
+  (only a "renewed at" timestamp, used to coordinate tabs — CR-015).
+- Changes (POST/PUT/DELETE) made with the cookies must send the header `X-Requested-With: RahatCare` (CSRF protection);
+  the frontend's `api()` helper does this. Swagger and other tools may use `Authorization: Bearer <token>` instead.
+- On a 401 the app renews the session once with `POST /api/auth/refresh`, then sends the user to the login page.
+- Reusing an old refresh token is treated as theft and ends all of the user's sessions — except when two tabs renew
+  at the same moment (`Jwt:RefreshReuseGraceSeconds`, default 30 s; CR-015).
+- Revoking a caregiver ends their login immediately (CR-011): their tokens stop working at the next request.
+- The token signing key `Jwt:Key` (32+ characters) has a dev-only value in `appsettings.Development.json`; everywhere
+  else it must come from an environment variable (`Jwt__Key`) or user-secrets, never from git.
+- Login/register are rate-limited per client IP; behind a proxy see "Client IP behind a proxy" in `docs/DEPLOY.md`.
 
 ## One deployable (shareable demo)
 In a production-style build the API also serves the built React app (one origin). Build it with the `Dockerfile` at the

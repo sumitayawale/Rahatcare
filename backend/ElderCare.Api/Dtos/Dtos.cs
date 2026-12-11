@@ -62,7 +62,8 @@ public record BookingDto(int Id, ServiceDto Service, string Status, DateTime Sch
     string AddressLine, string Locality, string City, string Pincode, string Address, string Notes,
     int ElderId, string ElderName, string ElderPhone, int? CaregiverId, string? CaregiverName, string? CaregiverPhone,
     int? Rating, string Review, DateTime CreatedAt, DateTime? CompletedAt,
-    bool CoveredByPlan); // CR-019: true = "Included in plan" — no charge to the family; Price stays the visit's normal value
+    bool CoveredByPlan, // CR-019: true = "Included in plan" — no charge to the family; Price stays the visit's normal value
+    string? CancelledCaregiverName); // CR-016: who was assigned when it was cancelled (elder, family and admin only; no phone)
 
 /// <summary>
 /// CR-002: reduced view of an open request for caregivers who have not accepted it yet.

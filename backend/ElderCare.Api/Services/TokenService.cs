@@ -15,6 +15,8 @@ public class JwtOptions
     public int AccessTokenMinutes { get; set; } = 30;
     /// <summary>CR-009: rotating refresh token lifetime (httpOnly cookie limited to /api/auth).</summary>
     public int RefreshTokenDays { get; set; } = 7;
+    /// <summary>CR-015: a just-rotated refresh token presented again within this many seconds (another tab) is not treated as theft.</summary>
+    public int RefreshReuseGraceSeconds { get; set; } = 30;
 }
 
 public class TokenService(JwtOptions options)

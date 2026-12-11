@@ -15,11 +15,13 @@ from configuration.
 | `Jwt__Key` | **yes** | 32+ random characters | Secret. Generate with `openssl rand -base64 48`. Never commit it. |
 | `ConnectionStrings__Default` | no | `Data Source=/data/rahatcare.db` | SQLite file path (default in the image). |
 | `Database__MigrateOnStartup` | no | `false` (image default) | `true` applies migrations at startup. OK for the demo; see "Migrations". |
-| `Demo__Enabled` | no | `false` | `true` seeds demo elder/caregiver accounts (India + UAE, password `Demo@123`) and shows demo-login buttons and a "Demo version" banner. The approved service catalogue is always present (it comes from a migration). |
+| `Demo__Enabled` | no | `false` | `true` seeds demo elder/caregiver accounts (India + UAE) and a Dubai family member with a mother in Pune on the care plan (all password `Demo@123`), and shows demo-login buttons and a "Demo version" banner. The approved service catalogue is always present (it comes from a migration). |
 | `Demo__AdminPassword` | no (secret) | strong random password | Demo mode only: creates `admin@rahatcare.demo` with this password. Not set → no demo admin is created (a warning is logged). There is no one-tap admin button. |
 | `Cors__Origins__0` | no | `http://localhost:5173` | Only needed if the frontend is served from another origin (not the case in the container). |
 | `RateLimiting__Auth__PermitLimit` | no | `10` | Login/register attempts per minute per client IP. |
 | `Jwt__AccessTokenMinutes` / `Jwt__RefreshTokenDays` | no | `30` / `7` | Session lifetimes. |
+| `Jwt__RefreshReuseGraceSeconds` | no | `30` | Two browser tabs renewing the session at once within this many seconds is not treated as token theft (CR-015). `0` turns it off. |
+| `Payouts__CaregiverSharePercent` | no | `75` | Caregiver's share of each visit's value (0–100), shown as their earnings. |
 
 The container listens on port **8080** and has a health check on `GET /api/health`.
 
@@ -37,7 +39,7 @@ end, the app's TCP peer is the proxy, and the visitor's real IP is only in the `
 | `ForwardedHeaders__KnownProxies__0`, `__1`, … | empty | Exact proxy IP addresses, e.g. `10.0.0.4`. |
 | `ForwardedHeaders__KnownNetworks__0`, `__1`, … | empty | Proxy address ranges in CIDR form, e.g. `10.0.0.0/24`. |
 | `ForwardedHeaders__ForwardLimit` | `1` | Proxy hops to read from the right of the header (1 = only the proxy directly in front of the app). |
-| `Diagnostics__LogConnectionPeer` | `false` | Temporary setup aid: logs each request's connecting (proxy) address. Turn off after use. |
+| `Diagnostics__LogConnectionPeer` | `false` | Temporary setup aid: logs each request's connecting address (the proxy's, when behind a proxy). Turn off after use. |
 
 - **Both lists empty (the default): the headers are ignored completely.** A visitor can't spoof a new IP with a fake
   `X-Forwarded-For`. In that case everyone behind one proxy shares one limit.
@@ -61,7 +63,9 @@ range here. The safe procedure:
      (App Service → Monitoring → **App Service logs** → Application logging: File System).
    - Open **Log stream**, load the site a few times, and read lines like
      `Connection peer 10.x.x.x; X-Forwarded-For present: True`. The peer address is the front end's. Only that address and
-     a yes/no for the header are logged — never the header's value (the visitor's IP) or any other request data.
+     a yes/no for the header are logged — never the header's value or any other request data, so **when behind a proxy**
+     the visitor's IP is not logged. If the container is ever reached directly (no proxy in front), the connecting
+     address *is* the visitor's IP — another reason to keep the diagnostic on only briefly.
    - **Turn it off right after:** delete the `Diagnostics__LogConnectionPeer` setting (or set it to `false`); the app
      restarts with the diagnostic off. While it is on, the app logs a warning at startup as a reminder.
 3. Set `ForwardedHeaders__KnownNetworks__0` to the **smallest private range** that covers those addresses (e.g. the
@@ -95,7 +99,7 @@ docker run --rm -p 8080:8080 \
   -e Demo__AdminPassword="$(openssl rand -base64 18)" \
   -v rahatcare-data:/data \
   rahatcare
-# open http://localhost:8080  (demo elder/caregiver password: Demo@123; the admin password is the one you passed in)
+# open http://localhost:8080  (demo elder/caregiver/family password: Demo@123; the admin password is the one you passed in)
 ```
 
 Notes:

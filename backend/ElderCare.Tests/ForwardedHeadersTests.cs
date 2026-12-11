@@ -138,6 +138,23 @@ public class ForwardedHeadersConfigTests
         Assert.Contains("full address", ex.Message);
     }
 
+    /// <summary>CR-017: leading zeros are refused with a clear message (some tools read them as octal).</summary>
+    [Theory]
+    [InlineData("ForwardedHeaders:KnownProxies:0", "010.0.0.1")]
+    [InlineData("ForwardedHeaders:KnownProxies:0", "10.0.0.01")]
+    [InlineData("ForwardedHeaders:KnownNetworks:0", "010.0.0.0/8")]
+    [InlineData("ForwardedHeaders:KnownNetworks:0", "192.168.001.0/24")]
+    public void LeadingZeros_FailAtStartup(string key, string value)
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() => ForwardedHeadersSetup.FromConfig(Config((key, value))));
+        Assert.Contains("leading zero", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("10.0.0.0")]
+    public void ZeroParts_AreFine(string proxy) =>
+        Assert.Single(ForwardedHeadersSetup.FromConfig(Config(("ForwardedHeaders:KnownProxies:0", proxy)))!.KnownProxies);
+
     [Theory]
     [InlineData("10.0.0.4")]
     [InlineData("fd00::4")]

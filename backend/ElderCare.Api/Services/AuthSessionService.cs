@@ -43,6 +43,8 @@ public class AuthSessionService(AppDbContext db, TokenService tokens, JwtOptions
 
         if (current.RevokedAt is not null)
         {
+            // CR-015: another tab rotated this token a moment ago (both tabs sent the same cookie at once).
+            if (await GraceSessionAsync(current.Id, http) is { } sameSession) return sameSession;
             // Reuse of a rotated/revoked token: someone else may hold a copy. Revoke the whole family.
             await RevokeAllForUserAsync(current.UserId);
             ClearCookies(http);
@@ -62,9 +64,11 @@ public class AuthSessionService(AppDbContext db, TokenService tokens, JwtOptions
         var now = Now;
         var rows = await db.RefreshTokens
             .Where(t => t.Id == current.Id && t.RevokedAt == null && db.Users.Any(u => u.Id == t.UserId && u.SecurityStamp == stamp))
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now));
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now).SetProperty(t => t.RotatedAt, now));
         if (rows == 0)
         {
+            // CR-015: another tab won the race to rotate this same token.
+            if (await GraceSessionAsync(current.Id, http) is { } sameSession) return sameSession;
             await RevokeAllForUserAsync(current.UserId);
             ClearCookies(http);
             return null;
@@ -81,6 +85,37 @@ public class AuthSessionService(AppDbContext db, TokenService tokens, JwtOptions
         await db.RefreshTokens.Where(t => t.Id == current.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.ReplacedById, next.Id));
         WriteCookies(http, tokens.Create(current.User), next.Raw);
         return current.User;
+    }
+
+    /// <summary>
+    /// CR-015: tabs share one cookie jar, so when two tabs refresh at once they send the same refresh token; the first
+    /// rotates it and the second used to look like token theft (logging the user out everywhere). If the presented
+    /// token was <i>rotated</i> (not revoked for any other reason) within the grace window, the second tab gets a fresh
+    /// access cookie only — its refresh cookie is left alone, so the browser keeps the one the first tab received.
+    /// CR-011 still applies: the token's stamp must match the user's current stamp, and the session it was rotated into
+    /// must not have been ended (logout) since. Returns null when the grace path does not apply.
+    /// </summary>
+    /// <remarks>
+    /// Trade-off: someone who stole a refresh token and uses it within the window after the real user rotated it gets
+    /// one access token (valid for Jwt:AccessTokenMinutes, and still ended by a revoke), but never a refresh token.
+    /// Jwt:RefreshReuseGraceSeconds = 0 turns the grace path off.
+    /// </remarks>
+    private async Task<User?> GraceSessionAsync(int tokenId, HttpContext http)
+    {
+        if (options.RefreshReuseGraceSeconds <= 0) return null;
+        var token = await db.RefreshTokens.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tokenId);
+        if (token?.RotatedAt is not { } rotatedAt || Now - rotatedAt > TimeSpan.FromSeconds(options.RefreshReuseGraceSeconds)
+            || token.ExpiresAt <= Now) return null;
+        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == token.UserId);
+        if (user is null || token.SecurityStamp is null || token.SecurityStamp != user.SecurityStamp) return null;
+        if (token.ReplacedById is int nextId) // null = the other tab is still finishing its rotation
+        {
+            var next = await db.RefreshTokens.AsNoTracking().FirstOrDefaultAsync(t => t.Id == nextId);
+            if (next is null || (next.RevokedAt is not null && next.RotatedAt is null)) return null; // e.g. logged out since
+        }
+        http.Response.Cookies.Append(AccessCookie, tokens.Create(user),
+            CookieOptions(http, "/", TimeSpan.FromMinutes(options.AccessTokenMinutes)));
+        return user;
     }
 
     public async Task SignOutAsync(HttpContext http)

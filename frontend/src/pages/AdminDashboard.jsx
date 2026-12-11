@@ -163,7 +163,7 @@ export default function AdminDashboard() {
                 <td>{b.country}</td>
                 <td>{money(b.price)}{b.coveredByPlan && <><br /><small className="muted">Included in plan</small></>}</td>
                 <td>{b.elderName}</td>
-                <td>{b.caregiverName ?? '—'}</td>
+                <td>{b.caregiverName ?? (b.cancelledCaregiverName ? `${b.cancelledCaregiverName} (was assigned)` : '—')}</td>
                 <td>{formatDate(b.scheduledAt)}</td>
                 <td><StatusBadge status={b.status} /></td>
                 <td>{['Requested', 'Accepted'].includes(b.status) &&

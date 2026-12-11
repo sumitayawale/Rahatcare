@@ -7,7 +7,20 @@ using static ElderCare.Tests.ApiSecurityTests;
 namespace ElderCare.Tests;
 
 /// <summary>CR-009: cookie sessions, refresh-token rotation, theft detection, logout and CSRF header.</summary>
-public class AuthCookieTests(ApiFactory factory) : IClassFixture<ApiFactory>
+/// <summary>
+/// CR-015: no grace window, so a reused refresh token is always treated as theft here (as if it came after the window).
+/// The multi-tab grace window is tested in MultiTabRefreshTests.
+/// </summary>
+public class NoRefreshGraceApiFactory : ApiFactory
+{
+    protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.UseSetting("Jwt:RefreshReuseGraceSeconds", "0");
+    }
+}
+
+public class AuthCookieTests(NoRefreshGraceApiFactory factory) : IClassFixture<NoRefreshGraceApiFactory>
 {
     private const string Password = "Secret@123";
 

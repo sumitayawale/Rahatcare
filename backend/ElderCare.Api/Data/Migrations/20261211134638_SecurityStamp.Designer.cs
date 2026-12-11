@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace ElderCare.Api.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261211133808_SecurityStamp")]
+    [Migration("20261211134638_SecurityStamp")]
     partial class SecurityStamp
     {
         /// <inheritdoc />
@@ -258,6 +258,10 @@ namespace ElderCare.Api.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SecurityStamp")
+                        .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("TokenHash")

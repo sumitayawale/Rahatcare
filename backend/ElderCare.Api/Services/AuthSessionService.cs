@@ -22,11 +22,17 @@ public class AuthSessionService(AppDbContext db, TokenService tokens, JwtOptions
 
     public async Task SignInAsync(User user, HttpContext http)
     {
-        var refresh = await IssueRefreshTokenAsync(user.Id);
+        var refresh = await IssueRefreshTokenAsync(user.Id, user.SecurityStamp);
         WriteCookies(http, tokens.Create(user), refresh.Raw);
     }
 
     /// <summary>Rotates the refresh token from the cookie. Returns null (and clears cookies) when it is not valid.</summary>
+    /// <remarks>
+    /// CR-011 review: the token must carry the user's current security stamp. The rotation UPDATE re-checks the stamp in
+    /// the same statement, the new token and access token carry the stamp that was checked, and the stamp is read again
+    /// after issuing: if a revoke committed in between, the new token is revoked at once (and could never be used anyway,
+    /// because its stamp no longer matches).
+    /// </remarks>
     public async Task<User?> RefreshAsync(HttpContext http)
     {
         var raw = http.Request.Cookies[RefreshCookie];
@@ -43,10 +49,20 @@ public class AuthSessionService(AppDbContext db, TokenService tokens, JwtOptions
             return null;
         }
         if (current.ExpiresAt <= Now) { ClearCookies(http); return null; }
+        var stamp = current.SecurityStamp;
+        if (stamp is null || stamp != current.User.SecurityStamp)
+        {
+            // The user's sessions were ended (e.g. caregiver revoked) after this token was issued.
+            await RevokeAllForUserAsync(current.UserId);
+            ClearCookies(http);
+            return null;
+        }
 
-        // Atomic: only one request can rotate a given token.
-        var rows = await db.RefreshTokens.Where(t => t.Id == current.Id && t.RevokedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, Now));
+        // Atomic: only one request can rotate a given token, and only while the user's stamp is unchanged.
+        var now = Now;
+        var rows = await db.RefreshTokens
+            .Where(t => t.Id == current.Id && t.RevokedAt == null && db.Users.Any(u => u.Id == t.UserId && u.SecurityStamp == stamp))
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now));
         if (rows == 0)
         {
             await RevokeAllForUserAsync(current.UserId);
@@ -54,7 +70,14 @@ public class AuthSessionService(AppDbContext db, TokenService tokens, JwtOptions
             return null;
         }
 
-        var next = await IssueRefreshTokenAsync(current.UserId);
+        var next = await IssueRefreshTokenAsync(current.UserId, stamp);
+        // A revoke may have committed between the rotation and the insert above: check again.
+        if (!await db.Users.AnyAsync(u => u.Id == current.UserId && u.SecurityStamp == stamp))
+        {
+            await RevokeAllForUserAsync(current.UserId);
+            ClearCookies(http);
+            return null;
+        }
         await db.RefreshTokens.Where(t => t.Id == current.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.ReplacedById, next.Id));
         WriteCookies(http, tokens.Create(current.User), next.Raw);
         return current.User;
@@ -78,12 +101,13 @@ public class AuthSessionService(AppDbContext db, TokenService tokens, JwtOptions
 
     public static string Hash(string raw) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
 
-    private async Task<(string Raw, int Id)> IssueRefreshTokenAsync(int userId)
+    private async Task<(string Raw, int Id)> IssueRefreshTokenAsync(int userId, string securityStamp)
     {
         var raw = Base64UrlEncode(RandomNumberGenerator.GetBytes(32)); // 256 bits
         var token = new RefreshToken
         {
             UserId = userId, TokenHash = Hash(raw), CreatedAt = Now, ExpiresAt = Now.AddDays(options.RefreshTokenDays),
+            SecurityStamp = securityStamp, // CR-011 review
         };
         db.RefreshTokens.Add(token);
         await db.SaveChangesAsync();

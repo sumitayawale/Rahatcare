@@ -37,6 +37,7 @@ end, the app's TCP peer is the proxy, and the visitor's real IP is only in the `
 | `ForwardedHeaders__KnownProxies__0`, `__1`, … | empty | Exact proxy IP addresses, e.g. `10.0.0.4`. |
 | `ForwardedHeaders__KnownNetworks__0`, `__1`, … | empty | Proxy address ranges in CIDR form, e.g. `10.0.0.0/24`. |
 | `ForwardedHeaders__ForwardLimit` | `1` | Proxy hops to read from the right of the header (1 = only the proxy directly in front of the app). |
+| `Diagnostics__LogConnectionPeer` | `false` | Temporary setup aid: logs each request's connecting (proxy) address. Turn off after use. |
 
 - **Both lists empty (the default): the headers are ignored completely.** A visitor can't spoof a new IP with a fake
   `X-Forwarded-For`. In that case everyone behind one proxy shares one limit.
@@ -54,18 +55,27 @@ range here. The safe procedure:
 
 1. Deploy with the lists empty (safe default; everyone shares one limit — raise `RateLimiting__Auth__PermitLimit` for the
    demo if needed).
-2. Find the address the front end connects from: open **SSH** for the app in the portal (Development Tools → SSH) and,
-   while loading the site, run `netstat -tn` (or `ss -tn`) and look at the remote addresses of connections to port 8080.
-   These are private (internal) addresses.
-3. Set `ForwardedHeaders__KnownNetworks__0` to the **smallest private range** that covers them (e.g. the `/24` or `/16`
-   they belong to — never a public range), restart, and check that two different devices no longer share a limit.
+2. Find the address the front end connects from (**to confirm on the real Azure setup**). Our container has no SSH
+   server or network tools, so the app has a temporary, opt-in diagnostic for this:
+   - Set the app setting `Diagnostics__LogConnectionPeer=true` (default `false`) and make sure container logging is on
+     (App Service → Monitoring → **App Service logs** → Application logging: File System).
+   - Open **Log stream**, load the site a few times, and read lines like
+     `Connection peer 10.x.x.x; X-Forwarded-For present: True`. The peer address is the front end's. Only that address and
+     a yes/no for the header are logged — never the header's value (the visitor's IP) or any other request data.
+   - **Turn it off right after:** delete the `Diagnostics__LogConnectionPeer` setting (or set it to `false`); the app
+     restarts with the diagnostic off. While it is on, the app logs a warning at startup as a reminder.
+3. Set `ForwardedHeaders__KnownNetworks__0` to the **smallest private range** that covers those addresses (e.g. the
+   `/24` or `/16` they belong to — never a public range), restart, and check that two different devices no longer share a
+   limit. The app logs a startup warning if a trusted range is not private (10/8, 172.16/12, 192.168/16, fc00::/7,
+   loopback), and refuses shortened addresses such as `10.0.0` (always write all four parts).
 4. Re-check after platform changes (scale up/out, moving region): if the internal range changes, the app falls back to
    the safe behaviour (headers ignored), it never starts trusting strangers.
 
-Because only the front end can reach the container's port, trusting the private range it uses is safe. If **Azure Front
-Door** is put in front later, the app must also only accept traffic from Front Door (App Service access restrictions with
-the `AzureFrontDoor.Backend` service tag and the `X-Azure-FDID` header check), and `ForwardLimit` must be raised to cover
-both hops; verify the exact setup against Microsoft's current documentation before relying on it.
+We expect that only App Service's front end can reach the container's port, so that trusting the private range it
+connects from is safe; **confirm this with Microsoft's current App Service documentation** before relying on it. If
+**Azure Front Door** is put in front later, the app must also only accept traffic from Front Door (App Service access
+restrictions with the `AzureFrontDoor.Backend` service tag and the `X-Azure-FDID` header check), and `ForwardLimit` must
+be raised to cover both hops; verify the exact setup against Microsoft's current documentation before relying on it.
 
 ### Rate limits are per instance
 

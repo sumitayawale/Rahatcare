@@ -18,8 +18,16 @@ namespace ElderCare.Api.Data.Migrations
                 nullable: false,
                 defaultValue: "");
 
+            migrationBuilder.AddColumn<string>(
+                name: "SecurityStamp",
+                table: "RefreshTokens",
+                type: "TEXT",
+                maxLength: 64,
+                nullable: true);
+
             // CR-011: every existing user gets their own random stamp. Access tokens issued before this migration
-            // carry no stamp and are refused once; the browser then renews the session with its refresh cookie.
+            // carry no stamp and are refused. Existing refresh tokens keep a NULL stamp and are refused too
+            // (CR-011 review): everyone logs in once more after this release, and no older session can survive.
             migrationBuilder.Sql("UPDATE \"Users\" SET \"SecurityStamp\" = lower(hex(randomblob(16))) WHERE \"SecurityStamp\" = '';");
         }
 
@@ -29,6 +37,10 @@ namespace ElderCare.Api.Data.Migrations
             migrationBuilder.DropColumn(
                 name: "SecurityStamp",
                 table: "Users");
+
+            migrationBuilder.DropColumn(
+                name: "SecurityStamp",
+                table: "RefreshTokens");
         }
     }
 }

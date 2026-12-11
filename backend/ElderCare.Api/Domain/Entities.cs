@@ -108,6 +108,11 @@ public class RefreshToken
     public DateTime ExpiresAt { get; set; }
     public DateTime? RevokedAt { get; set; }
     public int? ReplacedById { get; set; }
+    /// <summary>
+    /// CR-011 review: the user's security stamp when this token was issued. A refresh is refused unless it still matches
+    /// (null = issued before stamps existed = refused), so no session survives a revoke, even one racing with a refresh.
+    /// </summary>
+    public string? SecurityStamp { get; set; }
 }
 
 public class SosAlert

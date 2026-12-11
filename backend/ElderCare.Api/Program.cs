@@ -103,11 +103,27 @@ var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
 // CR-012: forwarded headers from trusted proxies only (validated at startup; null = none trusted).
-var forwardedHeaders = ForwardedHeadersSetup.FromConfig(builder.Configuration);
+var forwardedHeaderWarnings = new List<string>();
+var forwardedHeaders = ForwardedHeadersSetup.FromConfig(builder.Configuration, forwardedHeaderWarnings);
 
 var app = builder.Build();
 
 // CR-012: first in the pipeline, so the real client IP / scheme is used by rate limiting, auth and cookie decisions.
+foreach (var w in forwardedHeaderWarnings) app.Logger.LogWarning("{Warning}", w);
+// CR-012 review: temporary, opt-in diagnostic (Diagnostics:LogConnectionPeer, off by default) to find the proxy's address
+// when setting up KnownProxies / KnownNetworks. Logs only the TCP peer address (before forwarded headers are applied)
+// and whether an X-Forwarded-For header was present — never the header's value. Turn it off again after use.
+if (app.Configuration.GetValue("Diagnostics:LogConnectionPeer", false))
+{
+    var peerLog = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ConnectionPeerDiagnostics");
+    peerLog.LogWarning("Diagnostics:LogConnectionPeer is ON. Turn it off once the proxy address is known.");
+    app.Use((ctx, next) =>
+    {
+        peerLog.LogInformation("Connection peer {PeerIp}; X-Forwarded-For present: {HasForwardedFor}",
+            ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown", ctx.Request.Headers.ContainsKey("X-Forwarded-For"));
+        return next(ctx);
+    });
+}
 if (forwardedHeaders is not null) app.UseForwardedHeaders(forwardedHeaders);
 
 using (var scope = app.Services.CreateScope())

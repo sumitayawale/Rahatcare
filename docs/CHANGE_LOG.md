@@ -189,8 +189,35 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 - Note: login limit raised to 60/min for the demo only (demo script environment variable).
 
 ### CR-026 — Small follow-ups after CR-024 and CR-025
-- Status: **Approved by Sumit on 14 Dec 2026** ("Fix the small items") → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: S
+- Status: **Approved by Sumit on 14 Dec 2026** ("Fix the small items") → **Done** — merged by Sumit (PR #9) · Risk: Low · Effort: S
 - Scope:
   1. Change log: CR-024 marked done.
   2. Blocked-booking message (unknown country): "Please contact us" only (changing the address doesn't change the country).
   3. `scripts/demo.sh`: generate the demo admin password without a pipe that could fail under `pipefail`; warn if the `DEMO_ADMIN_PASSWORD` secret is shorter than 12 characters.
+
+---
+## Elder features — approved by Sumit on 14 Dec 2026 ("top 6 plus physio and meals")
+
+### CR-027 — Daily "I'm OK" check-in
+- Status: **Approved by Sumit on 14 Dec 2026** → In progress (batch A) · Risk: Low · Effort: S
+- Why: Elders living alone tap one big button each morning; if they miss it, family and the team are alerted.
+
+### CR-028 — "Call me" button and WhatsApp booking link
+- Status: **Approved by Sumit on 14 Dec 2026** → In progress (batch A) · Risk: Low · Effort: S
+- Why: Many elders won't fill forms. One button asks the team to phone them back and book for them; a WhatsApp link opens a chat with the team (link only — no WhatsApp API integration yet).
+
+### CR-029 — Medical ID card
+- Status: **Approved by Sumit on 14 Dec 2026** → In progress (batch A) · Risk: Medium (sensitive health data) · Effort: M
+- Why: Blood group, allergies, conditions, medicines, doctor, insurance — shown to the assigned caregiver and to the team in an SOS.
+
+### CR-030 — Medicine reminders
+- Status: **Approved by Sumit on 14 Dec 2026** → Queued (batch B) · Effort: M
+
+### CR-031 — "Caregiver arrived" check-in
+- Status: **Approved by Sumit on 14 Dec 2026** → Queued (batch B) · Effort: M
+
+### CR-032 — Same caregiver again, and women-only option
+- Status: **Approved by Sumit on 14 Dec 2026** → Queued (batch C) · Effort: S
+
+### CR-033 — New services: physiotherapy and meals
+- Status: **Approved by Sumit on 14 Dec 2026** → Queued (batch C; prices to be confirmed by Sumit) · Effort: S

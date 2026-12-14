@@ -4,6 +4,8 @@ import { api, CATEGORY_ICON, CATEGORY_LABEL, defaultVisitTime, hasTimeZone, mone
 import { useAuth } from '../auth'
 import Alert from '../components/Alert'
 import SosButton from '../components/SosButton'
+import CheckInCard from '../components/CheckInCard'
+import SupportBox from '../components/SupportBox'
 
 /**
  * Elder: books for themselves. CR-019: a family member books for a parent they manage — pass `elder`
@@ -73,6 +75,11 @@ export default function BookService({ elder, allowance = [], plan = null }) {
         <h1>{elder ? `What help does ${elder.fullName} need?` : 'What help do you need?'}</h1>
         <SosButton elder={elder} />
       </div>
+      {/* CR-027 / CR-028: the elder's own home page */}
+      {!elder && <>
+        <CheckInCard />
+        <SupportBox country={user.country} />
+      </>}
       <div className="tabs">
         {['All', ...Object.keys(CATEGORY_LABEL)].map(c => (
           <button key={c} className={category === c ? 'active' : ''} onClick={() => setCategory(c)}>

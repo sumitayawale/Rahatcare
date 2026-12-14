@@ -145,3 +145,15 @@ export function totalsByCurrency(items) {
 }
 
 export const COUNTRIES = { India: { label: '🇮🇳 India', currency: 'INR' }, UAE: { label: '🇦🇪 UAE', currency: 'AED' } }
+
+// ---------- CR-027 / CR-028 / CR-029 ----------
+
+export const BLOOD_GROUPS = {
+  Unknown: "Don't know", APositive: 'A+', ANegative: 'A−', BPositive: 'B+', BNegative: 'B−',
+  ABPositive: 'AB+', ABNegative: 'AB−', OPositive: 'O+', ONegative: 'O−',
+}
+export const CALLBACK_REASONS = { BookVisit: 'Book a visit', Question: 'A question', Other: 'Something else' }
+/** CR-028: WhatsApp chat link. The greeting has no personal data in it (it ends up in the URL). */
+export const whatsAppLink = digits =>
+  `https://wa.me/${digits}?text=${encodeURIComponent('Hello RahatCare, I would like some help with care at home.')}`
+export const firstName = name => (name ?? '').split(' ')[0]

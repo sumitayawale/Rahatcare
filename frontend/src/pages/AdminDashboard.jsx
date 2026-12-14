@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, CATEGORY_LABEL, formatDate, money, paidUntil } from '../api'
+import { api, CALLBACK_REASONS, CATEGORY_LABEL, formatDate, money, paidUntil } from '../api'
 import Alert from '../components/Alert'
 import StatusBadge from '../components/StatusBadge'
+import MedicalIdView from '../components/MedicalIdView'
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState(null)
@@ -9,6 +10,8 @@ export default function AdminDashboard() {
   const [caregivers, setCaregivers] = useState([])
   const [bookings, setBookings] = useState([])
   const [subs, setSubs] = useState([])
+  const [missed, setMissed] = useState([])       // CR-027
+  const [callbacks, setCallbacks] = useState([]) // CR-028
   const [subFilter, setSubFilter] = useState('Pending') // CR-019: plan requests waiting for payment come first
   const [error, setError] = useState('')
 
@@ -16,7 +19,8 @@ export default function AdminDashboard() {
     try {
       const [s, a, c, b, p] = await Promise.all([api('/admin/stats'), api('/sos'), api('/admin/users?role=Caregiver'), api('/bookings/mine'),
         api(`/admin/subscriptions${subFilter ? `?status=${subFilter}` : ''}`)])
-      setStats(s); setSos(a); setCaregivers(c); setBookings(b); setSubs(p)
+      const [m, cb] = await Promise.all([api('/admin/checkins/missed'), api('/admin/callbacks')])
+      setStats(s); setSos(a); setCaregivers(c); setBookings(b); setSubs(p); setMissed(m); setCallbacks(cb)
     } catch (e) { setError(e.message) }
   }, [subFilter])
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t) }, [load])
@@ -89,9 +93,56 @@ export default function AdminDashboard() {
               <p>{a.message}</p>
               <p className="muted">📍 {a.address || 'No address'} · Emergency contact: {a.emergencyContact || '—'}</p>
               {a.raisedByName && <p>Raised by family: <b>{a.raisedByName}</b> · <a href={`tel:${a.raisedByPhone}`}>📞 {a.raisedByPhone}</a></p>}
+              {/* CR-029: the elder's Medical ID, at hand in an emergency */}
+              <details className="medical" open={!!a.medicalId?.updatedAt}>
+                <summary>🩺 Medical ID</summary>
+                <MedicalIdView medical={a.medicalId} />
+              </details>
               <button className="btn" onClick={() => post(`/sos/${a.id}/resolve`)}>Mark resolved</button>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* CR-027: worked out when this page loads (no background job); refreshed every 15 s */}
+      <h2>⏰ Missed daily check-ins</h2>
+      {missed.length === 0 ? <p className="muted">Everyone has checked in so far today.</p> : (
+        <div className="list">
+          {missed.map(m => (
+            <div key={m.elderId} className="card sos-alert">
+              <p><b>{m.elderName}</b> · <a href={`tel:${m.elderPhone}`}>📞 {m.elderPhone}</a> · due by {m.deadline} ({formatDate(m.deadlineUtc, m.country)})</p>
+              <p className="muted">📍 {m.address || 'No address'} · Emergency contact: {m.emergencyContact || '—'}</p>
+              {m.familyName && <p>Family: <b>{m.familyName}</b> · <a href={`tel:${m.familyPhone}`}>📞 {m.familyPhone}</a></p>}
+              <div className="row">
+                <button className="btn" onClick={() => window.confirm(`You spoke to ${m.elderName} and all is fine?`) &&
+                  post(`/admin/checkins/missed/${m.elderId}/ok`)}>Called — all fine</button>
+                <button className="btn btn-sos" onClick={() => window.confirm(`Raise an SOS alert for ${m.elderName}?`) &&
+                  post(`/admin/checkins/missed/${m.elderId}/escalate`)}>Escalate to SOS</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* CR-028 */}
+      <h2>📞 Call-back requests</h2>
+      {callbacks.length === 0 ? <p className="muted">No one is waiting for a call.</p> : (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>When</th><th>Call</th><th>About</th><th>Reason</th><th></th></tr></thead>
+            <tbody>
+              {callbacks.map(c => (
+                <tr key={c.id}>
+                  <td>{formatDate(c.createdAt, c.country)}</td>
+                  <td>{c.requestedByName} <small className="muted">({c.requestedByRole === 'Family' ? 'family' : 'elder'})</small><br />
+                    <a href={`tel:${c.requestedByPhone}`}>📞 {c.requestedByPhone}</a></td>
+                  <td>{c.elderName ? <>Parent: <b>{c.elderName}</b></> : '—'}</td>
+                  <td>{CALLBACK_REASONS[c.reason] ?? c.reason}</td>
+                  <td><button className="btn" onClick={() => post(`/admin/callbacks/${c.id}/done`)}>Done</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 

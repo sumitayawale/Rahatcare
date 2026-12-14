@@ -11,6 +11,7 @@ export default function Navbar() {
         {user?.role === 'Elder' && <>
           <NavLink to="/book">Book Help</NavLink>
           <NavLink to="/bookings">My Bookings</NavLink>
+          <NavLink to="/safety">My safety</NavLink>
         </>}
         {user?.role === 'Family' && <>
           <NavLink to="/family" end>My parents</NavLink>

@@ -51,13 +51,13 @@ code { background: var(--brand-soft); padding: 0 .3rem; border-radius: 4px; }
 
 .form { display: grid; gap: 1rem; margin: 1rem 0; }
 .form label { display: grid; gap: .3rem; font-weight: 600; }
-input, textarea { font: inherit; padding: .65rem .8rem; border: 2px solid var(--line); border-radius: 10px; background: #fff; width: 100%; }
-input:focus, textarea:focus { border-color: var(--brand); }
+input, textarea, select { font: inherit; min-height: 48px; padding: .65rem .8rem; border: 2px solid var(--line); border-radius: 10px; background: #fff; width: 100%; }
+input:focus, textarea:focus, select:focus { border-color: var(--brand); }
 fieldset { border: 2px solid var(--line); border-radius: 10px; padding: .75rem 1rem; }
 legend { font-weight: 600; padding: 0 .3rem; }
 .form fieldset { display: grid; gap: .75rem; }
 .form label.check { display: flex; gap: .6rem; align-items: center; font-weight: 500; padding: .25rem 0; }
-.check input { width: 22px; height: 22px; }
+.check input { width: 22px; height: 22px; min-height: 0; }
 
 .segmented { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem; margin: .5rem 0; }
 .segmented button, .tabs button { font: inherit; font-weight: 600; padding: .7rem; border: 2px solid var(--line); background: #fff; border-radius: 10px; cursor: pointer; min-height: 48px; }
@@ -129,3 +129,21 @@ th { background: #faf8f4; }
 .plan-price { font-size: 1.25rem; }
 .plan ul, .allowance { padding-left: 1.2rem; line-height: 1.7; }
 .payment-due { color: var(--danger); } /* CR-022 */
+
+/* CR-027 / CR-028 / CR-029 */
+.btn-ok { background: var(--ok); border-color: var(--ok); font-size: 1.4rem; min-height: 72px; padding: .9rem 2rem; width: 100%; max-width: 480px; }
+.btn-ok:hover { background: #14532d; border-color: #14532d; }
+.checkin { display: grid; gap: .6rem; }
+.checkin-done { font-size: 1.25rem; font-weight: 700; color: var(--ok); }
+.alert-missed { color: var(--danger); font-weight: 700; }
+.support { display: grid; gap: .6rem; }
+.btn-whatsapp { background: #128c4a; border-color: #128c4a; }
+.btn-whatsapp:hover { background: #0e6e3a; border-color: #0e6e3a; }
+.medical dl { display: grid; grid-template-columns: minmax(9rem, max-content) 1fr; gap: .4rem 1rem; margin: 0; }
+.medical dt { font-weight: 700; color: var(--muted); }
+.medical dd { margin: 0; white-space: pre-line; }
+.medical .blood { font-size: 1.6rem; font-weight: 800; color: var(--danger); }
+details.medical summary { cursor: pointer; font-weight: 700; min-height: 48px; display: flex; align-items: center; }
+.toggle { display: flex; gap: .75rem; align-items: center; min-height: 48px; }
+.toggle input { width: 28px; height: 28px; min-height: 0; }
+.support label.check { display: flex; gap: .6rem; align-items: center; min-height: 48px; }

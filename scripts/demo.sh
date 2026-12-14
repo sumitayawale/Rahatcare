@@ -54,11 +54,21 @@ dotnet build "$API/ElderCare.Api.csproj" -c Release -nologo -v quiet -nodeReuse:
 echo "==> Fresh demo database"
 rm -f "$DB" "$DB-shm" "$DB-wal"
 
-# Admin password: the Codespaces secret DEMO_ADMIN_PASSWORD if set, else a new random, readable one.
+# Admin password: the Codespaces secret DEMO_ADMIN_PASSWORD if set, else a new random one ("Demo-" + 16 hex digits).
+# CR-026: no pipe into `head` here — under `set -o pipefail` the writer could die of SIGPIPE and stop the script.
+random_hex8() { # 8 random bytes as 16 hex digits
+  if command -v openssl >/dev/null 2>&1; then openssl rand -hex 8
+  else od -An -N8 -tx1 /dev/urandom | tr -d ' \n'; fi
+}
+PASSWORD_WARNING=""
 if [ -n "${DEMO_ADMIN_PASSWORD:-}" ]; then
   ADMIN_PASSWORD="$DEMO_ADMIN_PASSWORD"
+  if [ "${#ADMIN_PASSWORD}" -lt 12 ]; then
+    PASSWORD_WARNING="    WARNING: the DEMO_ADMIN_PASSWORD secret is shorter than 12 characters.
+    Anyone who guesses it can use the admin pages. Please set a longer one."
+  fi
 else
-  ADMIN_PASSWORD="Demo-$(random_base64 12 | tr -dc 'A-Za-z0-9' | head -c 12)"
+  ADMIN_PASSWORD="Demo-$(random_hex8)"
 fi
 umask 077
 printf '%s\n' "$ADMIN_PASSWORD" > "$PASSWORD_FILE"
@@ -80,7 +90,8 @@ cat <<BANNER
     RahatCare demo — port $PORT
     Demo users (elder / caregiver / family): password Demo@123
     Admin login: admin@rahatcare.demo / $ADMIN_PASSWORD
-    (also saved in .demo/admin-password.txt; a new one each start
+${PASSWORD_WARNING:+$PASSWORD_WARNING
+}    (also saved in .demo/admin-password.txt; a new one each start
      unless the DEMO_ADMIN_PASSWORD Codespaces secret is set)
   +--------------------------------------------------------------------+
 

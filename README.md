@@ -15,7 +15,7 @@ Launch markets: **India** (prices in ₹ INR) and the **UAE** (prices in AED). E
    **Admin:** `admin@rahatcare.demo` with a password that is **new every time the demo starts**. It is shown in the
    codespace terminal in a box ("Admin login: …") and saved in `.demo/admin-password.txt` (not committed). To keep
    the same admin password, add a Codespaces secret `DEMO_ADMIN_PASSWORD` for this repository (GitHub → Settings →
-   Codespaces → Secrets); use a strong password.
+   Codespaces → Secrets); use a strong password of at least 12 characters (the terminal warns if it is shorter).
 4. **To share with someone** *(to confirm on first run)*: **Ports** tab → right-click port **5080** → **Port visibility**
    → **Public**, then right-click again → **Copy Local Address** and send that link. Anyone with the link can open the
    demo while the codespace is running; set it back to Private when you are done. If **Public** is not offered, an

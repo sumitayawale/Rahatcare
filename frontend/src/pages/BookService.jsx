@@ -31,7 +31,8 @@ export default function BookService({ elder, allowance = [], plan = null }) {
   // CR-019 review: only visits inside the paid period are covered (the period end is exclusive).
   // CR-024 review: without a known country we can't tell what time the user means, so booking is blocked (no guessing).
   const timeZoneKnown = hasTimeZone(user.country)
-  const unknownZoneMessage = "We don't know which country this visit is in, so we can't set its time. Please update the address details or contact us."
+  // CR-026: changing the address doesn't change the country, so only "contact us" helps here.
+  const unknownZoneMessage = "We can't tell which country this visit is in, so we can't set its time. Please contact us."
   const outsidePaid = () => timeZoneKnown && plan?.status === 'Active' && plan.currentPeriodEnd &&
     new Date(zonedToIso(form.scheduledAt, user.country)) >= new Date(plan.currentPeriodEnd.endsWith('Z') ? plan.currentPeriodEnd : plan.currentPeriodEnd + 'Z')
   const planHint = s => {

@@ -157,3 +157,14 @@ export const CALLBACK_REASONS = { BookVisit: 'Book a visit', Question: 'A questi
 export const whatsAppLink = digits =>
   `https://wa.me/${digits}?text=${encodeURIComponent('Hello RahatCare, I would like some help with care at home.')}`
 export const firstName = name => (name ?? '').split(' ')[0]
+
+/** Batch A review: "today" / "yesterday" / "Sat 12 Dec" for a local date "yyyy-MM-dd" in the country's zone. */
+export function dayLabel(localDate, country) {
+  const tz = (TIME_ZONES[country] ?? { tz: 'UTC' }).tz
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: tz })
+  const d = new Date(`${localDate}T00:00:00Z`)
+  const diff = Math.round((new Date(`${today}T00:00:00Z`) - d) / 86400000)
+  if (diff === 0) return 'today'
+  if (diff === 1) return 'yesterday'
+  return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+}

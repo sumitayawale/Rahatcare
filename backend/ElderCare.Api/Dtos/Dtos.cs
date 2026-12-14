@@ -138,7 +138,9 @@ public record FamilySosRequest([StringLength(300)] string? Message);
 /// <param name="Deadline">Local time "HH:mm" in the elder's zone (<paramref name="Zone"/>).</param>
 /// <param name="Missed">Enabled, the deadline has passed today and nobody has confirmed (and the team hasn't closed it).</param>
 public record CheckInStatusDto(int ElderId, string ElderName, string Country, bool Enabled, string Deadline, string Zone,
-    string LocalDate, bool DoneToday, string? ConfirmedByName, string? ConfirmedByRole, DateTime? ConfirmedAt, bool Missed);
+    string LocalDate, bool DoneToday, string? ConfirmedByName, string? ConfirmedByRole, DateTime? ConfirmedAt, bool Missed,
+    List<string> OpenMissedDays,  // batch A review: local dates of misses the team hasn't handled yet (newest first)
+    string? TeamActionToday);     // "CalledAllFine" / "EscalatedToSos" when the team handled today's miss
 
 public record CheckInSettingsRequest(
     [Required] bool? Enabled,

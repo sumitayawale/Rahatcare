@@ -25,6 +25,12 @@ namespace ElderCare.Api.Data.Migrations
                 nullable: false,
                 defaultValue: false);
 
+            migrationBuilder.AddColumn<DateTime>(
+                name: "CheckInEnabledAt",
+                table: "Users",
+                type: "TEXT",
+                nullable: true);
+
             migrationBuilder.CreateTable(
                 name: "CallbackRequests",
                 columns: table => new
@@ -227,6 +233,10 @@ namespace ElderCare.Api.Data.Migrations
 
             migrationBuilder.DropColumn(
                 name: "CheckInEnabled",
+                table: "Users");
+
+            migrationBuilder.DropColumn(
+                name: "CheckInEnabledAt",
                 table: "Users");
         }
     }

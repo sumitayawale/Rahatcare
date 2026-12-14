@@ -38,7 +38,7 @@ public static class SeedData
             // India (Pune)
             new User { FullName = "Kamala Devi", Email = "elder@rahatcare.demo", Phone = "9000000002", PasswordHash = hash, Role = UserRole.Elder, Country = Country.India,
                 AddressLine = "12 MG Road", Locality = "Camp", City = "Pune", Pincode = "411001", EmergencyContact = "Ravi (son) 9000000099",
-                CheckInEnabled = true }, // CR-027
+                CheckInEnabled = true, CheckInEnabledAt = DateTime.UtcNow }, // CR-027
             new User { FullName = "Anita Nurse", Email = "caregiver@rahatcare.demo", Phone = "9000000003", PasswordHash = hash, Role = UserRole.Caregiver, Country = Country.India,
                 Skills = allSkills, Bio = "Registered nurse, 8 years of elder care experience in Pune.", IsVerified = true },
             // UAE (Dubai)
@@ -71,7 +71,7 @@ public static class SeedData
         var mother = new User { FullName = "Shabana Sheikh", Email = "", PasswordHash = "", Phone = "9000000005", Role = UserRole.Elder,
             Country = Country.India, ManagedByUserId = family.Id, AddressLine = "Flat 3B, Rose Apartments", Locality = "Kothrud",
             City = "Pune", Pincode = "411038", EmergencyContact = $"{family.FullName} ({family.Phone})",
-            CareNotes = "Uses a walking stick. Diabetic - please check sugar before walks.", CheckInEnabled = true }; // CR-027
+            CareNotes = "Uses a walking stick. Diabetic - please check sugar before walks.", CheckInEnabled = true, CheckInEnabledAt = DateTime.UtcNow }; // CR-027
         db.Users.Add(mother);
         db.SaveChanges();
         db.MedicalInfos.Add(new MedicalInfo { ElderId = mother.Id, BloodGroup = BloodGroup.OPositive, Allergies = "None known", // CR-029, demo data

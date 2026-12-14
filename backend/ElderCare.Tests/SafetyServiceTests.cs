@@ -21,6 +21,9 @@ public class SafetyServiceTests : IDisposable
     private readonly User _pune, _dubai, _family, _otherFamily, _parent, _caregiver, _otherCaregiver, _admin;
     private readonly ServiceOffering _bath;
 
+    /// <summary>Check-in switched on at 10 Dec 00:00 UTC, so 9 Dec and earlier never count.</summary>
+    private static readonly DateTime Enabled = new(2026, 12, 10, 0, 0, 0, DateTimeKind.Utc);
+
     public SafetyServiceTests()
     {
         _conn.Open();
@@ -28,9 +31,9 @@ public class SafetyServiceTests : IDisposable
         _db.Database.Migrate();
         _bath = new ServiceOffering { Category = ServiceCategory.Bathing, Name = "Bath", Description = "d", DurationMinutes = 60, PriceInr = 500, PriceAed = 129 };
         _pune = new User { FullName = "Kamala Devi", Email = "k@x.com", Phone = "9000000002", Role = UserRole.Elder, Country = Country.India,
-            AddressLine = "12 MG Road", Locality = "Camp", City = "Pune", Pincode = "411001", EmergencyContact = "Ravi", CheckInEnabled = true };
+            AddressLine = "12 MG Road", Locality = "Camp", City = "Pune", Pincode = "411001", EmergencyContact = "Ravi", CheckInEnabled = true, CheckInEnabledAt = Enabled };
         _dubai = new User { FullName = "Mariam", Email = "m@x.com", Role = UserRole.Elder, Country = Country.UAE,
-            AddressLine = "Villa 14", Locality = "Al Barsha", City = "Dubai", CheckInEnabled = true };
+            AddressLine = "Villa 14", Locality = "Al Barsha", City = "Dubai", CheckInEnabled = true, CheckInEnabledAt = Enabled };
         _family = new User { FullName = "Omar", Email = "f@x.com", Phone = "+971 50 000 0004", Role = UserRole.Family, Country = Country.UAE };
         _otherFamily = new User { FullName = "Other", Email = "o@x.com", Role = UserRole.Family, Country = Country.UAE };
         _caregiver = new User { FullName = "Anita", Email = "c@x.com", Role = UserRole.Caregiver, Skills = "Bathing", IsVerified = true };
@@ -39,7 +42,7 @@ public class SafetyServiceTests : IDisposable
         _db.AddRange(_bath, _pune, _dubai, _family, _otherFamily, _caregiver, _otherCaregiver, _admin);
         _db.SaveChanges();
         _parent = new User { FullName = "Shabana", Email = "", Phone = "9000000005", Role = UserRole.Elder, Country = Country.India,
-            ManagedByUserId = _family.Id, AddressLine = "Flat 3B", Locality = "Kothrud", City = "Pune", Pincode = "411038", CheckInEnabled = true };
+            ManagedByUserId = _family.Id, AddressLine = "Flat 3B", Locality = "Kothrud", City = "Pune", Pincode = "411038", CheckInEnabled = true, CheckInEnabledAt = Enabled };
         _db.Add(_parent);
         _db.SaveChanges();
         _checkIns = new CheckInService(_db, _clock);
@@ -112,8 +115,8 @@ public class SafetyServiceTests : IDisposable
         At(2026, 12, 10, 8, 0); // 13:30 IST, 12:00 GST: both missed
         Assert.Superset(new HashSet<int> { _pune.Id, _dubai.Id, _parent.Id }, await MissedIds());
 
-        await _checkIns.ResolveAsync(_pune.Id, MissedCheckInAction.CalledAllFine, _admin.Id);
-        await _checkIns.ResolveAsync(_dubai.Id, MissedCheckInAction.EscalatedToSos, _admin.Id);
+        await _checkIns.ResolveAsync(_pune.Id, null, MissedCheckInAction.CalledAllFine, _admin.Id);
+        await _checkIns.ResolveAsync(_dubai.Id, null, MissedCheckInAction.EscalatedToSos, _admin.Id);
         var missed = await MissedIds();
         Assert.DoesNotContain(_pune.Id, missed);
         Assert.DoesNotContain(_dubai.Id, missed);
@@ -122,7 +125,7 @@ public class SafetyServiceTests : IDisposable
         Assert.Equal(_dubai.Id, sos.ElderId);
         Assert.Contains("Missed the daily check-in", sos.Message);
         Assert.Equal(409, (await Assert.ThrowsAsync<BookingException>(() =>
-            _checkIns.ResolveAsync(_pune.Id, MissedCheckInAction.CalledAllFine, _admin.Id))).StatusCode);
+            _checkIns.ResolveAsync(_pune.Id, null, MissedCheckInAction.CalledAllFine, _admin.Id))).StatusCode);
 
         // Next day the check-in is due again.
         At(2026, 12, 11, 8, 0);
@@ -130,27 +133,78 @@ public class SafetyServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Caregiver_CanConfirm_OnlyForTheirAcceptedOrInProgressBookingToday()
+    public async Task Caregiver_CanConfirm_OnlyWhileTheirVisitTodayIsInProgress()
     {
         var today = await _bookings.CreateAsync(_parent.Id, new CreateBookingRequest(_bath.Id, _clock.Now.UtcDateTime.AddHours(2), null, null, null, null, null), _family.Id);
         var tomorrow = await _bookings.CreateAsync(_pune.Id, new CreateBookingRequest(_bath.Id, _clock.Now.UtcDateTime.AddDays(1), null, null, null, null, null));
 
-        // Not yet accepted: nobody can confirm through it.
+        // Not accepted yet, and Accepted but not started: refused (batch A review — only while InProgress).
         Assert.Equal(403, (await Assert.ThrowsAsync<BookingException>(() => _checkIns.ConfirmByCaregiverAsync(today.Id, _caregiver.Id))).StatusCode);
         await _bookings.AcceptAsync(today.Id, _caregiver.Id);
         await _bookings.AcceptAsync(tomorrow.Id, _caregiver.Id);
-        // Another caregiver, or a visit on another day: refused.
+        Assert.Equal(403, (await Assert.ThrowsAsync<BookingException>(() => _checkIns.ConfirmByCaregiverAsync(today.Id, _caregiver.Id))).StatusCode);
+
+        _clock.Now = new DateTimeOffset(today.ScheduledAt, TimeSpan.Zero);
+        await _bookings.StartAsync(today.Id, _caregiver.Id);
         Assert.Equal(403, (await Assert.ThrowsAsync<BookingException>(() => _checkIns.ConfirmByCaregiverAsync(today.Id, _otherCaregiver.Id))).StatusCode);
         Assert.Equal(403, (await Assert.ThrowsAsync<BookingException>(() => _checkIns.ConfirmByCaregiverAsync(tomorrow.Id, _caregiver.Id))).StatusCode);
-
         var status = await _checkIns.ConfirmByCaregiverAsync(today.Id, _caregiver.Id);
         Assert.Equal((_parent.Id, true, "Anita", "Caregiver"), (status.ElderId, status.DoneToday, status.ConfirmedByName, status.ConfirmedByRole));
 
-        // After the visit is completed, it no longer counts.
-        _clock.Now = new DateTimeOffset(today.ScheduledAt, TimeSpan.Zero);
-        await _bookings.StartAsync(today.Id, _caregiver.Id);
-        await _bookings.CompleteAsync(today.Id, _caregiver.Id);
+        await _bookings.CompleteAsync(today.Id, _caregiver.Id); // finished: no longer
         Assert.Equal(403, (await Assert.ThrowsAsync<BookingException>(() => _checkIns.ConfirmByCaregiverAsync(today.Id, _caregiver.Id))).StatusCode);
+    }
+
+    // ---------- batch A review: misses stay open until the team handles them ----------
+
+    [Fact]
+    public async Task MissOnMonday_IsStillListedOnTuesday_UntilTheTeamResolvesIt_Ist()
+    {
+        At(2026, 12, 14, 6, 0); // Monday 14 Dec, 11:30 IST: missed
+        Assert.Contains(await _checkIns.MissedAsync(), m => m.ElderId == _pune.Id && m.LocalDate == "2026-12-14");
+        At(2026, 12, 14, 19, 0); // Tuesday 15 Dec, 00:30 IST: a new local day, Monday's miss is still open
+        var open = (await _checkIns.MissedAsync()).Where(m => m.ElderId == _pune.Id).ToList();
+        Assert.Contains(open, m => m.LocalDate == "2026-12-14");
+        Assert.DoesNotContain(open, m => m.LocalDate == "2026-12-15"); // today's deadline hasn't come yet
+        var status = await _checkIns.StatusAsync(_pune.Id);
+        Assert.Equal(("2026-12-15", false), (status.LocalDate, status.Missed));
+        Assert.Contains("2026-12-14", status.OpenMissedDays);
+
+        // Checking in on Tuesday doesn't close Monday's miss: the team still decides.
+        await _checkIns.ConfirmAsync(_pune.Id, _pune.Id, UserRole.Elder);
+        Assert.Contains(await _checkIns.MissedAsync(), m => m.ElderId == _pune.Id && m.LocalDate == "2026-12-14");
+        await _checkIns.ResolveAsync(_pune.Id, "2026-12-14", MissedCheckInAction.CalledAllFine, _admin.Id);
+        Assert.DoesNotContain(await _checkIns.MissedAsync(), m => m.ElderId == _pune.Id && m.LocalDate == "2026-12-14");
+        Assert.DoesNotContain("2026-12-14", (await _checkIns.StatusAsync(_pune.Id)).OpenMissedDays);
+    }
+
+    [Fact]
+    public async Task MissStaysOpenOverMidnight_Gst_AndOnlyWithinTheLookback()
+    {
+        await _db.Users.Where(u => u.Id != _dubai.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.CheckInEnabled, false));
+        At(2026, 12, 10, 20, 30); // 11 Dec 00:30 GST
+        var missed = (await _checkIns.MissedAsync()).Select(m => m.LocalDate).ToList();
+        Assert.Equal(new[] { "2026-12-10" }, missed); // 9 Dec is before check-in was switched on
+        Assert.Contains("Dubai", (await _checkIns.MissedAsync())[0].Address);
+
+        // A week later only the last 7 local days are listed (10..16 Dec -> 7 open days, 10 Dec drops off on 17 Dec).
+        At(2026, 12, 16, 8, 0); // 16 Dec 12:00 GST
+        Assert.Equal(7, (await _checkIns.MissedAsync()).Count);
+        At(2026, 12, 17, 8, 0);
+        var week = (await _checkIns.MissedAsync()).Select(m => m.LocalDate).ToList();
+        Assert.Equal(7, week.Count);
+        Assert.DoesNotContain("2026-12-10", week);
+    }
+
+    [Fact]
+    public async Task TeamActionToday_IsReportedForTheFamilyCard()
+    {
+        At(2026, 12, 10, 8, 0); // 13:30 IST: Shabana missed
+        Assert.True((await _checkIns.StatusAsync(_parent.Id)).Missed);
+        await _checkIns.ResolveAsync(_parent.Id, null, MissedCheckInAction.CalledAllFine, _admin.Id);
+        var s = await _checkIns.StatusAsync(_parent.Id);
+        Assert.Equal((false, false, "CalledAllFine"), (s.Missed, s.DoneToday, s.TeamActionToday));
+        Assert.Empty(s.OpenMissedDays);
     }
 
     // ---------- CR-028 ----------

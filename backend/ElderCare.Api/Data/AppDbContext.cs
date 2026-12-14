@@ -19,6 +19,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<MissedCheckInResolution> MissedCheckInResolutions => Set<MissedCheckInResolution>(); // CR-027
     public DbSet<CallbackRequest> CallbackRequests => Set<CallbackRequest>();            // CR-028
     public DbSet<MedicalInfo> MedicalInfos => Set<MedicalInfo>();                        // CR-029
+    public DbSet<Medicine> Medicines => Set<Medicine>();                                 // CR-030
+    public DbSet<MedicineDose> MedicineDoses => Set<MedicineDose>();                     // CR-030
+    public DbSet<ArrivalPhoto> ArrivalPhotos => Set<ArrivalPhoto>();                     // CR-031
 
     /// <summary>
     /// CR-006: all times are stored as UTC. SQLite keeps no DateTimeKind, so values read back are marked Utc
@@ -99,6 +102,30 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<MedicalInfo>().Property(x => x.InsuranceProvider).HasMaxLength(MedicalLimits.Name);
         b.Entity<MedicalInfo>().Property(x => x.InsurancePolicyNumber).HasMaxLength(MedicalLimits.Policy);
         b.Entity<MedicalInfo>().Property(x => x.Notes).HasMaxLength(MedicalLimits.Text);
+        // CR-030
+        b.Entity<Medicine>().HasOne(x => x.Elder).WithMany().HasForeignKey(x => x.ElderId).OnDelete(DeleteBehavior.Cascade);
+        b.Entity<Medicine>().Property(x => x.Name).HasMaxLength(MedicineLimits.Name);
+        b.Entity<Medicine>().Property(x => x.Dose).HasMaxLength(MedicineLimits.Dose);
+        b.Entity<Medicine>().Property(x => x.Times).HasMaxLength(MedicineLimits.MaxTimesPerDay * 6);
+        b.Entity<Medicine>().Property(x => x.WithFood).HasConversion<string>().HasMaxLength(12);
+        b.Entity<Medicine>().Property(x => x.StartDate).HasMaxLength(10);
+        b.Entity<Medicine>().Property(x => x.EndDate).HasMaxLength(10);
+        b.Entity<Medicine>().Property(x => x.DeactivatedOn).HasMaxLength(10);
+        b.Entity<Medicine>().Property(x => x.Notes).HasMaxLength(MedicineLimits.Notes);
+        b.Entity<Medicine>().Ignore(x => x.TimeList);
+        b.Entity<Medicine>().HasIndex(x => x.ElderId);
+        b.Entity<MedicineDose>().HasOne(x => x.Medicine).WithMany().HasForeignKey(x => x.MedicineId).OnDelete(DeleteBehavior.Cascade);
+        b.Entity<MedicineDose>().HasOne(x => x.MarkedBy).WithMany().HasForeignKey(x => x.MarkedByUserId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MedicineDose>().Property(x => x.LocalDate).HasMaxLength(10);
+        b.Entity<MedicineDose>().Property(x => x.Time).HasMaxLength(5);
+        b.Entity<MedicineDose>().Property(x => x.MarkedByRole).HasConversion<string>().HasMaxLength(10);
+        b.Entity<MedicineDose>().HasIndex(x => new { x.MedicineId, x.LocalDate, x.Time }).IsUnique(); // one mark per dose
+        b.Entity<MedicineDose>().HasIndex(x => new { x.ElderId, x.LocalDate });
+        // CR-031: the selfie lives in its own table so booking queries never load it.
+        b.Entity<ArrivalPhoto>().HasIndex(x => x.BookingId).IsUnique();
+        b.Entity<ArrivalPhoto>().HasOne<Booking>().WithMany().HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Cascade);
+        b.Entity<ArrivalPhoto>().Property(x => x.ContentType).HasMaxLength(20);
+        b.Entity<ArrivalPhoto>().HasIndex(x => x.CreatedAt);
         b.Entity<User>().Property(u => u.Role).HasConversion<string>();
         b.Entity<ServiceOffering>().Property(s => s.Category).HasConversion<string>();
         b.Entity<ServiceOffering>().Property(s => s.PriceInr).HasConversion<double>();

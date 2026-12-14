@@ -15,15 +15,27 @@ public class MedicalIdService(AppDbContext db, TimeProvider clock)
 {
     public static readonly MedicalIdDto Empty = new(nameof(BloodGroup.Unknown), "", "", "", "", "", "", "", "", null);
 
+    /// <remarks>
+    /// CR-030: the structured, active medicines are added as <c>Schedule</c>, so everyone who may see the Medical ID sees
+    /// them too. The CR-029 free-text "medicines" field is kept as it is (not filled in automatically): it may hold things
+    /// the structured list doesn't, and the two are shown side by side.
+    /// </remarks>
     public async Task<MedicalIdDto> GetAsync(int elderId) =>
-        (await db.MedicalInfos.AsNoTracking().FirstOrDefaultAsync(m => m.ElderId == elderId))?.ToDto() ?? Empty;
+        ((await db.MedicalInfos.AsNoTracking().FirstOrDefaultAsync(m => m.ElderId == elderId))?.ToDto() ?? Empty)
+            with { Schedule = (await SchedulesAsync([elderId])).GetValueOrDefault(elderId, []) };
 
     public async Task<Dictionary<int, MedicalIdDto>> GetManyAsync(IEnumerable<int> elderIds)
     {
         var ids = elderIds.Distinct().ToList();
-        return (await db.MedicalInfos.AsNoTracking().Where(m => ids.Contains(m.ElderId)).ToListAsync())
-            .ToDictionary(m => m.ElderId, m => m.ToDto());
+        var schedules = await SchedulesAsync(ids);
+        var infos = (await db.MedicalInfos.AsNoTracking().Where(m => ids.Contains(m.ElderId)).ToListAsync()).ToDictionary(m => m.ElderId);
+        return ids.ToDictionary(id => id, id => (infos.TryGetValue(id, out var m) ? m.ToDto() : Empty)
+            with { Schedule = schedules.GetValueOrDefault(id, []) });
     }
+
+    private async Task<Dictionary<int, List<MedicineDto>>> SchedulesAsync(List<int> elderIds) =>
+        (await db.Medicines.AsNoTracking().Where(m => elderIds.Contains(m.ElderId) && m.Active).OrderBy(m => m.Name).ToListAsync())
+            .GroupBy(m => m.ElderId).ToDictionary(g => g.Key, g => g.Select(MedicineService.ToDto).ToList());
 
     public async Task<MedicalIdDto> UpsertAsync(int elderId, UpsertMedicalIdRequest req)
     {
@@ -42,7 +54,7 @@ public class MedicalIdService(AppDbContext db, TimeProvider clock)
         m.Notes = Clean(req.Notes);
         m.UpdatedAt = clock.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync();
-        return m.ToDto();
+        return await GetAsync(elderId);
     }
 
     private static string Clean(string? s) => s?.Trim() ?? "";

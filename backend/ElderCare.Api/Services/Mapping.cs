@@ -31,7 +31,11 @@ public static class Mapping
             showContact ? b.Elder?.Phone ?? "" : "", b.CaregiverId,
             b.Caregiver?.FullName, b.Caregiver?.Phone, b.Rating, b.Review, b.CreatedAt, b.CompletedAt, b.CoveredByPlan,
             // CR-016: never shown to caregivers; empty when no caregiver was assigned.
-            showContact && viewerRole != UserRole.Caregiver && b.CancelledCaregiverName != "" ? b.CancelledCaregiverName : null);
+            showContact && viewerRole != UserRole.Caregiver && b.CancelledCaregiverName != "" ? b.CancelledCaregiverName : null,
+            // CR-031: arrival time for everyone who sees the booking; the location for admins only.
+            b.ArrivedAt, b.HasArrivalPhoto,
+            viewerRole == UserRole.Admin && b.ArrivalLatitude is { } lat && b.ArrivalLongitude is { } lng
+                ? new ArrivalLocationDto(lat, lng, b.ArrivalAccuracyMeters) : null);
     }
 
     public static bool CanSeeElderContact(Booking b, int viewerId, UserRole viewerRole) => viewerRole switch

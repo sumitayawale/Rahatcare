@@ -170,7 +170,7 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 2. CR-015 frontend: if browser storage is blocked, skip tab coordination instead of failing the refresh.
 
 ### CR-024 — Visit times in the parent's local time for families abroad
-- Status: **Approved by Sumit on 11 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Medium (wrong visit times for UAE families) · Effort: S
+- Status: **Approved by Sumit on 11 Dec 2026** → **Done** — merged by Sumit (PR #8) · Risk: Medium (wrong visit times for UAE families) · Effort: S
 - Why: Found in the live demo: a family in Dubai booking for a parent in Pune enters the time in Dubai time; the visit is stored 1.5 h later in Pune time. Times must be entered and shown in the parent's (visit's) local time, with a label (e.g. "Pune time, IST").
 
 #### Reviewer findings on CR-024 — Sumit's decisions, 11 Dec 2026 (approved)
@@ -187,3 +187,10 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 2. Start lock so two starts can't run at once.
 4. README Codespaces steps marked "to confirm on first run".
 - Note: login limit raised to 60/min for the demo only (demo script environment variable).
+
+### CR-026 — Small follow-ups after CR-024 and CR-025
+- Status: **Approved by Sumit on 14 Dec 2026** ("Fix the small items") → In progress · Risk: Low · Effort: S
+- Scope:
+  1. Change log: CR-024 marked done.
+  2. Blocked-booking message (unknown country): "Please contact us" only (changing the address doesn't change the country).
+  3. `scripts/demo.sh`: generate the demo admin password without a pipe that could fail under `pipefail`; warn if the `DEMO_ADMIN_PASSWORD` secret is shorter than 12 characters.

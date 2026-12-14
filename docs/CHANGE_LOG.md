@@ -221,3 +221,11 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 
 ### CR-033 — New services: physiotherapy and meals
 - Status: **Approved by Sumit on 14 Dec 2026** → Queued (batch C; prices to be confirmed by Sumit) · Effort: S
+
+#### Sumit's decisions for batches B and C, 14 Dec 2026 (approved)
+1. CR-033 Physiotherapy (home session, 45 min): **₹799 / AED 249**, its own caregiver skill so only physiotherapists get these jobs.
+2. CR-033 Meals (cook visits and prepares the day's meals, 2 hours): **₹499 / AED 119**, Helping Hand.
+3. CR-028 WhatsApp numbers: to be provided later by Sumit; button hidden until set.
+4. CR-032 Caregiver gender asked at sign-up (Female / Male / Prefer not to say); "women-only" bookings go only to caregivers who chose Female.
+5. CR-032 Favourite caregiver gets the job first for **2 hours**, then it opens to all verified caregivers.
+6. CR-031 Arrival selfie visible only to family and admin; deleted after **30 days**.

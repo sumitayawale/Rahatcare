@@ -25,6 +25,16 @@ public static class CareCalendar
         (DateTime.SpecifyKind(utc, DateTimeKind.Utc) + OffsetFor(country))
             .ToString("d MMM, HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " " + ZoneLabel(country);
 
+    /// <summary>CR-027: the local calendar date as "yyyy-MM-dd" (the check-in day).</summary>
+    public static string LocalDateKey(Country country, DateTime utc) =>
+        (DateTime.SpecifyKind(utc, DateTimeKind.Utc) + OffsetFor(country))
+            .ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>CR-027: a local wall-clock time (minutes after midnight) on a local date, as a UTC instant.</summary>
+    public static DateTime LocalToUtc(Country country, string localDateKey, int minutesAfterMidnight) =>
+        DateTime.SpecifyKind(DateTime.ParseExact(localDateKey, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
+            .AddMinutes(minutesAfterMidnight) - OffsetFor(country), DateTimeKind.Utc);
+
     /// <summary>CR-014: the local calendar date of a UTC instant, e.g. "31 Dec 2026".</summary>
     public static string FormatLocalDate(Country country, DateTime utc) =>
         (DateTime.SpecifyKind(utc, DateTimeKind.Utc) + OffsetFor(country))

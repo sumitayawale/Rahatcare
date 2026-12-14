@@ -13,7 +13,7 @@ namespace ElderCare.Api.Controllers;
 /// Planned (Phase 2): SMS/WhatsApp to emergency contact + call-centre escalation.
 /// </summary>
 [Authorize, Route("api/sos")]
-public class SosController(AppDbContext db) : ApiControllerBase
+public class SosController(AppDbContext db, MedicalIdService medical) : ApiControllerBase
 {
     [Authorize(Roles = "Elder"), HttpPost]
     public async Task<SosDto> Raise(SosRequest req)
@@ -25,10 +25,15 @@ public class SosController(AppDbContext db) : ApiControllerBase
         return alert.ToDto();
     }
 
-    [Authorize(Roles = "Admin"), HttpGet]
-    public async Task<IEnumerable<SosDto>> List([FromQuery] bool activeOnly = true) =>
-        (await db.SosAlerts.Include(a => a.Elder).Include(a => a.RaisedBy).Where(a => !activeOnly || !a.Resolved)
-            .OrderByDescending(a => a.CreatedAt).ToListAsync()).Select(a => a.ToDto());
+    /// <summary>Admin: alerts with the elder's Medical ID (CR-029), so the team has it at hand in an emergency.</summary>
+    [Authorize(Roles = "Admin"), HttpGet, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IEnumerable<SosDto>> List([FromQuery] bool activeOnly = true)
+    {
+        var alerts = await db.SosAlerts.Include(a => a.Elder).Include(a => a.RaisedBy).Where(a => !activeOnly || !a.Resolved)
+            .OrderByDescending(a => a.CreatedAt).ToListAsync();
+        var medicalIds = await medical.GetManyAsync(alerts.Select(a => a.ElderId));
+        return alerts.Select(a => a.ToDto() with { MedicalId = medicalIds.GetValueOrDefault(a.ElderId, MedicalIdService.Empty) });
+    }
 
     [Authorize(Roles = "Admin"), HttpPost("{id:int}/resolve")]
     public async Task<IActionResult> Resolve(int id)

@@ -70,4 +70,9 @@ public static class Mapping
         s.FamilyUserId, s.FamilyUser?.FullName ?? "", s.FamilyUser?.Phone ?? "", s.FamilyUser?.Email ?? "",
         s.CurrentPeriodStart, s.CurrentPeriodEnd, s.CreatedAt, s.ActivatedAt, s.CancelledAt, s.PaidMonths, s.LastPaymentAt,
         s.Elder?.Country.ToString() ?? ""); // CR-024
+
+    // ---------- CR-029 ----------
+
+    public static MedicalIdDto ToDto(this MedicalInfo m) => new(m.BloodGroup.ToString(), m.Allergies, m.Conditions, m.Medicines,
+        m.DoctorName, m.DoctorPhone, m.InsuranceProvider, m.InsurancePolicyNumber, m.Notes, m.UpdatedAt);
 }

@@ -189,7 +189,7 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 - Note: login limit raised to 60/min for the demo only (demo script environment variable).
 
 ### CR-026 — Small follow-ups after CR-024 and CR-025
-- Status: **Approved by Sumit on 14 Dec 2026** ("Fix the small items") → In progress · Risk: Low · Effort: S
+- Status: **Approved by Sumit on 14 Dec 2026** ("Fix the small items") → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: S
 - Scope:
   1. Change log: CR-024 marked done.
   2. Blocked-booking message (unknown country): "Please contact us" only (changing the address doesn't change the country).

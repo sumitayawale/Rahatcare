@@ -211,10 +211,10 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 - Why: Blood group, allergies, conditions, medicines, doctor, insurance — shown to the assigned caregiver and to the team in an SOS.
 
 ### CR-030 — Medicine reminders
-- Status: **Approved by Sumit on 14 Dec 2026** → Queued (batch B) · Effort: M
+- Status: **Approved by Sumit on 14 Dec 2026** → In progress (batch B) · Effort: M
 
 ### CR-031 — "Caregiver arrived" check-in
-- Status: **Approved by Sumit on 14 Dec 2026** → Queued (batch B) · Effort: M
+- Status: **Approved by Sumit on 14 Dec 2026** → In progress (batch B) · Effort: M
 
 ### CR-032 — Same caregiver again, and women-only option
 - Status: **Approved by Sumit on 14 Dec 2026** → Queued (batch C) · Effort: S

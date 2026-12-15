@@ -6,6 +6,7 @@ import Alert from '../components/Alert'
 import SosButton from '../components/SosButton'
 import CheckInCard from '../components/CheckInCard'
 import SupportBox from '../components/SupportBox'
+import MedicineToday from '../components/MedicineToday'
 
 /**
  * Elder: books for themselves. CR-019: a family member books for a parent they manage — pass `elder`
@@ -78,6 +79,11 @@ export default function BookService({ elder, allowance = [], plan = null }) {
       {/* CR-027 / CR-028: the elder's own home page */}
       {!elder && <>
         <CheckInCard />
+        {/* CR-030: in-app reminders (browser notifications are a later change) */}
+        <section className="card" aria-labelledby="meds-title" style={{ marginTop: '1rem' }}>
+          <h2 id="meds-title" style={{ margin: 0 }}>Today's medicines</h2>
+          <MedicineToday base="/medicines" mode="elder" />
+        </section>
         <SupportBox country={user.country} />
       </>}
       <div className="tabs">

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { api, formatDate, formatMonth, paidUntil, priceText } from '../api'
 import Alert from '../components/Alert'
 import StatusBadge from '../components/StatusBadge'
+import VisitProgress from '../components/VisitProgress'
 
 
 /** CR-019: monthly summary for one parent — plan, visits used and this month's visits. */
@@ -45,6 +46,7 @@ export default function ElderSummary() {
               <p>Caregiver: {b.caregiverName ? <b>{b.caregiverName}</b>
                 : b.cancelledCaregiverName ? <><b>{b.cancelledCaregiverName}</b> <span className="muted">(was assigned)</span></>
                 : <span className="muted">{b.status === 'Cancelled' ? 'none' : 'not assigned yet'}</span>}</p>
+              <VisitProgress b={b} />
               {b.rating && <p>Rating: <span aria-hidden="true">{'★'.repeat(b.rating)}{'☆'.repeat(5 - b.rating)}</span> {b.rating} out of 5</p>}
             </div>
           ))}

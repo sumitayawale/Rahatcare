@@ -147,3 +147,17 @@ details.medical summary { cursor: pointer; font-weight: 700; min-height: 48px; d
 .toggle { display: flex; gap: .75rem; align-items: center; min-height: 48px; }
 .toggle input { width: 28px; height: 28px; min-height: 0; }
 .support label.check { display: flex; gap: .6rem; align-items: center; min-height: 48px; }
+
+/* CR-030 / CR-031 */
+.medicines { display: grid; gap: .6rem; }
+.dose-due { display: grid; gap: .5rem; padding: .9rem 1rem; border-radius: 12px; background: var(--brand-soft); }
+.dose-missed { background: #fef2f2; }
+.dose-list { list-style: none; padding: 0; margin: .25rem 0; display: grid; gap: .4rem; }
+.dose-list li { display: flex; justify-content: space-between; gap: .75rem; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--line); padding: .35rem 0; }
+.dose-status { font-weight: 700; }
+.dose-Taken { color: var(--ok); }
+.dose-Missed { color: var(--danger); }
+.dose-Due { color: var(--warn); }
+.arrival-photo { max-width: 280px; width: 100%; border-radius: 12px; border: 1px solid var(--line); }
+.arrived { color: var(--ok); font-weight: 700; }
+.btn-disabled { opacity: .5; cursor: not-allowed; pointer-events: none; }

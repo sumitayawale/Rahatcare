@@ -90,13 +90,14 @@ public class AdminSafetyController(CheckInService checkIns, CallbackService call
     [HttpGet("checkins/missed")]
     public Task<List<MissedCheckInDto>> MissedCheckIns() => checkIns.MissedAsync();
 
+    /// <param name="day">The elder's local date of the miss ("yyyy-MM-dd"); omitted = their oldest open miss.</param>
     [HttpPost("checkins/missed/{elderId:int}/ok")]
-    public Task<IActionResult> CalledAllFine(int elderId) =>
-        Run(async () => (await checkIns.ResolveAsync(elderId, MissedCheckInAction.CalledAllFine, CurrentUserId)).ToString());
+    public Task<IActionResult> CalledAllFine(int elderId, [FromQuery] string? day) =>
+        Run(async () => (await checkIns.ResolveAsync(elderId, day, MissedCheckInAction.CalledAllFine, CurrentUserId)).ToString());
 
     [HttpPost("checkins/missed/{elderId:int}/escalate")]
-    public Task<IActionResult> EscalateToSos(int elderId) =>
-        Run(async () => (await checkIns.ResolveAsync(elderId, MissedCheckInAction.EscalatedToSos, CurrentUserId)).ToString());
+    public Task<IActionResult> EscalateToSos(int elderId, [FromQuery] string? day) =>
+        Run(async () => (await checkIns.ResolveAsync(elderId, day, MissedCheckInAction.EscalatedToSos, CurrentUserId)).ToString());
 
     // ---------- CR-028: call-back requests ----------
 

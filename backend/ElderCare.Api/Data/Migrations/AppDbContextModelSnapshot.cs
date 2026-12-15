@@ -717,6 +717,9 @@ namespace ElderCare.Api.Data.Migrations
                     b.Property<bool>("CheckInEnabled")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("CheckInEnabledAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("City")
                         .IsRequired()
                         .HasMaxLength(80)

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, CALLBACK_REASONS, CATEGORY_LABEL, formatDate, money, paidUntil } from '../api'
+import { api, CALLBACK_REASONS, CATEGORY_LABEL, dayLabel, formatDate, money, paidUntil } from '../api'
 import Alert from '../components/Alert'
 import StatusBadge from '../components/StatusBadge'
 import MedicalIdView from '../components/MedicalIdView'
@@ -106,18 +106,18 @@ export default function AdminDashboard() {
 
       {/* CR-027: worked out when this page loads (no background job); refreshed every 15 s */}
       <h2>⏰ Missed daily check-ins</h2>
-      {missed.length === 0 ? <p className="muted">Everyone has checked in so far today.</p> : (
+      {missed.length === 0 ? <p className="muted">No missed check-ins waiting.</p> : (
         <div className="list">
           {missed.map(m => (
-            <div key={m.elderId} className="card sos-alert">
-              <p><b>{m.elderName}</b> · <a href={`tel:${m.elderPhone}`}>📞 {m.elderPhone}</a> · due by {m.deadline} ({formatDate(m.deadlineUtc, m.country)})</p>
+            <div key={`${m.elderId}-${m.localDate}`} className="card sos-alert">
+              <p><b>{m.elderName}</b> · <a href={`tel:${m.elderPhone}`}>📞 {m.elderPhone}</a> · missed {dayLabel(m.localDate, m.country)}, due {formatDate(m.deadlineUtc, m.country)}</p>
               <p className="muted">📍 {m.address || 'No address'} · Emergency contact: {m.emergencyContact || '—'}</p>
               {m.familyName && <p>Family: <b>{m.familyName}</b> · <a href={`tel:${m.familyPhone}`}>📞 {m.familyPhone}</a></p>}
               <div className="row">
                 <button className="btn" onClick={() => window.confirm(`You spoke to ${m.elderName} and all is fine?`) &&
-                  post(`/admin/checkins/missed/${m.elderId}/ok`)}>Called — all fine</button>
+                  post(`/admin/checkins/missed/${m.elderId}/ok?day=${m.localDate}`)}>Called — all fine</button>
                 <button className="btn btn-sos" onClick={() => window.confirm(`Raise an SOS alert for ${m.elderName}?`) &&
-                  post(`/admin/checkins/missed/${m.elderId}/escalate`)}>Escalate to SOS</button>
+                  post(`/admin/checkins/missed/${m.elderId}/escalate?day=${m.localDate}`)}>Escalate to SOS</button>
               </div>
             </div>
           ))}

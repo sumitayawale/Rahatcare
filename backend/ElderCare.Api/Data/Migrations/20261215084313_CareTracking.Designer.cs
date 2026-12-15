@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace ElderCare.Api.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261214121146_CareTracking")]
+    [Migration("20261215084313_CareTracking")]
     partial class CareTracking
     {
         /// <inheritdoc />
@@ -719,6 +719,9 @@ namespace ElderCare.Api.Data.Migrations
 
                     b.Property<bool>("CheckInEnabled")
                         .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("CheckInEnabledAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("City")
                         .IsRequired()

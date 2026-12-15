@@ -229,3 +229,9 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 4. CR-032 Caregiver gender asked at sign-up (Female / Male / Prefer not to say); "women-only" bookings go only to caregivers who chose Female.
 5. CR-032 Favourite caregiver gets the job first for **2 hours**, then it opens to all verified caregivers.
 6. CR-031 Arrival selfie visible only to family and admin; deleted after **30 days**.
+
+#### Reviewer findings on batch A (CR-027…029) — Sumit's decisions, 14 Dec 2026 (all approved)
+1. CR-027: an unresolved missed check-in stays listed (team and family) until the team marks it handled — it must not disappear at local midnight.
+2. CR-027: a caregiver can confirm "is OK" only while the visit is InProgress (button shown only then).
+3. CR-029: simultaneous first saves of a Medical ID must not fail (update the existing row or retry).
+4. CR-027: after the team marks "Called — all fine", the family card shows "Our team called — all fine".

@@ -42,7 +42,30 @@ public class MedicalIdService(AppDbContext db, TimeProvider clock)
         if (!await db.Users.AnyAsync(u => u.Id == elderId && u.Role == UserRole.Elder)) throw new BookingException("Elder not found", 404);
         if (req.BloodGroup is { } bg && !Enum.IsDefined(bg)) throw new BookingException("Please choose a blood group from the list");
         var m = await db.MedicalInfos.FirstOrDefaultAsync(x => x.ElderId == elderId);
-        if (m is null) db.MedicalInfos.Add(m = new MedicalInfo { ElderId = elderId });
+        if (m is null)
+        {
+            db.MedicalInfos.Add(m = new MedicalInfo { ElderId = elderId });
+            Apply(m, req);
+            try
+            {
+                await db.SaveChangesAsync();
+                return await GetAsync(elderId); // CR-030: includes the structured medicines
+            }
+            catch (DbUpdateException)
+            {
+                // Batch A review: two first saves at the same moment (e.g. elder and family member). The unique index on
+                // ElderId kept the other one; this save becomes an update of that row (last save wins, as for any edit).
+                db.Entry(m).State = EntityState.Detached;
+                m = await db.MedicalInfos.FirstAsync(x => x.ElderId == elderId);
+            }
+        }
+        Apply(m, req);
+        await db.SaveChangesAsync();
+        return await GetAsync(elderId);
+    }
+
+    private void Apply(MedicalInfo m, UpsertMedicalIdRequest req)
+    {
         m.BloodGroup = req.BloodGroup ?? BloodGroup.Unknown;
         m.Allergies = Clean(req.Allergies);
         m.Conditions = Clean(req.Conditions);
@@ -53,8 +76,6 @@ public class MedicalIdService(AppDbContext db, TimeProvider clock)
         m.InsurancePolicyNumber = Clean(req.InsurancePolicyNumber);
         m.Notes = Clean(req.Notes);
         m.UpdatedAt = clock.GetUtcNow().UtcDateTime;
-        await db.SaveChangesAsync();
-        return await GetAsync(elderId);
     }
 
     private static string Clean(string? s) => s?.Trim() ?? "";

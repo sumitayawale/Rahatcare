@@ -22,7 +22,7 @@ function JobMedicalId({ bookingId }) {
   )
 }
 
-/** CR-027: the caregiver confirms the elder is OK today, during the visit. */
+/** CR-027: the caregiver confirms the elder is OK today, during the visit (shown only while InProgress). */
 function VisitCheckIn({ b }) {
   const [done, setDone] = useState('')
   const [error, setError] = useState('')
@@ -143,7 +143,7 @@ export default function CaregiverDashboard() {
                 {tooEarly && <p className="muted" id={`start-hint-${b.id}`}>You can start this visit from {formatDate(opensAt.toISOString(), b.country)}.</p>}
               </>}
               {b.status === 'InProgress' && <button className="btn" onClick={() => act(b.id, 'complete')}>Mark completed</button>}
-              <VisitCheckIn b={b} />
+              {b.status === 'InProgress' && <VisitCheckIn b={b} />}
               <div style={{ flexBasis: '100%' }}><JobMedicalId bookingId={b.id} /></div>
             </JobCard>
           )

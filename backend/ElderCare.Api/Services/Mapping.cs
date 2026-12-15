@@ -8,7 +8,8 @@ public static class Mapping
     public static UserDto ToDto(this User u) => new(u.Id, u.FullName, u.Email, u.Phone, u.Role.ToString(),
         u.Country.ToString(), Money.CurrencyFor(u.Country),
         u.AddressLine, u.Locality, u.City, u.Pincode, AddressRules.Format(u.AddressLine, u.Locality, u.City, u.Pincode),
-        u.EmergencyContact, u.SkillList.Select(s => s.ToString()).ToList(), u.Bio, u.IsVerified);
+        u.EmergencyContact, u.SkillList.Select(s => s.ToString()).ToList(), u.Bio, u.IsVerified,
+        u.Role == UserRole.Caregiver ? u.Gender.ToString() : null, u.PrefersWomenCaregivers);
 
     public static ServiceDto ToDto(this ServiceOffering s) =>
         new(s.Id, s.Category.ToString(), s.Name, s.Description, s.DurationMinutes,
@@ -35,7 +36,9 @@ public static class Mapping
             // CR-031: arrival time for everyone who sees the booking; the location for admins only.
             b.ArrivedAt, b.HasArrivalPhoto,
             viewerRole == UserRole.Admin && b.ArrivalLatitude is { } lat && b.ArrivalLongitude is { } lng
-                ? new ArrivalLocationDto(lat, lng, b.ArrivalAccuracyMeters) : null);
+                ? new ArrivalLocationDto(lat, lng, b.ArrivalAccuracyMeters) : null,
+            // CR-032: the elder / family / admin see whom they asked for; caregivers see the women-only flag only.
+            b.WomenOnly, viewerRole is UserRole.Caregiver ? null : b.PreferredCaregiver?.FullName);
     }
 
     public static bool CanSeeElderContact(Booking b, int viewerId, UserRole viewerRole) => viewerRole switch
@@ -51,8 +54,10 @@ public static class Mapping
     /// CR-002/CR-013: reduced open-job view for caregivers browsing requests they have not accepted.
     /// Area is "Locality, City" from the structured fields only; never the address line or PIN code.
     /// </summary>
-    public static OpenJobDto ToOpenJobDto(this Booking b) => new(b.Id, b.Service!.ToDto(), b.Status.ToString(),
-        b.ScheduledAt, AddressRules.Area(b.Locality, b.City), new MoneyDto(b.Price, b.Currency));
+    /// <param name="viewerId">CR-032: the caregiver looking; only the one the elder asked for sees the elder's first name.</param>
+    public static OpenJobDto ToOpenJobDto(this Booking b, int? viewerId = null) => new(b.Id, b.Service!.ToDto(), b.Status.ToString(),
+        b.ScheduledAt, AddressRules.Area(b.Locality, b.City), new MoneyDto(b.Price, b.Currency),
+        viewerId is not null && b.PreferredCaregiverId == viewerId ? (b.Elder?.FullName ?? "").Split(' ')[0] : null);
 
     public static SosDto ToDto(this SosAlert a) => new(a.Id, a.ElderId, a.Elder?.FullName ?? "", a.Elder?.Phone ?? "",
         a.Elder is null ? "" : AddressRules.Format(a.Elder.AddressLine, a.Elder.Locality, a.Elder.City, a.Elder.Pincode),

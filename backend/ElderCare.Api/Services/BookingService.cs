@@ -21,8 +21,25 @@ public record CaregiverVerificationResult(User Caregiver, int ReturnedToOpen, in
 /// concurrent requests can never both win, and a stale read can never overwrite a newer state.
 /// Reads are no-tracking so each call sees the current database state.
 /// </summary>
-public class BookingService(AppDbContext db, TimeProvider clock)
+/// <summary>CR-032: Booking:PreferredCaregiverHoldMinutes — how long a job is held for the caregiver the elder asked for (default 120).</summary>
+public record BookingSettings(int PreferredCaregiverHoldMinutes)
 {
+    public const int DefaultHoldMinutes = 120;
+    /// <summary>The hold ends at least this long before the visit, so a soon visit still finds a caregiver in time.</summary>
+    public const int HoldEndsBeforeVisitMinutes = 60;
+
+    public static BookingSettings From(IConfiguration config)
+    {
+        var minutes = config.GetValue("Booking:PreferredCaregiverHoldMinutes", DefaultHoldMinutes);
+        if (minutes is < 0 or > 7 * 24 * 60) throw new InvalidOperationException("Booking:PreferredCaregiverHoldMinutes must be between 0 and 10080.");
+        return new BookingSettings(minutes);
+    }
+}
+
+public class BookingService(AppDbContext db, TimeProvider clock, BookingSettings? settings = null)
+{
+    private readonly BookingSettings _settings = settings ?? new BookingSettings(BookingSettings.DefaultHoldMinutes);
+
     public const int StartWindowMinutes = 30;   // CR-005
     public const int MaxDaysAhead = 90;         // CR-006
     public const string AlreadyAccepted = "Another caregiver has already accepted this job";
@@ -31,7 +48,7 @@ public class BookingService(AppDbContext db, TimeProvider clock)
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
     private IQueryable<Booking> WithDetails() =>
-        db.Bookings.AsNoTracking().Include(b => b.Service).Include(b => b.Elder).Include(b => b.Caregiver);
+        db.Bookings.AsNoTracking().Include(b => b.Service).Include(b => b.Elder).Include(b => b.Caregiver).Include(b => b.PreferredCaregiver);
 
     /// <param name="bookedByUserId">CR-019: the family member booking on behalf of a managed elder (null = the elder).</param>
     public async Task<Booking> CreateAsync(int elderId, CreateBookingRequest req, int? bookedByUserId = null)
@@ -61,6 +78,24 @@ public class BookingService(AppDbContext db, TimeProvider clock)
 
         // CR-019: the allowance check and the insert run in one serializable transaction, so two bookings made
         // at the same moment can't both take the last included visit of the month.
+        // CR-032: women-only (default: the elder's saved preference) and "Ask <name> first".
+        var womenOnly = req.WomenOnly ?? elder.PrefersWomenCaregivers;
+        DateTime? holdUntil = null;
+        if (req.PreferredCaregiverId is int preferredId)
+        {
+            if (!await db.Bookings.AnyAsync(x => x.ElderId == elderId && x.CaregiverId == preferredId && x.Status == BookingStatus.Completed))
+                throw new BookingException("You can ask first only for a caregiver who has visited before");
+            var preferred = await db.Users.AsNoTracking().FirstAsync(u => u.Id == preferredId);
+            if (!preferred.SkillList.Contains(service.Category))
+                throw new BookingException($"{preferred.FullName} doesn't offer this service. Please choose “Anyone available”.");
+            if (womenOnly && preferred.Gender != CaregiverGender.Female)
+                throw new BookingException("This caregiver can't take a “women caregivers only” visit. Please choose another option.");
+            // Held for the preferred caregiver for the configured time, but ending at least an hour before the visit, so
+            // a visit booked for soon is opened to everyone in time. No hold at all if that moment has already passed.
+            var hold = new[] { Now.AddMinutes(_settings.PreferredCaregiverHoldMinutes), when.AddMinutes(-BookingSettings.HoldEndsBeforeVisitMinutes) }.Min();
+            holdUntil = hold > Now ? hold : null;
+        }
+
         await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var cover = await CarePlanService.FindCoverAsync(db, elder, service.Id, when);
 
@@ -76,6 +111,7 @@ public class BookingService(AppDbContext db, TimeProvider clock)
             CoveredByPlan = cover is not null, PlanSubscriptionId = cover?.Id,
             AddressLine = address.AddressLine, Locality = address.Locality, City = address.City, Pincode = address.Pincode,
             Notes = string.IsNullOrWhiteSpace(req.Notes) ? elder.CareNotes : req.Notes.Trim(), CreatedAt = Now,
+            WomenOnly = womenOnly, PreferredCaregiverId = req.PreferredCaregiverId, PreferredHoldUntil = holdUntil,
         };
         db.Bookings.Add(booking);
         await db.SaveChangesAsync();
@@ -102,9 +138,13 @@ public class BookingService(AppDbContext db, TimeProvider clock)
     {
         var cg = await VerifiedCaregiver(caregiverId);
         var skills = cg.SkillList.ToList();
+        var isFemale = cg.Gender == CaregiverGender.Female;
+        var now = Now;
         return await WithDetails()
             .Where(b => b.Status == BookingStatus.Requested && b.CaregiverId == null && skills.Contains(b.Service!.Category)
                         && b.Country == cg.Country) // CR-018: only jobs in the caregiver's own country
+            .Where(b => !b.WomenOnly || isFemale) // CR-032
+            .Where(OpenTo(caregiverId, now))
             .OrderBy(b => b.ScheduledAt).ToListAsync();
     }
 
@@ -114,6 +154,11 @@ public class BookingService(AppDbContext db, TimeProvider clock)
         var b = await GetAsync(bookingId);
         if (!cg.SkillList.Contains(b.Service!.Category)) throw new BookingException("This service is not in your skills", 403);
         if (b.Country != cg.Country) throw new BookingException("This job is in another country", 403); // CR-018
+        // CR-032
+        if (b.WomenOnly && cg.Gender != CaregiverGender.Female) throw new BookingException("This visit is for women caregivers only", 403);
+        var now = Now;
+        if (await db.Bookings.Where(x => x.Id == bookingId).AnyAsync(HeldForSomeoneElse(caregiverId, now)))
+            throw new BookingException("This visit is offered first to the caregiver the elder asked for. Please check again later.", 403);
         if (b.Status is BookingStatus.Accepted or BookingStatus.InProgress or BookingStatus.Completed)
             throw new BookingException(AlreadyAccepted, 409);
         Require(b, BookingStatus.Requested);
@@ -123,6 +168,7 @@ public class BookingService(AppDbContext db, TimeProvider clock)
         var rows = await db.Bookings
             .Where(x => x.Id == bookingId && x.Status == BookingStatus.Requested && x.CaregiverId == null)
             .Where(IsVerifiedCaregiver(caregiverId))
+            .Where(OpenTo(caregiverId, now)) // CR-032: re-checked in the same UPDATE
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.CaregiverId, caregiverId).SetProperty(x => x.Status, BookingStatus.Accepted));
         if (rows == 0)
         {
@@ -136,10 +182,26 @@ public class BookingService(AppDbContext db, TimeProvider clock)
     {
         var b = await OwnedByCaregiver(bookingId, caregiverId);
         Require(b, BookingStatus.Accepted);
+        // CR-032: if the caregiver the elder asked for gives the job back, it is no longer held for them.
         await Transition(x => x.Id == bookingId && x.CaregiverId == caregiverId && x.Status == BookingStatus.Accepted,
-            s => s.SetProperty(x => x.CaregiverId, (int?)null).SetProperty(x => x.Status, BookingStatus.Requested), verifiedCaregiverId: caregiverId);
+            s => s.SetProperty(x => x.CaregiverId, (int?)null).SetProperty(x => x.Status, BookingStatus.Requested)
+                .SetProperty(x => x.PreferredHoldUntil, x => x.PreferredCaregiverId == caregiverId ? null : x.PreferredHoldUntil),
+            verifiedCaregiverId: caregiverId);
         return await GetAsync(bookingId);
     }
+
+    /// <summary>
+    /// CR-032: the job is still held for another (preferred) caregiver: the hold hasn't ended and that caregiver is still
+    /// verified (a revoked / unverified preferred caregiver doesn't hold anything).
+    /// </summary>
+    private System.Linq.Expressions.Expression<Func<Booking, bool>> HeldForSomeoneElse(int caregiverId, DateTime now) =>
+        b => b.PreferredCaregiverId != null && b.PreferredCaregiverId != caregiverId && b.PreferredHoldUntil != null && b.PreferredHoldUntil > now
+             && db.Users.Any(u => u.Id == b.PreferredCaregiverId && u.IsVerified && u.Role == UserRole.Caregiver);
+
+    /// <summary>The opposite of <see cref="HeldForSomeoneElse"/>: not held, held for this caregiver, or the hold has lapsed.</summary>
+    private System.Linq.Expressions.Expression<Func<Booking, bool>> OpenTo(int caregiverId, DateTime now) =>
+        b => b.PreferredCaregiverId == null || b.PreferredCaregiverId == caregiverId || b.PreferredHoldUntil == null || b.PreferredHoldUntil <= now
+             || !db.Users.Any(u => u.Id == b.PreferredCaregiverId && u.IsVerified && u.Role == UserRole.Caregiver);
 
     public async Task<Booking> StartAsync(int bookingId, int caregiverId)
     {

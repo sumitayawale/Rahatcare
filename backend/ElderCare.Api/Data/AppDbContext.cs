@@ -22,6 +22,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Medicine> Medicines => Set<Medicine>();                                 // CR-030
     public DbSet<MedicineDose> MedicineDoses => Set<MedicineDose>();                     // CR-030
     public DbSet<ArrivalPhoto> ArrivalPhotos => Set<ArrivalPhoto>();                     // CR-031
+    public DbSet<FavouriteCaregiver> FavouriteCaregivers => Set<FavouriteCaregiver>();   // CR-032
 
     /// <summary>
     /// CR-006: all times are stored as UTC. SQLite keeps no DateTimeKind, so values read back are marked Utc
@@ -126,6 +127,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<ArrivalPhoto>().HasOne<Booking>().WithMany().HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Cascade);
         b.Entity<ArrivalPhoto>().Property(x => x.ContentType).HasMaxLength(20);
         b.Entity<ArrivalPhoto>().HasIndex(x => x.CreatedAt);
+        // CR-032
+        b.Entity<User>().Property(u => u.Gender).HasConversion<string>().HasMaxLength(16);
+        b.Entity<Booking>().HasOne(x => x.PreferredCaregiver).WithMany().HasForeignKey(x => x.PreferredCaregiverId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<FavouriteCaregiver>().HasIndex(x => new { x.ElderId, x.CaregiverId }).IsUnique();
+        b.Entity<FavouriteCaregiver>().HasOne<User>().WithMany().HasForeignKey(x => x.ElderId).OnDelete(DeleteBehavior.Cascade);
+        b.Entity<FavouriteCaregiver>().HasOne(x => x.Caregiver).WithMany().HasForeignKey(x => x.CaregiverId).OnDelete(DeleteBehavior.Cascade);
         b.Entity<User>().Property(u => u.Role).HasConversion<string>();
         b.Entity<ServiceOffering>().Property(s => s.Category).HasConversion<string>();
         b.Entity<ServiceOffering>().Property(s => s.PriceInr).HasConversion<double>();

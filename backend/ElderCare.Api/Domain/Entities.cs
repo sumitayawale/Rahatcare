@@ -3,7 +3,10 @@ namespace ElderCare.Api.Domain;
 /// <summary>CR-019: Family = relative who arranges care for managed elders (e.g. a child in the UAE for a parent in India).</summary>
 public enum UserRole { Elder, Caregiver, Admin, Family }
 
-public enum ServiceCategory { Bathing, Nursing, HelpingHand }
+public enum ServiceCategory { Bathing, Nursing, HelpingHand, Physiotherapy } // CR-033: + Physiotherapy (its own skill)
+
+/// <summary>CR-032: a caregiver's gender, asked at sign-up; used only to match "women caregivers only" visits.</summary>
+public enum CaregiverGender { PreferNotToSay, Female, Male }
 
 /// <summary>CR-018: launch markets.</summary>
 public enum Country { India, UAE }
@@ -29,6 +32,10 @@ public class User
     public string Skills { get; set; } = "";          // comma separated ServiceCategory names
     public string Bio { get; set; } = "";
     public bool IsVerified { get; set; }
+    /// <summary>CR-032: personal data — shown to the caregiver themselves and admins, used for matching; never listed to elders.</summary>
+    public CaregiverGender Gender { get; set; } = CaregiverGender.PreferNotToSay;
+    /// <summary>CR-032 (elders): pre-ticks "Women caregivers only" on new bookings.</summary>
+    public bool PrefersWomenCaregivers { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     /// <summary>
     /// CR-011: copied into every access token; changing it makes all of the user's existing access tokens invalid
@@ -103,6 +110,13 @@ public class Booking
     public int? BookedByUserId { get; set; }
     public bool CoveredByPlan { get; set; }
     public int? PlanSubscriptionId { get; set; }
+
+    // CR-032: only caregivers who chose Female may see / accept a women-only visit. A preferred caregiver (one who
+    // visited this elder before) has the job to themselves until PreferredHoldUntil; then it opens to all eligible caregivers.
+    public bool WomenOnly { get; set; }
+    public int? PreferredCaregiverId { get; set; }
+    public User? PreferredCaregiver { get; set; }
+    public DateTime? PreferredHoldUntil { get; set; }
 
     // CR-031: "I've arrived" by the assigned caregiver. The selfie is stored in ArrivalPhotos (never on this row);
     // the location is optional (browser geolocation) and admin-only. Photo and location are deleted after 30 days.

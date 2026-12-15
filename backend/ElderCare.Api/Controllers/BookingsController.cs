@@ -28,7 +28,7 @@ public class BookingsController(BookingService bookings, PayoutSettings payouts)
     /// <summary>Verified caregivers only: open requests with a reduced view (no phone, full address or notes).</summary>
     [Authorize(Roles = "Caregiver"), HttpGet("open")]
     public Task<IActionResult> Open() =>
-        Run(async () => (await bookings.OpenForCaregiverAsync(CurrentUserId)).Select(b => b.ToOpenJobDto()).ToList());
+        Run(async () => (await bookings.OpenForCaregiverAsync(CurrentUserId)).Select(b => b.ToOpenJobDto(CurrentUserId)).ToList());
 
     /// <summary>CR-019 review: the caregiver's share of their completed visits (plan visits included), per currency.</summary>
     [Authorize(Roles = "Caregiver"), HttpGet("earnings")]

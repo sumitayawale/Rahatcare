@@ -231,3 +231,5 @@ public record VisitPreferencesDto(bool WomenCaregiversOnly);
 public record VisitPreferencesRequest([Required] bool? WomenCaregiversOnly);
 
 public record SetGenderRequest([Required] CaregiverGender? Gender);
+
+public record FavouriteRequest([Required] bool? Favourite);

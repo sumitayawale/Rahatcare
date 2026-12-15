@@ -63,12 +63,14 @@ public class DemoModeTests(DemoApiFactory factory) : IClassFixture<DemoApiFactor
     [InlineData("Attendant 12-Hour Shift", 720, 899, 450)]
     [InlineData("12-Hour Nursing Shift", 720, 1499, 1200)]
     [InlineData("Companion Walk & Chat", 60, 349, 59)]
+    [InlineData("Physiotherapy Session at Home", 45, 799, 249)]          // CR-033
+    [InlineData("Home-Cooked Meals (cook visits, 2 hours)", 120, 499, 119)] // CR-033
     [InlineData("Errands & Groceries", 90, 399, 79)]
     [InlineData("Doctor Visit Escort", 180, 899, 199)]
     public async Task Catalogue_HasSumitsApprovedPrices(string name, int minutes, int inr, int aed)
     {
         var list = JsonDocument.Parse(await factory.Browser().GetStringAsync("/api/services")).RootElement;
-        Assert.Equal(9, list.GetArrayLength());
+        Assert.Equal(11, list.GetArrayLength()); // 9 launch services + CR-033 physiotherapy and meals
         var s = list.EnumerateArray().Single(x => x.GetProperty("name").GetString() == name);
         Assert.Equal(minutes, s.GetProperty("durationMinutes").GetInt32());
         var prices = s.GetProperty("prices").EnumerateArray().ToDictionary(p => p.GetProperty("currency").GetString()!, p => p.GetProperty("amount").GetDecimal());
@@ -106,7 +108,7 @@ public class CatalogueWithoutDemoTests(ApiFactory factory) : IClassFixture<ApiFa
     {
         Assert.False(JsonDocument.Parse(await factory.Browser().GetStringAsync("/api/config")).RootElement.GetProperty("demoMode").GetBoolean());
         var list = JsonDocument.Parse(await factory.Browser().GetStringAsync("/api/services")).RootElement.EnumerateArray().ToList();
-        Assert.Equal(9, list.Count);
+        Assert.Equal(11, list.Count); // 9 launch services + CR-033 physiotherapy and meals
         Assert.All(list, s => Assert.Equal(new[] { "INR", "AED" },
             s.GetProperty("prices").EnumerateArray().Select(p => p.GetProperty("currency").GetString()).ToArray()));
         Assert.All(list, s => Assert.All(s.GetProperty("prices").EnumerateArray(), p => Assert.True(p.GetProperty("amount").GetDecimal() > 0)));

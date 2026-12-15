@@ -4,6 +4,7 @@ import { api, BLOOD_GROUPS, firstName } from '../api'
 import Alert from '../components/Alert'
 import MedicalIdView from '../components/MedicalIdView'
 import MedicineEditor from '../components/MedicineEditor'
+import VisitPreferences from '../components/VisitPreferences'
 
 const EMPTY = { bloodGroup: 'Unknown', allergies: '', conditions: '', medicines: '', doctorName: '', doctorPhone: '',
   insuranceProvider: '', insurancePolicyNumber: '', notes: '' }
@@ -64,6 +65,12 @@ export default function SafetyPage() {
           <input type="time" required value={settings.deadline} onChange={e => setSettings({ ...settings, deadline: e.target.value })} /></label>
         <button className="btn btn-lg">Save check-in settings</button>
       </form>
+
+      {/* CR-032 */}
+      <section className="card" style={{ marginTop: '1.5rem' }} aria-labelledby="prefs-title">
+        <h2 id="prefs-title" style={{ marginTop: 0 }}>Visit preferences</h2>
+        <VisitPreferences base={base} who={id ? who : 'you'} />
+      </section>
 
       {/* CR-030: structured medicines with times, used for the daily reminders */}
       <section className="card" style={{ marginTop: '1.5rem' }} aria-labelledby="medicines-title">

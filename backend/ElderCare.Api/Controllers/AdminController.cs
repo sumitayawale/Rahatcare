@@ -62,6 +62,21 @@ public class AdminController(AppDbContext db, BookingService bookings, CarePlanS
             return new CaregiverVerificationDto(r.Caregiver.ToDto(), r.ReturnedToOpen, r.InProgress);
         });
 
+    /// <summary>
+    /// CR-032: set a caregiver's gender (existing caregivers start as "Prefer not to say"). There is no caregiver profile
+    /// page yet, so the team updates it when a caregiver asks.
+    /// </summary>
+    [HttpPut("caregivers/{id:int}/gender")]
+    public async Task<IActionResult> SetGender(int id, SetGenderRequest req)
+    {
+        var u = await db.Users.FirstOrDefaultAsync(x => x.Id == id && x.Role == UserRole.Caregiver);
+        if (u is null) return Problem(detail: "Caregiver not found", statusCode: 404);
+        if (req.Gender is not { } g || !Enum.IsDefined(g)) return Problem(detail: "Please choose Female, Male or Prefer not to say", statusCode: 400);
+        u.Gender = g;
+        await db.SaveChangesAsync();
+        return Ok(u.ToDto());
+    }
+
     // ---------- CR-019: care plan subscriptions ----------
 
     /// <summary>List plan subscriptions, e.g. ?status=Pending for plans waiting for payment / activation.</summary>

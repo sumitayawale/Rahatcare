@@ -71,8 +71,11 @@ export async function api(path, { method = 'GET', body, quiet401 = false } = {})
   return data
 }
 
-export const CATEGORY_LABEL = { Bathing: 'Bathing', Nursing: 'Nursing', HelpingHand: 'Helping Hand' }
-export const CATEGORY_ICON = { Bathing: '🛁', Nursing: '🩺', HelpingHand: '🤝' }
+// CR-033: + Physiotherapy (its own caregiver skill)
+export const CATEGORY_LABEL = { Bathing: 'Bathing', Nursing: 'Nursing', HelpingHand: 'Helping Hand', Physiotherapy: 'Physiotherapy' }
+export const CATEGORY_ICON = { Bathing: '🛁', Nursing: '🩺', HelpingHand: '🤝', Physiotherapy: '🦵' }
+// CR-032: caregiver gender (asked at sign-up, used only for "women caregivers only" visits)
+export const GENDERS = { Female: 'Female', Male: 'Male', PreferNotToSay: 'Prefer not to say' }
 
 // ---------- CR-024: times in the visit's (elder's) local time, never the browser's ----------
 // One place for the country -> time zone mapping on the frontend (the backend's is CareCalendar, CR-014; same labels).

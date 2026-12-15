@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, CALLBACK_REASONS, CATEGORY_LABEL, dayLabel, formatDate, timeOnly, money, paidUntil } from '../api'
+import { api, CALLBACK_REASONS, CATEGORY_LABEL, GENDERS, dayLabel, formatDate, timeOnly, money, paidUntil } from '../api'
 import Alert from '../components/Alert'
 import StatusBadge from '../components/StatusBadge'
 import MedicalIdView from '../components/MedicalIdView'
@@ -28,6 +28,11 @@ export default function AdminDashboard() {
 
   const [notice, setNotice] = useState('')
   const post = async path => { try { await api(path, { method: 'POST' }); await load() } catch (e) { setError(e.message) } }
+
+  const setGender = async (c, gender) => {
+    setError(''); setNotice('')
+    try { await api(`/admin/caregivers/${c.id}/gender`, { method: 'PUT', body: { gender } }); await load() } catch (e) { setError(e.message) }
+  }
 
   // CR-004: revoking returns the caregiver's accepted jobs to the open list; visits already in progress need follow-up.
   const setVerified = async (c, verified) => {
@@ -197,13 +202,16 @@ export default function AdminDashboard() {
       <h2>Caregivers</h2>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Name</th><th>Phone</th><th>Skills</th><th>About</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th>Phone</th><th>Skills</th><th>Gender</th><th>About</th><th>Status</th><th></th></tr></thead>
           <tbody>
             {caregivers.map(c => (
               <tr key={c.id}>
                 <td>{c.fullName}<br /><small className="muted">{c.email}</small></td>
                 <td>{c.phone}</td>
                 <td>{c.skills.map(s => CATEGORY_LABEL[s]).join(', ')}</td>
+                {/* CR-032: no caregiver profile page yet, so the team updates it here */}
+                <td><select aria-label={`Gender of ${c.fullName}`} value={c.gender ?? 'PreferNotToSay'} onChange={e => setGender(c, e.target.value)}>
+                  {Object.entries(GENDERS).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></td>
                 <td className="muted">{c.bio}</td>
                 <td>{c.isVerified ? '✅ Verified' : '⏳ Pending'}</td>
                 <td>

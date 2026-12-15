@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth, homeFor } from '../auth'
-import { CATEGORY_LABEL, COUNTRIES } from '../api'
+import { CATEGORY_LABEL, COUNTRIES, GENDERS } from '../api'
 import Alert from '../components/Alert'
 
 export default function Register() {
@@ -11,7 +11,7 @@ export default function Register() {
   const [form, setForm] = useState({
     role: ['Caregiver', 'Family'].includes(params.get('role')) ? params.get('role') : 'Elder',
     country: 'India',
-    fullName: '', email: '', phone: '', password: '', addressLine: '', locality: '', city: '', pincode: '', emergencyContact: '', skills: [], bio: '',
+    fullName: '', email: '', phone: '', password: '', addressLine: '', locality: '', city: '', pincode: '', emergencyContact: '', skills: [], bio: '', gender: '',
   })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -24,11 +24,13 @@ export default function Register() {
   const submit = async e => {
     e.preventDefault()
     if (isCaregiver && form.skills.length === 0) return setError('Please pick at least one service you can provide.')
+    if (isCaregiver && !form.gender) return setError('Please choose Female, Male or Prefer not to say.')
     setBusy(true); setError('')
     // CR-018: the UAE has no PIN codes, so none is sent for UAE addresses.
     const body = isFamily
       ? { ...form, addressLine: '', locality: '', city: '', pincode: '', emergencyContact: '' }
       : { ...form, pincode: isIndia ? form.pincode : '' }
+    body.gender = isCaregiver ? form.gender : null // CR-032: caregivers only
     try { navigate(homeFor((await register(body)).role)) }
     catch (err) { setError(err.message) }
     finally { setBusy(false) }
@@ -86,6 +88,15 @@ export default function Register() {
             {Object.entries(CATEGORY_LABEL).map(([key, label]) => (
               <label key={key} className="check"><input type="checkbox" checked={form.skills.includes(key)} onChange={() => toggleSkill(key)} /> {label}</label>
             ))}
+          </fieldset>
+          {/* CR-032: used only to match visits where the elder asked for women caregivers */}
+          <fieldset>
+            <legend>Gender</legend>
+            {Object.entries(GENDERS).map(([value, label]) => (
+              <label key={value} className="check"><input type="radio" name="gender" required value={value} checked={form.gender === value}
+                onChange={() => setForm({ ...form, gender: value })} /> {label}</label>
+            ))}
+            <p className="muted">Some elders ask for women caregivers only. Only our team sees this.</p>
           </fieldset>
           <label>About you (experience, certifications)<textarea rows={3} value={form.bio} onChange={set('bio')} /></label>
           <p className="muted">Our team verifies every caregiver before they can accept jobs.</p>

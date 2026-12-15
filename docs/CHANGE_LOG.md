@@ -235,3 +235,12 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 2. CR-027: a caregiver can confirm "is OK" only while the visit is InProgress (button shown only then).
 3. CR-029: simultaneous first saves of a Medical ID must not fail (update the existing row or retry).
 4. CR-027: after the team marks "Called — all fine", the family card shows "Our team called — all fine".
+
+#### Reviewer findings on batch B (CR-030, CR-031) — Sumit's decisions, 15 Dec 2026 (all approved)
+1. CR-030: missed doses from the previous local day are also listed for the team and family (late-evening doses must not be lost at midnight).
+2. CR-031: arrival selfie visible to the managing family, admin **and the elder themselves**; **not** to the caregiver who took it.
+3. CR-030: editing a medicine's times keeps its earlier history (new times apply from the change onwards).
+4. CR-030: switching a medicine back on counts only from the re-activation day.
+5. CR-030: a dose can be marked taken from 1 hour before its time.
+6. CR-031: the server strips hidden photo metadata (EXIF etc.) too, not only the browser.
+7. CR-031: the selfie loads after renewing an expired login (and respects the API base URL).

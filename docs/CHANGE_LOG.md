@@ -244,3 +244,6 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 5. CR-030: a dose can be marked taken from 1 hour before its time.
 6. CR-031: the server strips hidden photo metadata (EXIF etc.) too, not only the browser.
 7. CR-031: the selfie loads after renewing an expired login (and respects the API base URL).
+
+#### Batch B re-review — Sumit's decision, 15 Dec 2026 (approved)
+- CR-031 fix 6 completed: the server-side photo cleaner must also handle metadata after the first scan (progressive JPEG) and drop anything after the first end-of-image marker (appended images: HDR gain maps, multi-picture / motion photos); PNG keeps only an allow-list of chunks.

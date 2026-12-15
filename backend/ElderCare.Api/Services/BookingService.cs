@@ -168,11 +168,22 @@ public class BookingService(AppDbContext db, TimeProvider clock, BookingSettings
         var rows = await db.Bookings
             .Where(x => x.Id == bookingId && x.Status == BookingStatus.Requested && x.CaregiverId == null)
             .Where(IsVerifiedCaregiver(caregiverId))
-            .Where(OpenTo(caregiverId, now)) // CR-032: re-checked in the same UPDATE
+            // CR-032 (batch C review): hold and women-only are re-checked in the same UPDATE, so a gender change or a new
+            // hold landing after the checks above can't slip through.
+            .Where(OpenTo(caregiverId, now))
+            .Where(x => !x.WomenOnly || db.Users.Any(u => u.Id == caregiverId && u.Gender == CaregiverGender.Female))
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.CaregiverId, caregiverId).SetProperty(x => x.Status, BookingStatus.Accepted));
         if (rows == 0)
         {
-            await VerifiedCaregiver(caregiverId); // 403 if revoked meanwhile
+            // Work out why from a fresh read: 403 for a rule that excludes this caregiver, 409 if someone else got it.
+            var me = await VerifiedCaregiver(caregiverId); // 403 if revoked meanwhile
+            var fresh = await db.Bookings.AsNoTracking().FirstAsync(x => x.Id == bookingId);
+            if (fresh.Status == BookingStatus.Requested && fresh.CaregiverId == null)
+            {
+                if (fresh.WomenOnly && me.Gender != CaregiverGender.Female) throw new BookingException("This visit is for women caregivers only", 403);
+                if (await db.Bookings.Where(x => x.Id == bookingId).AnyAsync(HeldForSomeoneElse(caregiverId, now)))
+                    throw new BookingException("This visit is offered first to the caregiver the elder asked for. Please check again later.", 403);
+            }
             throw new BookingException(AlreadyAccepted, 409);
         }
         return await GetAsync(bookingId);

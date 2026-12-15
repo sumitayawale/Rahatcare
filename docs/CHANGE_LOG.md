@@ -217,10 +217,10 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 - Status: **Approved by Sumit on 14 Dec 2026** → In progress (batch B) · Effort: M
 
 ### CR-032 — Same caregiver again, and women-only option
-- Status: **Approved by Sumit on 14 Dec 2026** → Queued (batch C) · Effort: S
+- Status: **Approved by Sumit on 14 Dec 2026** → In progress (batch C) · Effort: S
 
 ### CR-033 — New services: physiotherapy and meals
-- Status: **Approved by Sumit on 14 Dec 2026** → Queued (batch C; prices to be confirmed by Sumit) · Effort: S
+- Status: **Approved by Sumit on 14 Dec 2026** → In progress (batch C) · Effort: S
 
 #### Sumit's decisions for batches B and C, 14 Dec 2026 (approved)
 1. CR-033 Physiotherapy (home session, 45 min): **₹799 / AED 249**, its own caregiver skill so only physiotherapists get these jobs.

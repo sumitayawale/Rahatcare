@@ -420,10 +420,6 @@ namespace ElderCare.Api.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("DeactivatedOn")
-                        .HasMaxLength(10)
-                        .HasColumnType("TEXT");
-
                     b.Property<string>("Dose")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -514,6 +510,33 @@ namespace ElderCare.Api.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("MedicineDoses");
+                });
+
+            modelBuilder.Entity("ElderCare.Api.Domain.MedicineSchedule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("EffectiveFrom")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("MedicineId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Times")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MedicineId", "EffectiveFrom");
+
+                    b.ToTable("MedicineSchedules");
                 });
 
             modelBuilder.Entity("ElderCare.Api.Domain.MissedCheckInResolution", b =>
@@ -1008,6 +1031,15 @@ namespace ElderCare.Api.Data.Migrations
                     b.Navigation("Medicine");
                 });
 
+            modelBuilder.Entity("ElderCare.Api.Domain.MedicineSchedule", b =>
+                {
+                    b.HasOne("ElderCare.Api.Domain.Medicine", null)
+                        .WithMany("Schedules")
+                        .HasForeignKey("MedicineId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ElderCare.Api.Domain.MissedCheckInResolution", b =>
                 {
                     b.HasOne("ElderCare.Api.Domain.User", null)
@@ -1097,6 +1129,11 @@ namespace ElderCare.Api.Data.Migrations
             modelBuilder.Entity("ElderCare.Api.Domain.CarePlan", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("ElderCare.Api.Domain.Medicine", b =>
+                {
+                    b.Navigation("Schedules");
                 });
 #pragma warning restore 612, 618
         }

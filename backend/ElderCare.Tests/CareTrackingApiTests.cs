@@ -13,7 +13,7 @@ public class CareTrackingApiTests(FamilyApiFactory factory) : IClassFixture<Fami
 {
     private DateTime Now => factory.FakeClock.Now.UtcDateTime;
     private static JsonElement Parse(string s) => JsonDocument.Parse(s).RootElement;
-    private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0, 16, 74, 70, 73, 70];
+    private static readonly byte[] Jpeg = TestImages.Jpeg();
     private const string Medicine = """{"name":"Metformin","dose":"1 tablet 500 mg","times":["08:00","20:00"],"withFood":"AfterFood"}""";
 
     private async Task<(HttpClient Client, int Id)> Register(string role)
@@ -142,7 +142,7 @@ public class CareTrackingApiTests(FamilyApiFactory factory) : IClassFixture<Fami
         Assert.Equal("nosniff", photo.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Equal(Jpeg, await photo.Content.ReadAsByteArrayAsync());
         Assert.Equal(HttpStatusCode.OK, await Status(admin.GetAsync($"/api/bookings/{bookingId}/arrival-photo")));
-        Assert.Equal(HttpStatusCode.OK, await Status(cg.GetAsync($"/api/bookings/{bookingId}/arrival-photo")));
+        Assert.Equal(HttpStatusCode.Forbidden, await Status(cg.GetAsync($"/api/bookings/{bookingId}/arrival-photo"))); // not the caregiver
         Assert.Equal(HttpStatusCode.Forbidden, await Status(other.GetAsync($"/api/bookings/{bookingId}/arrival-photo")));
         Assert.Equal(HttpStatusCode.Forbidden, await Status(otherCg.GetAsync($"/api/bookings/{bookingId}/arrival-photo")));
 
@@ -155,7 +155,7 @@ public class CareTrackingApiTests(FamilyApiFactory factory) : IClassFixture<Fami
     }
 
     [Fact]
-    public async Task Arrival_ElderWithLoginCannotSeeTheSelfie()
+    public async Task Arrival_ElderWithLoginCanSeeTheSelfie()
     {
         var (elder, _) = await Register("Elder");
         var cg = await VerifiedCaregiver();
@@ -164,7 +164,7 @@ public class CareTrackingApiTests(FamilyApiFactory factory) : IClassFixture<Fami
         await cg.PostAsync($"/api/bookings/{bookingId}/accept", null);
         factory.FakeClock.Advance(TimeSpan.FromMinutes(15));
         Assert.Equal(HttpStatusCode.OK, await Status(cg.PostAsync($"/api/bookings/{bookingId}/arrive", PhotoForm(Jpeg))));
-        Assert.Equal(HttpStatusCode.Forbidden, await Status(elder.GetAsync($"/api/bookings/{bookingId}/arrival-photo")));
+        Assert.Equal(HttpStatusCode.OK, await Status(elder.GetAsync($"/api/bookings/{bookingId}/arrival-photo")));
         var mine = Parse(await elder.GetStringAsync("/api/bookings/mine")).EnumerateArray().Single(b => b.GetProperty("id").GetInt32() == bookingId);
         Assert.Equal(JsonValueKind.String, mine.GetProperty("arrivedAt").ValueKind); // but sees that the caregiver arrived
     }

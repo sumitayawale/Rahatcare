@@ -31,7 +31,7 @@ public class CareTrackingController(MedicineService medicines, FamilyService fam
     /// <summary>"I took it".</summary>
     [Authorize(Roles = "Elder"), HttpPost("medicines/{id:int}/taken")]
     public Task<IActionResult> ITookIt(int id, MarkDoseRequest req) =>
-        Run(() => medicines.MarkTakenAsync(CurrentUserId, id, req.Time, CurrentUserId, UserRole.Elder));
+        Run(() => medicines.MarkTakenAsync(CurrentUserId, id, req.Time, CurrentUserId, UserRole.Elder, req.Date));
 
     [Authorize(Roles = "Elder"), HttpGet("medicines/adherence")]
     public Task<IActionResult> MyAdherence() => Run(() => medicines.AdherenceAsync(CurrentUserId));
@@ -57,7 +57,7 @@ public class CareTrackingController(MedicineService medicines, FamilyService fam
     /// <summary>"Mum took it" (after a call).</summary>
     [Authorize(Roles = "Family"), HttpPost("family/elders/{elderId:int}/medicines/{id:int}/taken")]
     public Task<IActionResult> ParentTookIt(int elderId, int id, MarkDoseRequest req) =>
-        Run(async () => await medicines.MarkTakenAsync(await ParentAsync(elderId), id, req.Time, CurrentUserId, UserRole.Family));
+        Run(async () => await medicines.MarkTakenAsync(await ParentAsync(elderId), id, req.Time, CurrentUserId, UserRole.Family, req.Date));
 
     [Authorize(Roles = "Family"), HttpGet("family/elders/{elderId:int}/medicines/adherence")]
     public Task<IActionResult> ParentAdherence(int elderId) => Run(async () => await medicines.AdherenceAsync(await ParentAsync(elderId)));
@@ -72,7 +72,7 @@ public class CareTrackingController(MedicineService medicines, FamilyService fam
     [Authorize(Roles = "Caregiver"), HttpPost("bookings/{bookingId:int}/medicines/{id:int}/taken")]
     public Task<IActionResult> Given(int bookingId, int id, MarkDoseRequest req) =>
         Run(async () => await medicines.MarkTakenAsync(await medicines.ElderOfTodaysVisitAsync(bookingId, CurrentUserId), id, req.Time,
-            CurrentUserId, UserRole.Caregiver));
+            CurrentUserId, UserRole.Caregiver)); // caregivers mark only today's doses during the visit
 
     // ---------- CR-030: admin ----------
 

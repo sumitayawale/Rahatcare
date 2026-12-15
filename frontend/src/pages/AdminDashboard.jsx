@@ -3,6 +3,7 @@ import { api, CALLBACK_REASONS, CATEGORY_LABEL, GENDERS, dayLabel, formatDate, t
 import Alert from '../components/Alert'
 import StatusBadge from '../components/StatusBadge'
 import MedicalIdView from '../components/MedicalIdView'
+import ArrivalPhoto from '../components/ArrivalPhoto'
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState(null)
@@ -112,13 +113,13 @@ export default function AdminDashboard() {
 
       {/* CR-027: worked out when this page loads (no background job); refreshed every 15 s */}
       {/* CR-030: worked out on each refresh, like missed check-ins */}
-      <h2>💊 Missed medicines today</h2>
+      <h2>💊 Missed medicines (today and yesterday)</h2>
       {missedDoses.length === 0 ? <p className="muted">No missed doses today.</p> : (
         <div className="list">
           {missedDoses.map(m => (
             <div key={m.elderId} className="card sos-alert">
               <p><b>{m.elderName}</b> · <a href={`tel:${m.elderPhone}`}>📞 {m.elderPhone}</a></p>
-              <p>Missed: {m.missed.map(d => `${d.name} at ${timeOnly(d.dueAt, m.country)}`).join(', ')}</p>
+              <p>Missed: {m.missed.map(d => `${d.name} at ${timeOnly(d.dueAt, m.country)}${dayLabel(d.localDate, m.country) === 'today' ? '' : ` (${dayLabel(d.localDate, m.country)})`}`).join(', ')}</p>
               {m.familyName && <p>Family: <b>{m.familyName}</b> · <a href={`tel:${m.familyPhone}`}>📞 {m.familyPhone}</a></p>}
             </div>
           ))}
@@ -240,7 +241,7 @@ export default function AdminDashboard() {
                 <td>{b.caregiverName ?? (b.cancelledCaregiverName ? `${b.cancelledCaregiverName} (was assigned)` : '—')}
                   {/* CR-031: arrival, selfie and (admin-only) location */}
                   {b.arrivedAt && <><br /><small>Arrived {timeOnly(b.arrivedAt, b.country)}
-                    {b.hasArrivalPhoto && <> · <a href={`/api/bookings/${b.id}/arrival-photo`} target="_blank" rel="noopener noreferrer">photo</a></>}
+                    {b.hasArrivalPhoto && <> · <details style={{ display: 'inline' }}><summary>photo</summary><ArrivalPhoto bookingId={b.id} alt="Caregiver on arrival" /></details></>}
                     {b.arrivalLocation && <> · 📍 {b.arrivalLocation.latitude.toFixed(5)}, {b.arrivalLocation.longitude.toFixed(5)}
                       {b.arrivalLocation.accuracyMeters != null && ` (±${Math.round(b.arrivalLocation.accuracyMeters)} m)`}</>}</small></>}</td>
                 <td>{formatDate(b.scheduledAt, b.country)}</td>

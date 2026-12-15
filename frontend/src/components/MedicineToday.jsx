@@ -19,12 +19,12 @@ export default function MedicineToday({ base, mode = 'elder', compact = false, o
 
   const mark = async d => {
     setBusy(true); setError('')
-    try { setT(await api(`${base}/${d.medicineId}/taken`, { method: 'POST', body: { time: d.time } })); onChange?.() }
+    try { setT(await api(`${base}/${d.medicineId}/taken`, { method: 'POST', body: { time: d.time, date: d.localDate || null } })); onChange?.() }
     catch (e) { setError(e.message) } finally { setBusy(false) }
   }
 
   if (!t) return <Alert>{error}</Alert>
-  if (t.doses.length === 0) return compact ? null : <p className="muted">No medicines scheduled today.</p>
+  if (t.doses.length === 0 && !(t.missedYesterday?.length)) return compact ? null : <p className="muted">No medicines scheduled today.</p>
   const label = d => (mode === 'caregiver' ? `✓ Given: ${d.name}` : mode === 'family' ? `✓ ${firstName(t.elderName)} took ${d.name}` : `✓ I took ${d.name}`)
   const due = t.doses.filter(d => d.status === 'Due' || (mode !== 'elder' && d.status === 'Missed'))
   const missed = t.doses.filter(d => d.status === 'Missed')
@@ -41,6 +41,14 @@ export default function MedicineToday({ base, mode = 'elder', compact = false, o
       ))}
       {mode === 'elder' && missed.length > 0 && <p className="alert-missed">You may have missed: {missed.map(d => `${d.name} (${d.time})`).join(', ')}. Tap below if you took it.</p>}
       {mode === 'elder' && missed.map(d => <button key={`m-${d.medicineId}-${d.time}`} className="btn btn-ghost" onClick={() => mark(d)} disabled={busy}>I took {d.name} ({d.time})</button>)}
+      {/* Batch B review: yesterday's misses (e.g. a late-evening dose) are not lost at midnight */}
+      {mode !== 'caregiver' && (t.missedYesterday ?? []).map(d => (
+        <div key={`y-${d.medicineId}-${d.time}`} className="dose-due dose-missed">
+          <p><b>⚠️ Missed yesterday: {d.name}</b> {d.dose && `· ${d.dose}`} · {timeWithZone(d.time, t.country)}</p>
+          <button className="btn btn-ghost" onClick={() => mark(d)} disabled={busy}>
+            {mode === 'family' ? `${firstName(t.elderName)} took it yesterday` : 'I took it yesterday'}</button>
+        </div>
+      ))}
       {next && next.status === 'Upcoming' && <p>Next medicine: <b>{next.name}</b>{next.dose && ` ${next.dose}`} at {timeWithZone(next.time, t.country)}</p>}
       {!compact && (
         <ul className="dose-list">

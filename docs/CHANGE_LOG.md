@@ -244,3 +244,7 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 5. CR-030: a dose can be marked taken from 1 hour before its time.
 6. CR-031: the server strips hidden photo metadata (EXIF etc.) too, not only the browser.
 7. CR-031: the selfie loads after renewing an expired login (and respects the API base URL).
+
+#### Batch C review — Sumit's decisions, 15 Dec 2026 (approved)
+- CR-032: **keep** "⭐ <first name> asked for you" on the open job, shown only to the preferred caregiver (who has completed a visit for this elder). Approved exception to CR-002's "no elder name in open jobs".
+- CR-032: the women-only check moves inside the atomic accept update.

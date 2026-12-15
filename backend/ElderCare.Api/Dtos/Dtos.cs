@@ -76,7 +76,8 @@ public record SosRequest([StringLength(300)] string? Message);
 /// <remarks>CR-019: RaisedBy* are set when a family member raised the alert for a managed elder.</remarks>
 public record SosDto(int Id, int ElderId, string ElderName, string ElderPhone, string Address, string EmergencyContact,
     string Message, bool Resolved, DateTime CreatedAt, string? RaisedByName, string? RaisedByPhone,
-    string ElderCountry); // CR-024: the elder's country, for showing the time in their zone
+    string ElderCountry, // CR-024: the elder's country, for showing the time in their zone
+    MedicalIdDto? MedicalId = null); // CR-029: admin SOS list only
 
 /// <summary>CR-004: verify/revoke result. InProgressBookings need manual follow-up by operations.</summary>
 public record CaregiverVerificationDto(UserDto User, int ReturnedToOpenBookings, int InProgressBookings);
@@ -91,7 +92,8 @@ public record AdminStatsDto(int Elders, int Caregivers, int PendingVerifications
 public record CaregiverEarningsDto(int SharePercent, List<MoneyDto> Earned);
 
 /// <summary>CR-020: public, non-sensitive settings the frontend needs.</summary>
-public record AppConfigDto(bool DemoMode);
+/// <summary>CR-020 demo flag; CR-028 support contact settings (WhatsApp numbers per country, E.164 digits).</summary>
+public record AppConfigDto(bool DemoMode, string CallbackPromise, Dictionary<string, string> WhatsApp);
 
 // ---------- CR-019: family accounts, managed elders, care plans ----------
 
@@ -130,3 +132,46 @@ public record ElderSummaryDto(ManagedElderDto Elder, PlanSubscriptionDto? Plan, 
     DateTime MonthStart, DateTime MonthEnd, List<BookingDto> Visits);
 
 public record FamilySosRequest([StringLength(300)] string? Message);
+
+// ---------- CR-027: daily "I'm OK" check-in ----------
+
+/// <param name="Deadline">Local time "HH:mm" in the elder's zone (<paramref name="Zone"/>).</param>
+/// <param name="Missed">Enabled, the deadline has passed today and nobody has confirmed (and the team hasn't closed it).</param>
+public record CheckInStatusDto(int ElderId, string ElderName, string Country, bool Enabled, string Deadline, string Zone,
+    string LocalDate, bool DoneToday, string? ConfirmedByName, string? ConfirmedByRole, DateTime? ConfirmedAt, bool Missed,
+    List<string> OpenMissedDays,  // batch A review: local dates of misses the team hasn't handled yet (newest first)
+    string? TeamActionToday);     // "CalledAllFine" / "EscalatedToSos" when the team handled today's miss
+
+public record CheckInSettingsRequest(
+    [Required] bool? Enabled,
+    [RegularExpression(@"^([01]\d|2[0-3]):[0-5]\d$", ErrorMessage = "Please give the time as HH:mm, e.g. 11:00")] string? Deadline);
+
+/// <summary>Admin list: an elder who missed today's check-in (contact details to phone them).</summary>
+public record MissedCheckInDto(int ElderId, string ElderName, string ElderPhone, string Address, string EmergencyContact,
+    string Country, string LocalDate, string Deadline, DateTime DeadlineUtc, string? FamilyName, string? FamilyPhone);
+
+// ---------- CR-028: "Please call me" ----------
+
+public record CreateCallbackRequest(CallbackReason? Reason, int? ElderId);
+
+/// <param name="AlreadyOpen">True when the requester already had an open request (no duplicate was created).</param>
+public record CallbackDto(int Id, string Reason, DateTime CreatedAt, DateTime? DoneAt,
+    int RequestedByUserId, string RequestedByName, string RequestedByPhone, string RequestedByRole, string Country,
+    int? ElderId, string? ElderName, bool AlreadyOpen);
+
+// ---------- CR-029: Medical ID (sensitive health data) ----------
+
+/// <param name="UpdatedAt">Null when nothing has been filled in yet.</param>
+public record MedicalIdDto(string BloodGroup, string Allergies, string Conditions, string Medicines, string DoctorName,
+    string DoctorPhone, string InsuranceProvider, string InsurancePolicyNumber, string Notes, DateTime? UpdatedAt);
+
+public record UpsertMedicalIdRequest(
+    BloodGroup? BloodGroup,
+    [StringLength(MedicalLimits.Text)] string? Allergies,
+    [StringLength(MedicalLimits.Text)] string? Conditions,
+    [StringLength(MedicalLimits.Medicines)] string? Medicines,
+    [StringLength(MedicalLimits.Name)] string? DoctorName,
+    [StringLength(MedicalLimits.Phone), Phone] string? DoctorPhone,
+    [StringLength(MedicalLimits.Name)] string? InsuranceProvider,
+    [StringLength(MedicalLimits.Policy)] string? InsurancePolicyNumber,
+    [StringLength(MedicalLimits.Text)] string? Notes);

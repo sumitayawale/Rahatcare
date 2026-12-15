@@ -21,6 +21,10 @@ builder.Services.AddScoped<AuthSessionService>();
 builder.Services.AddScoped<BookingService>();
 builder.Services.AddScoped<FamilyService>();     // CR-019
 builder.Services.AddScoped<CarePlanService>();   // CR-019
+builder.Services.AddScoped<CheckInService>();    // CR-027
+builder.Services.AddScoped<CallbackService>();   // CR-028
+builder.Services.AddScoped<MedicalIdService>();  // CR-029
+builder.Services.AddSingleton(SupportSettings.From(builder.Configuration)); // CR-028: validated at startup
 builder.Services.AddSingleton(PayoutSettings.From(builder.Configuration)); // CR-019 review: caregiver share
 
 builder.Services.AddDbContext<AppDbContext>(o =>
@@ -175,7 +179,8 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapControllers();
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
-app.MapGet("/api/config", (IConfiguration config) => new ElderCare.Api.Dtos.AppConfigDto(config.GetValue("Demo:Enabled", false)));
+app.MapGet("/api/config", (IConfiguration config, SupportSettings support) =>
+    new ElderCare.Api.Dtos.AppConfigDto(config.GetValue("Demo:Enabled", false), support.CallbackPromise, support.WhatsApp));
 if (File.Exists(Path.Combine(app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot"), "index.html")))
     // "nonfile": requests for real files (/assets/*.js, /favicon.svg) are left to the static file middleware.
     app.MapFallbackToFile("{*path:regex(^(?!api(/|$)).*$):nonfile}", "index.html");

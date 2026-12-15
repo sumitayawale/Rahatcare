@@ -15,6 +15,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<CarePlan> CarePlans => Set<CarePlan>();
     public DbSet<CarePlanItem> CarePlanItems => Set<CarePlanItem>();
     public DbSet<PlanSubscription> PlanSubscriptions => Set<PlanSubscription>();
+    public DbSet<CheckIn> CheckIns => Set<CheckIn>();                                    // CR-027
+    public DbSet<MissedCheckInResolution> MissedCheckInResolutions => Set<MissedCheckInResolution>(); // CR-027
+    public DbSet<CallbackRequest> CallbackRequests => Set<CallbackRequest>();            // CR-028
+    public DbSet<MedicalInfo> MedicalInfos => Set<MedicalInfo>();                        // CR-029
 
     /// <summary>
     /// CR-006: all times are stored as UTC. SQLite keeps no DateTimeKind, so values read back are marked Utc
@@ -65,6 +69,36 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<User>().Property(u => u.SecurityStamp).HasMaxLength(64); // CR-011
         b.Entity<RefreshToken>().Property(t => t.SecurityStamp).HasMaxLength(64); // CR-011 review
         b.Entity<Booking>().Property(x => x.CancelledCaregiverName).HasMaxLength(100); // CR-016
+        // CR-027
+        b.Entity<CheckIn>().Property(x => x.LocalDate).HasMaxLength(10);
+        b.Entity<CheckIn>().Property(x => x.ConfirmedByRole).HasConversion<string>().HasMaxLength(10);
+        b.Entity<CheckIn>().HasIndex(x => new { x.ElderId, x.LocalDate }).IsUnique(); // once per local day
+        b.Entity<CheckIn>().HasOne(x => x.Elder).WithMany().HasForeignKey(x => x.ElderId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<CheckIn>().HasOne(x => x.ConfirmedBy).WithMany().HasForeignKey(x => x.ConfirmedByUserId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MissedCheckInResolution>().Property(x => x.LocalDate).HasMaxLength(10);
+        b.Entity<MissedCheckInResolution>().Property(x => x.Action).HasConversion<string>().HasMaxLength(20);
+        b.Entity<MissedCheckInResolution>().HasIndex(x => new { x.ElderId, x.LocalDate }).IsUnique();
+        b.Entity<MissedCheckInResolution>().HasOne<User>().WithMany().HasForeignKey(x => x.ElderId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MissedCheckInResolution>().HasOne<User>().WithMany().HasForeignKey(x => x.ByUserId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MissedCheckInResolution>().HasOne<SosAlert>().WithMany().HasForeignKey(x => x.SosAlertId).OnDelete(DeleteBehavior.Restrict);
+        // CR-028: at most one open request per requester (also checked in the service).
+        b.Entity<CallbackRequest>().Property(x => x.Reason).HasConversion<string>().HasMaxLength(10);
+        b.Entity<CallbackRequest>().HasIndex(x => x.RequestedByUserId).IsUnique().HasFilter("\"DoneAt\" IS NULL");
+        b.Entity<CallbackRequest>().HasOne(x => x.RequestedBy).WithMany().HasForeignKey(x => x.RequestedByUserId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<CallbackRequest>().HasOne(x => x.Elder).WithMany().HasForeignKey(x => x.ElderId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<CallbackRequest>().HasOne<User>().WithMany().HasForeignKey(x => x.DoneByUserId).OnDelete(DeleteBehavior.Restrict);
+        // CR-029: one Medical ID per elder; lengths match the request validation.
+        b.Entity<MedicalInfo>().HasIndex(x => x.ElderId).IsUnique();
+        b.Entity<MedicalInfo>().HasOne(x => x.Elder).WithMany().HasForeignKey(x => x.ElderId).OnDelete(DeleteBehavior.Cascade);
+        b.Entity<MedicalInfo>().Property(x => x.BloodGroup).HasConversion<string>().HasMaxLength(12);
+        b.Entity<MedicalInfo>().Property(x => x.Allergies).HasMaxLength(MedicalLimits.Text);
+        b.Entity<MedicalInfo>().Property(x => x.Conditions).HasMaxLength(MedicalLimits.Text);
+        b.Entity<MedicalInfo>().Property(x => x.Medicines).HasMaxLength(MedicalLimits.Medicines);
+        b.Entity<MedicalInfo>().Property(x => x.DoctorName).HasMaxLength(MedicalLimits.Name);
+        b.Entity<MedicalInfo>().Property(x => x.DoctorPhone).HasMaxLength(MedicalLimits.Phone);
+        b.Entity<MedicalInfo>().Property(x => x.InsuranceProvider).HasMaxLength(MedicalLimits.Name);
+        b.Entity<MedicalInfo>().Property(x => x.InsurancePolicyNumber).HasMaxLength(MedicalLimits.Policy);
+        b.Entity<MedicalInfo>().Property(x => x.Notes).HasMaxLength(MedicalLimits.Text);
         b.Entity<User>().Property(u => u.Role).HasConversion<string>();
         b.Entity<ServiceOffering>().Property(s => s.Category).HasConversion<string>();
         b.Entity<ServiceOffering>().Property(s => s.PriceInr).HasConversion<double>();

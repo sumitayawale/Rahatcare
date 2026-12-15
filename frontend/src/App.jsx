@@ -12,6 +12,7 @@ import FamilyHome from './pages/FamilyHome'
 import ElderForm from './pages/ElderForm'
 import FamilyBook from './pages/FamilyBook'
 import ElderSummary from './pages/ElderSummary'
+import SafetyPage from './pages/SafetyPage'
 
 /** CR-020: hosted demos hold demo data only. */
 function DemoBanner() {
@@ -47,6 +48,9 @@ export default function App() {
           <Route path="/family/elders/:id/edit" element={<RequireRole role="Family"><ElderForm key="edit" /></RequireRole>} />
           <Route path="/family/elders/:id/book" element={<RequireRole role="Family"><FamilyBook /></RequireRole>} />
           <Route path="/family/elders/:id/summary" element={<RequireRole role="Family"><ElderSummary /></RequireRole>} />
+          {/* CR-027 / CR-029 */}
+          <Route path="/safety" element={<RequireRole role="Elder"><SafetyPage key="self" /></RequireRole>} />
+          <Route path="/family/elders/:id/safety" element={<RequireRole role="Family"><SafetyPage key="family" /></RequireRole>} />
           <Route path="/caregiver" element={<RequireRole role="Caregiver"><CaregiverDashboard /></RequireRole>} />
           <Route path="/admin" element={<RequireRole role="Admin"><AdminDashboard /></RequireRole>} />
           <Route path="*" element={<Navigate to="/" replace />} />

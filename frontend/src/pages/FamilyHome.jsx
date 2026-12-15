@@ -3,6 +3,9 @@ import { Link } from 'react-router-dom'
 import { api, money, paidUntil } from '../api'
 import Alert from '../components/Alert'
 import SosButton from '../components/SosButton'
+import FamilyCheckIn from '../components/FamilyCheckIn'
+import SupportBox from '../components/SupportBox'
+import { useAuth } from '../auth'
 
 const PLAN_STATUS = { Active: '✅ Plan active', Pending: '⏳ Plan requested — our team will contact you for payment' }
 
@@ -24,6 +27,7 @@ function PlanCard({ plan }) {
 
 /** CR-019: "My parents" — the family member's home page. */
 export default function FamilyHome() {
+  const { user } = useAuth()
   const [summaries, setSummaries] = useState(null)
   const [plans, setPlans] = useState([])
   const [error, setError] = useState('')
@@ -56,6 +60,8 @@ export default function FamilyHome() {
       </div>
       <Alert>{error}</Alert>
       {notice && <Alert type="success">{notice}</Alert>}
+      {/* CR-028: the team phones the family member back */}
+      <SupportBox country={user.country} />
       {summaries?.length === 0 && (
         <div className="card empty">
           Add your mother or father to book visits for them. They don't need a phone app or an account.
@@ -82,12 +88,15 @@ export default function FamilyHome() {
                 <Link to={`/family/elders/${elder.id}/book`} className="btn btn-lg">Book a visit</Link>
                 <Link to={`/family/elders/${elder.id}/summary`} className="btn btn-lg btn-ghost">Monthly summary</Link>
                 <Link to={`/family/elders/${elder.id}/edit`} className="btn btn-lg btn-ghost">Edit details</Link>
+                <Link to={`/family/elders/${elder.id}/safety`} className="btn btn-lg btn-ghost">Medical ID &amp; check-in</Link>
               </div>
+              <FamilyCheckIn elder={elder} />
               {!plan && offer && (
                 <button className="btn btn-lg btn-ghost" onClick={() => request(elder, offer)}>
                   Request the {offer.name} — our team will contact you for payment
                 </button>
               )}
+              <SupportBox country={elder.country} elder={elder} showWhatsApp={false} />
               <SosButton elder={elder} />
             </section>
           )

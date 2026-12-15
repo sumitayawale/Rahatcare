@@ -43,6 +43,12 @@ public class User
     /// <summary>CR-019: health/mobility notes for a managed elder (sensitive; family, admin and assigned caregiver only).</summary>
     public string CareNotes { get; set; } = "";
 
+    // CR-027: daily "I'm OK" check-in (elders only). Deadline in the elder's local time, minutes after midnight.
+    public bool CheckInEnabled { get; set; }
+    public int CheckInDeadlineMinutes { get; set; } = 11 * 60;
+    /// <summary>When check-in was last switched on: days before this are never counted as missed.</summary>
+    public DateTime? CheckInEnabledAt { get; set; }
+
     public IEnumerable<ServiceCategory> SkillList =>
         Skills.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
               .Select(s => Enum.TryParse<ServiceCategory>(s, out var c) ? (ServiceCategory?)c : null)

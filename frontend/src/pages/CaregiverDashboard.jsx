@@ -3,6 +3,42 @@ import { api, CATEGORY_ICON, formatDate, money } from '../api'
 import { useAuth } from '../auth'
 import Alert from '../components/Alert'
 import StatusBadge from '../components/StatusBadge'
+import MedicalIdView from '../components/MedicalIdView'
+
+/** CR-029: the elder's Medical ID on an active job — loaded only when the caregiver opens it. */
+function JobMedicalId({ bookingId }) {
+  const [medical, setMedical] = useState(null)
+  const [error, setError] = useState('')
+  const load = e => {
+    if (!e.currentTarget.open || medical) return
+    api(`/bookings/${bookingId}/medical-id`).then(setMedical).catch(err => setError(err.message))
+  }
+  return (
+    <details className="medical" onToggle={load}>
+      <summary>🩺 Medical ID</summary>
+      {medical ? <MedicalIdView medical={medical} /> : !error && <p className="muted">Loading…</p>}
+      <Alert>{error}</Alert>
+    </details>
+  )
+}
+
+/** CR-027: the caregiver confirms the elder is OK today, during the visit (shown only while InProgress). */
+function VisitCheckIn({ b }) {
+  const [done, setDone] = useState('')
+  const [error, setError] = useState('')
+  const confirm = async () => {
+    setError('')
+    try { await api(`/bookings/${b.id}/checkin`, { method: 'POST' }); setDone(`Thank you — ${b.elderName}'s check-in for today is recorded.`) }
+    catch (e) { setError(e.message) }
+  }
+  return (
+    <>
+      {!done && <button className="btn btn-ghost" onClick={confirm}>✓ {b.elderName.split(' ')[0]} is OK today</button>}
+      {done && <Alert type="success">{done}</Alert>}
+      <Alert>{error}</Alert>
+    </>
+  )
+}
 
 const START_WINDOW_MINUTES = 30 // CR-005: must match BookingService.StartWindowMinutes
 
@@ -107,6 +143,8 @@ export default function CaregiverDashboard() {
                 {tooEarly && <p className="muted" id={`start-hint-${b.id}`}>You can start this visit from {formatDate(opensAt.toISOString(), b.country)}.</p>}
               </>}
               {b.status === 'InProgress' && <button className="btn" onClick={() => act(b.id, 'complete')}>Mark completed</button>}
+              {b.status === 'InProgress' && <VisitCheckIn b={b} />}
+              <div style={{ flexBasis: '100%' }}><JobMedicalId bookingId={b.id} /></div>
             </JobCard>
           )
         })}

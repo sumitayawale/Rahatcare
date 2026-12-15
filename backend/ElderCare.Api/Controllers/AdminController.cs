@@ -80,3 +80,30 @@ public class AdminController(AppDbContext db, BookingService bookings, CarePlanS
     [HttpPost("subscriptions/{id:int}/cancel")]
     public Task<IActionResult> CancelSubscription(int id) => Run(async () => (await plans.CancelAsync(id)).ToDto());
 }
+
+/// <summary>CR-027 missed check-ins and CR-028 call-back requests, for the operations team.</summary>
+[Authorize(Roles = "Admin"), Route("api/admin")]
+public class AdminSafetyController(CheckInService checkIns, CallbackService callbacks) : ApiControllerBase
+{
+    // ---------- CR-027: missed daily check-ins ----------
+
+    [HttpGet("checkins/missed")]
+    public Task<List<MissedCheckInDto>> MissedCheckIns() => checkIns.MissedAsync();
+
+    /// <param name="day">The elder's local date of the miss ("yyyy-MM-dd"); omitted = their oldest open miss.</param>
+    [HttpPost("checkins/missed/{elderId:int}/ok")]
+    public Task<IActionResult> CalledAllFine(int elderId, [FromQuery] string? day) =>
+        Run(async () => (await checkIns.ResolveAsync(elderId, day, MissedCheckInAction.CalledAllFine, CurrentUserId)).ToString());
+
+    [HttpPost("checkins/missed/{elderId:int}/escalate")]
+    public Task<IActionResult> EscalateToSos(int elderId, [FromQuery] string? day) =>
+        Run(async () => (await checkIns.ResolveAsync(elderId, day, MissedCheckInAction.EscalatedToSos, CurrentUserId)).ToString());
+
+    // ---------- CR-028: call-back requests ----------
+
+    [HttpGet("callbacks")]
+    public Task<List<CallbackDto>> Callbacks([FromQuery] bool openOnly = true) => callbacks.ListAsync(openOnly);
+
+    [HttpPost("callbacks/{id:int}/done")]
+    public Task<IActionResult> CallbackDone(int id) => Run(() => callbacks.DoneAsync(id, CurrentUserId));
+}

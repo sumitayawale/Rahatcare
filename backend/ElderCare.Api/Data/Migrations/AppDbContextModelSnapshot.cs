@@ -122,6 +122,45 @@ namespace ElderCare.Api.Data.Migrations
                     b.ToTable("Bookings");
                 });
 
+            modelBuilder.Entity("ElderCare.Api.Domain.CallbackRequest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("DoneAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("DoneByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("ElderId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("RequestedByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DoneByUserId");
+
+                    b.HasIndex("ElderId");
+
+                    b.HasIndex("RequestedByUserId")
+                        .IsUnique()
+                        .HasFilter("\"DoneAt\" IS NULL");
+
+                    b.ToTable("CallbackRequests");
+                });
+
             modelBuilder.Entity("ElderCare.Api.Domain.CarePlan", b =>
                 {
                     b.Property<int>("Id")
@@ -182,6 +221,146 @@ namespace ElderCare.Api.Data.Migrations
                     b.HasIndex("ServiceOfferingId");
 
                     b.ToTable("CarePlanItems");
+                });
+
+            modelBuilder.Entity("ElderCare.Api.Domain.CheckIn", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ConfirmedByRole")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ConfirmedByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ElderId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LocalDate")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConfirmedByUserId");
+
+                    b.HasIndex("ElderId", "LocalDate")
+                        .IsUnique();
+
+                    b.ToTable("CheckIns");
+                });
+
+            modelBuilder.Entity("ElderCare.Api.Domain.MedicalInfo", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Allergies")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("BloodGroup")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Conditions")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DoctorName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DoctorPhone")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ElderId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("InsurancePolicyNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("InsuranceProvider")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Medicines")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ElderId")
+                        .IsUnique();
+
+                    b.ToTable("MedicalInfos");
+                });
+
+            modelBuilder.Entity("ElderCare.Api.Domain.MissedCheckInResolution", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ElderId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LocalDate")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("SosAlertId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ByUserId");
+
+                    b.HasIndex("SosAlertId");
+
+                    b.HasIndex("ElderId", "LocalDate")
+                        .IsUnique();
+
+                    b.ToTable("MissedCheckInResolutions");
                 });
 
             modelBuilder.Entity("ElderCare.Api.Domain.PlanSubscription", b =>
@@ -375,6 +554,15 @@ namespace ElderCare.Api.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("CheckInDeadlineMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("CheckInEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("CheckInEnabledAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("City")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -486,6 +674,29 @@ namespace ElderCare.Api.Data.Migrations
                     b.Navigation("Service");
                 });
 
+            modelBuilder.Entity("ElderCare.Api.Domain.CallbackRequest", b =>
+                {
+                    b.HasOne("ElderCare.Api.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("DoneByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ElderCare.Api.Domain.User", "Elder")
+                        .WithMany()
+                        .HasForeignKey("ElderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ElderCare.Api.Domain.User", "RequestedBy")
+                        .WithMany()
+                        .HasForeignKey("RequestedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Elder");
+
+                    b.Navigation("RequestedBy");
+                });
+
             modelBuilder.Entity("ElderCare.Api.Domain.CarePlanItem", b =>
                 {
                     b.HasOne("ElderCare.Api.Domain.CarePlan", null)
@@ -501,6 +712,56 @@ namespace ElderCare.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Service");
+                });
+
+            modelBuilder.Entity("ElderCare.Api.Domain.CheckIn", b =>
+                {
+                    b.HasOne("ElderCare.Api.Domain.User", "ConfirmedBy")
+                        .WithMany()
+                        .HasForeignKey("ConfirmedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ElderCare.Api.Domain.User", "Elder")
+                        .WithMany()
+                        .HasForeignKey("ElderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ConfirmedBy");
+
+                    b.Navigation("Elder");
+                });
+
+            modelBuilder.Entity("ElderCare.Api.Domain.MedicalInfo", b =>
+                {
+                    b.HasOne("ElderCare.Api.Domain.User", "Elder")
+                        .WithMany()
+                        .HasForeignKey("ElderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Elder");
+                });
+
+            modelBuilder.Entity("ElderCare.Api.Domain.MissedCheckInResolution", b =>
+                {
+                    b.HasOne("ElderCare.Api.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("ByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ElderCare.Api.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("ElderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ElderCare.Api.Domain.SosAlert", null)
+                        .WithMany()
+                        .HasForeignKey("SosAlertId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ElderCare.Api.Domain.PlanSubscription", b =>

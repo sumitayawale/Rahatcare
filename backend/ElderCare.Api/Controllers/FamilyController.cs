@@ -11,8 +11,34 @@ namespace ElderCare.Api.Controllers;
 /// The family user always comes from the JWT; elder ids in the URL are checked against ManagedByUserId (404 otherwise).
 /// </summary>
 [Authorize(Roles = "Family"), Route("api/family")]
-public class FamilyController(FamilyService family, BookingService bookings, CarePlanService plans, TimeProvider clock) : ApiControllerBase
+public class FamilyController(FamilyService family, BookingService bookings, CarePlanService plans, TimeProvider clock,
+    CheckInService checkIns, MedicalIdService medical) : ApiControllerBase
 {
+    // ---------- CR-027: check-in for a managed parent ----------
+
+    [HttpGet("elders/{id:int}/checkin")]
+    public Task<IActionResult> CheckIn(int id) =>
+        Run(async () => await checkIns.StatusAsync((await family.GetElderAsync(CurrentUserId, id)).Id));
+
+    /// <summary>"Mum is OK" — after a phone call, the family member confirms today's check-in.</summary>
+    [HttpPost("elders/{id:int}/checkin")]
+    public Task<IActionResult> ConfirmCheckIn(int id) =>
+        Run(async () => await checkIns.ConfirmAsync((await family.GetElderAsync(CurrentUserId, id)).Id, CurrentUserId, UserRole.Family));
+
+    [HttpPut("elders/{id:int}/checkin/settings")]
+    public Task<IActionResult> CheckInSettings(int id, CheckInSettingsRequest req) =>
+        Run(async () => await checkIns.UpdateSettingsAsync((await family.GetElderAsync(CurrentUserId, id)).Id, req));
+
+    // ---------- CR-029: Medical ID for a managed parent (never cached) ----------
+
+    [HttpGet("elders/{id:int}/medical-id"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> MedicalId(int id) =>
+        Run(async () => await medical.GetAsync((await family.GetElderAsync(CurrentUserId, id)).Id));
+
+    [HttpPut("elders/{id:int}/medical-id"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> UpdateMedicalId(int id, UpsertMedicalIdRequest req) =>
+        Run(async () => await medical.UpsertAsync((await family.GetElderAsync(CurrentUserId, id)).Id, req));
+
     [HttpGet("elders")]
     public Task<IActionResult> Elders() =>
         Run(async () => (await family.ListEldersAsync(CurrentUserId)).Select(e => e.ToManagedDto()).ToList());

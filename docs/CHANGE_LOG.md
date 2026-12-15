@@ -189,8 +189,49 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 - Note: login limit raised to 60/min for the demo only (demo script environment variable).
 
 ### CR-026 — Small follow-ups after CR-024 and CR-025
-- Status: **Approved by Sumit on 14 Dec 2026** ("Fix the small items") → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: S
+- Status: **Approved by Sumit on 14 Dec 2026** ("Fix the small items") → **Done** — merged by Sumit (PR #9) · Risk: Low · Effort: S
 - Scope:
   1. Change log: CR-024 marked done.
   2. Blocked-booking message (unknown country): "Please contact us" only (changing the address doesn't change the country).
   3. `scripts/demo.sh`: generate the demo admin password without a pipe that could fail under `pipefail`; warn if the `DEMO_ADMIN_PASSWORD` secret is shorter than 12 characters.
+
+---
+## Elder features — approved by Sumit on 14 Dec 2026 ("top 6 plus physio and meals")
+
+### CR-027 — Daily "I'm OK" check-in
+- Status: **Approved by Sumit on 14 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: S
+- Why: Elders living alone tap one big button each morning; if they miss it, family and the team are alerted.
+
+### CR-028 — "Call me" button and WhatsApp booking link
+- Status: **Approved by Sumit on 14 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: S
+- Why: Many elders won't fill forms. One button asks the team to phone them back and book for them; a WhatsApp link opens a chat with the team (link only — no WhatsApp API integration yet).
+
+### CR-029 — Medical ID card
+- Status: **Approved by Sumit on 14 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Medium (sensitive health data) · Effort: M
+- Why: Blood group, allergies, conditions, medicines, doctor, insurance — shown to the assigned caregiver and to the team in an SOS.
+
+### CR-030 — Medicine reminders
+- Status: **Approved by Sumit on 14 Dec 2026** → Queued (batch B) · Effort: M
+
+### CR-031 — "Caregiver arrived" check-in
+- Status: **Approved by Sumit on 14 Dec 2026** → Queued (batch B) · Effort: M
+
+### CR-032 — Same caregiver again, and women-only option
+- Status: **Approved by Sumit on 14 Dec 2026** → Queued (batch C) · Effort: S
+
+### CR-033 — New services: physiotherapy and meals
+- Status: **Approved by Sumit on 14 Dec 2026** → Queued (batch C; prices to be confirmed by Sumit) · Effort: S
+
+#### Sumit's decisions for batches B and C, 14 Dec 2026 (approved)
+1. CR-033 Physiotherapy (home session, 45 min): **₹799 / AED 249**, its own caregiver skill so only physiotherapists get these jobs.
+2. CR-033 Meals (cook visits and prepares the day's meals, 2 hours): **₹499 / AED 119**, Helping Hand.
+3. CR-028 WhatsApp numbers: to be provided later by Sumit; button hidden until set.
+4. CR-032 Caregiver gender asked at sign-up (Female / Male / Prefer not to say); "women-only" bookings go only to caregivers who chose Female.
+5. CR-032 Favourite caregiver gets the job first for **2 hours**, then it opens to all verified caregivers.
+6. CR-031 Arrival selfie visible only to family and admin; deleted after **30 days**.
+
+#### Reviewer findings on batch A (CR-027…029) — Sumit's decisions, 14 Dec 2026 (all approved)
+1. CR-027: an unresolved missed check-in stays listed (team and family) until the team marks it handled — it must not disappear at local midnight.
+2. CR-027: a caregiver can confirm "is OK" only while the visit is InProgress (button shown only then).
+3. CR-029: simultaneous first saves of a Medical ID must not fail (update the existing row or retry).
+4. CR-027: after the team marks "Called — all fine", the family card shows "Our team called — all fine".

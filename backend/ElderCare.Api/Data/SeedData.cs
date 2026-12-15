@@ -37,7 +37,8 @@ public static class SeedData
         db.Users.AddRange(
             // India (Pune)
             new User { FullName = "Kamala Devi", Email = "elder@rahatcare.demo", Phone = "9000000002", PasswordHash = hash, Role = UserRole.Elder, Country = Country.India,
-                AddressLine = "12 MG Road", Locality = "Camp", City = "Pune", Pincode = "411001", EmergencyContact = "Ravi (son) 9000000099" },
+                AddressLine = "12 MG Road", Locality = "Camp", City = "Pune", Pincode = "411001", EmergencyContact = "Ravi (son) 9000000099",
+                CheckInEnabled = true, CheckInEnabledAt = DateTime.UtcNow }, // CR-027
             new User { FullName = "Anita Nurse", Email = "caregiver@rahatcare.demo", Phone = "9000000003", PasswordHash = hash, Role = UserRole.Caregiver, Country = Country.India,
                 Skills = allSkills, Bio = "Registered nurse, 8 years of elder care experience in Pune.", IsVerified = true },
             // UAE (Dubai)
@@ -46,6 +47,13 @@ public static class SeedData
             new User { FullName = "Joseph Thomas", Email = "caregiver.dubai@rahatcare.demo", Phone = "+971 50 000 0003", PasswordHash = hash, Role = UserRole.Caregiver, Country = Country.UAE,
                 Skills = allSkills, Bio = "DHA-licensed nurse, 6 years of home care experience in Dubai.", IsVerified = true }
         );
+        db.SaveChanges();
+        // CR-029: a sample Medical ID (made-up demo data).
+        var kamala = db.Users.Single(u => u.Email == "elder@rahatcare.demo");
+        db.MedicalInfos.Add(new MedicalInfo { ElderId = kamala.Id, BloodGroup = BloodGroup.BPositive, Allergies = "Penicillin",
+            Conditions = "Type 2 diabetes, high blood pressure", Medicines = "Metformin 500 mg — morning and night\nAmlodipine 5 mg — morning",
+            DoctorName = "Dr. Mehta", DoctorPhone = "9000000088", InsuranceProvider = "Demo Health Insurance", InsurancePolicyNumber = "DEMO-12345",
+            UpdatedAt = DateTime.UtcNow });
         db.SaveChanges();
         SeedFamily(db, hash);
     }
@@ -63,8 +71,12 @@ public static class SeedData
         var mother = new User { FullName = "Shabana Sheikh", Email = "", PasswordHash = "", Phone = "9000000005", Role = UserRole.Elder,
             Country = Country.India, ManagedByUserId = family.Id, AddressLine = "Flat 3B, Rose Apartments", Locality = "Kothrud",
             City = "Pune", Pincode = "411038", EmergencyContact = $"{family.FullName} ({family.Phone})",
-            CareNotes = "Uses a walking stick. Diabetic - please check sugar before walks." };
+            CareNotes = "Uses a walking stick. Diabetic - please check sugar before walks.", CheckInEnabled = true, CheckInEnabledAt = DateTime.UtcNow }; // CR-027
         db.Users.Add(mother);
+        db.SaveChanges();
+        db.MedicalInfos.Add(new MedicalInfo { ElderId = mother.Id, BloodGroup = BloodGroup.OPositive, Allergies = "None known", // CR-029, demo data
+            Conditions = "Diabetes, knee arthritis", Medicines = "Insulin — before breakfast and dinner", DoctorName = "Dr. Kulkarni",
+            DoctorPhone = "9000000077", UpdatedAt = DateTime.UtcNow });
         db.SaveChanges();
 
         var plan = db.CarePlans.FirstOrDefault(p => p.IsActive && p.ElderCountry == Country.India);

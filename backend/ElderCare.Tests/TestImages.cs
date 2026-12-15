@@ -23,7 +23,7 @@ public static class TestImages
         }
         parts.Add(Segment(0xDB, [0, .. Enumerable.Repeat((byte)1, 64)]));   // DQT
         parts.Add(Segment(0xDA, [1, 1, 0, 0, 63, 0]));                     // SOS header
-        parts.Add([0x12, 0x34, 0xFF, 0x00, 0x56, 0x78]);                   // entropy-coded data (FF 00 = stuffed byte)
+        parts.Add([0x12, 0x34, 0xFF, 0x00, 0x56, 0xFF, 0xD0, 0x78]);       // entropy-coded data (FF 00 stuffed byte, FF D0 restart)
         parts.Add([0xFF, 0xD9]);                                           // EOI
         if (trailingJunk) parts.Add(Encoding.ASCII.GetBytes("secret trailing data"));
         return [.. parts.SelectMany(p => p)];
@@ -45,4 +45,32 @@ public static class TestImages
         .. (withMetadata ? Chunk("iTXt", Encoding.ASCII.GetBytes("XML:com.adobe.xmp\0\0\0\0\0<x:xmpmeta/>")) : []),
         .. Chunk("IEND", []),
     ];
+
+    private static readonly byte[] Exif = [.. Encoding.ASCII.GetBytes("Exif\0\0"), .. Encoding.ASCII.GetBytes("GPSLatitude 18.5204 GPSLongitude 73.8567 Model PhoneX")];
+
+    /// <summary>A progressive-style JPEG: two scans, optionally with an EXIF (GPS) block and a comment between them.</summary>
+    public static byte[] Progressive(bool exifBetweenScans)
+    {
+        var parts = new List<byte[]>
+        {
+            new byte[] { 0xFF, 0xD8 }, Segment(0xE0, [.. Encoding.ASCII.GetBytes("JFIF\0"), 1, 1, 0, 0, 1, 0, 1, 0, 0]),
+            Segment(0xC2, [8, 0, 1, 0, 1, 1, 1, 0x11, 0]),            // SOF2 (progressive)
+            Segment(0xDA, [1, 1, 0, 0, 0, 0]), new byte[] { 0x11, 0x22, 0xFF, 0x00, 0x33 },
+        };
+        if (exifBetweenScans) { parts.Add(Segment(0xE1, Exif)); parts.Add(Segment(0xFE, Encoding.ASCII.GetBytes("Kothrud"))); }
+        parts.Add(Segment(0xDA, [1, 1, 0, 1, 63, 0]));
+        parts.Add([0x44, 0xFF, 0xD1, 0x55]);
+        parts.Add([0xFF, 0xD9]);
+        return [.. parts.SelectMany(p => p)];
+    }
+
+    /// <summary>An image followed by a second, appended JPEG with GPS EXIF (like an HDR gain map / MPF / motion photo).</summary>
+    public static byte[] WithAppendedImage() => [.. Jpeg(), .. new byte[] { 0xFF, 0xD8 }, .. Segment(0xE1, Exif), .. Segment(0xDA, [1, 1, 0, 0, 63, 0]), 9, 9, 0xFF, 0xD9];
+
+    public static byte[] PngWith(params (string Type, byte[] Data)[] extra)
+    {
+        var png = Png();
+        var iendAt = png.Length - 12;
+        return [.. png[..33], .. extra.SelectMany(e => Chunk(e.Type, e.Data)), .. png[33..iendAt], .. png[iendAt..]];
+    }
 }

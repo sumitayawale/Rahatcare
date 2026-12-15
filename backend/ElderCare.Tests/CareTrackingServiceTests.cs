@@ -410,4 +410,48 @@ public class CareTrackingServiceTests : IDisposable
         await _arrivals.ArriveAsync(b.Id, _caregiver.Id, TestImages.Jpeg(withMetadata: true), null, null, null);
         Assert.Equal(TestImages.Jpeg(), (await _arrivals.PhotoAsync(b.Id, _admin.Id, UserRole.Admin)).Data);
     }
+
+    // ---------- batch B re-review: photo cleaner ----------
+
+    [Fact]
+    public void Sanitizer_DropsExifBetweenProgressiveScans()
+    {
+        var clean = PhotoSanitizer.Strip(TestImages.Progressive(exifBetweenScans: true), "image/jpeg");
+        var text = System.Text.Encoding.ASCII.GetString(clean);
+        Assert.DoesNotContain("Exif", text);
+        Assert.DoesNotContain("GPS", text);
+        Assert.DoesNotContain("Kothrud", text);
+        Assert.Equal(TestImages.Progressive(exifBetweenScans: false), clean); // both scans and their data kept
+    }
+
+    [Fact]
+    public void Sanitizer_StopsAtTheFirstEoi_DroppingAnAppendedImageWithExif()
+    {
+        var clean = PhotoSanitizer.Strip(TestImages.WithAppendedImage(), "image/jpeg");
+        Assert.Equal(TestImages.Jpeg(), clean);
+        Assert.DoesNotContain("GPS", System.Text.Encoding.ASCII.GetString(clean));
+    }
+
+    [Fact]
+    public void Sanitizer_PngKeepsOnlyTheAllowList()
+    {
+        var dirty = TestImages.PngWith(("iCCP", System.Text.Encoding.ASCII.GetBytes("Omar's phone\0\0profile")), ("prVt", System.Text.Encoding.ASCII.GetBytes("GPS 18.52")),
+            ("gAMA", [0, 0, 0xB1, 0x8F]));
+        var clean = PhotoSanitizer.Strip(dirty, "image/png");
+        var text = System.Text.Encoding.ASCII.GetString(clean);
+        Assert.DoesNotContain("iCCP", text);
+        Assert.DoesNotContain("prVt", text);
+        Assert.DoesNotContain("Omar", text);
+        Assert.Contains("gAMA", text); // allowed ancillary chunk kept
+        Assert.Equal(TestImages.PngWith(("gAMA", [0, 0, 0xB1, 0x8F])), clean);
+        // An unknown critical chunk can't be dropped safely: rejected.
+        Assert.Equal(400, Assert.Throws<BookingException>(() => PhotoSanitizer.Strip(TestImages.PngWith(("ABCD", [1])), "image/png")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 })]                                  // EOI with no image
+    [InlineData(new byte[] { 0xFF, 0xD8, 0xFF, 0xDA, 0, 2, 1, 2, 3 })]                   // scan data without an end
+    [InlineData(new byte[] { 0xFF, 0xD8, 0xFF, 0xD0, 0xFF, 0xD9 })]                      // restart marker outside a scan
+    public void Sanitizer_RejectsBrokenJpegStructure(byte[] data) =>
+        Assert.Equal(400, Assert.Throws<BookingException>(() => PhotoSanitizer.Strip(data, "image/jpeg")).StatusCode);
 }

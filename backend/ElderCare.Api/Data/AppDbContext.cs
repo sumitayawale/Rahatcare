@@ -21,6 +21,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<MedicalInfo> MedicalInfos => Set<MedicalInfo>();                        // CR-029
     public DbSet<Medicine> Medicines => Set<Medicine>();                                 // CR-030
     public DbSet<MedicineDose> MedicineDoses => Set<MedicineDose>();                     // CR-030
+    public DbSet<MedicineSchedule> MedicineSchedules => Set<MedicineSchedule>();         // CR-030 review
     public DbSet<ArrivalPhoto> ArrivalPhotos => Set<ArrivalPhoto>();                     // CR-031
 
     /// <summary>
@@ -110,7 +111,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<Medicine>().Property(x => x.WithFood).HasConversion<string>().HasMaxLength(12);
         b.Entity<Medicine>().Property(x => x.StartDate).HasMaxLength(10);
         b.Entity<Medicine>().Property(x => x.EndDate).HasMaxLength(10);
-        b.Entity<Medicine>().Property(x => x.DeactivatedOn).HasMaxLength(10);
+        b.Entity<Medicine>().HasMany(x => x.Schedules).WithOne().HasForeignKey(x => x.MedicineId).OnDelete(DeleteBehavior.Cascade);
+        b.Entity<MedicineSchedule>().Property(x => x.Times).HasMaxLength(MedicineLimits.MaxTimesPerDay * 6);
+        b.Entity<MedicineSchedule>().Ignore(x => x.TimeList);
+        b.Entity<MedicineSchedule>().HasIndex(x => new { x.MedicineId, x.EffectiveFrom });
         b.Entity<Medicine>().Property(x => x.Notes).HasMaxLength(MedicineLimits.Notes);
         b.Entity<Medicine>().Ignore(x => x.TimeList);
         b.Entity<Medicine>().HasIndex(x => x.ElderId);

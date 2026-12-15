@@ -200,11 +200,14 @@ public record UpsertMedicineRequest(
 
 /// <param name="Status">Upcoming (before its time), Due (up to the missed limit after it), Taken, or Missed.</param>
 public record DoseDto(int MedicineId, string Name, string Dose, string WithFood, string Time, DateTime DueAt, string Status,
-    DateTime? TakenAt, string? MarkedByName, string? MarkedByRole);
+    DateTime? TakenAt, string? MarkedByName, string? MarkedByRole, string LocalDate = "");
 
-public record TodayDosesDto(int ElderId, string ElderName, string Country, string Zone, string LocalDate, List<DoseDto> Doses, DoseDto? Next);
+public record TodayDosesDto(int ElderId, string ElderName, string Country, string Zone, string LocalDate, List<DoseDto> Doses, DoseDto? Next,
+    List<DoseDto>? MissedYesterday = null); // batch B review: yesterday's misses (e.g. a 23:00 dose) stay visible
 
-public record MarkDoseRequest([Required, RegularExpression(@"^([01]\d|2[0-3]):[0-5]\d$", ErrorMessage = "Please give the time as HH:mm")] string Time);
+public record MarkDoseRequest(
+    [Required, RegularExpression(@"^([01]\d|2[0-3]):[0-5]\d$", ErrorMessage = "Please give the time as HH:mm")] string Time,
+    [RegularExpression(@"^\d{4}-\d{2}-\d{2}$", ErrorMessage = "Please give the date as yyyy-mm-dd")] string? Date = null); // null = today
 
 public record DayAdherenceDto(string LocalDate, int Taken, int Due);
 

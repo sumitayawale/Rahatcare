@@ -26,8 +26,8 @@ public record ArrivalPhotoFile(byte[] Data, string ContentType);
 /// - The selfie is stored in the database (ArrivalPhotos table), not on disk: nothing can ever serve it statically, it
 ///   goes wherever the database goes (the container's /data volume, the Codespaces .demo folder) with no extra path to
 ///   configure, and deleting it is one statement. The type is checked from the file's own bytes (JPEG / PNG only).
-/// - Who may see the selfie (Sumit's decision 6): the managing family member and admins — plus the caregiver who took it.
-///   Not the elder themselves: the decision names family and admin; the elder sees "Anita arrived at 10:02".
+/// - Who may see the selfie (Sumit's decisions): the managing family member, admins and the elder themselves; not the
+///   caregiver who took it. Hidden metadata is stripped on the server (PhotoSanitizer) before storing.
 /// - The location is admin-only (no maps or geocoding are available, so for a family raw coordinates would add little).
 /// - Selfie and location are deleted after RetentionDays (default 30) by <see cref="PurgeExpiredAsync"/>, which the
 ///   ArrivalPhotoCleanupService runs at startup and then every hour. The arrival time itself is kept with the booking.
@@ -57,6 +57,7 @@ public class ArrivalService(AppDbContext db, TimeProvider clock, ArrivalPhotoSet
         if (photo.Length == 0) throw new BookingException("Please take a selfie to check in");
         if (photo.Length > settings.MaxBytes) throw new BookingException($"The photo is too large (max {settings.MaxBytes / (1024 * 1024.0):0.#} MB)");
         var type = DetectImageType(photo) ?? throw new BookingException("Please send a JPEG or PNG photo");
+        photo = PhotoSanitizer.Strip(photo, type); // batch B review: hidden metadata (EXIF/GPS, XMP, comments) removed here too
 
         if (latitude.HasValue != longitude.HasValue) throw new BookingException("Location needs both latitude and longitude");
         if (latitude is { } lat && (lat is < -90 or > 90 || longitude is < -180 or > 180 || double.IsNaN(lat)))
@@ -77,7 +78,10 @@ public class ArrivalService(AppDbContext db, TimeProvider clock, ArrivalPhotoSet
         await tx.CommitAsync();
     }
 
-    /// <summary>The selfie, for the managing family member, admins, or the caregiver who took it. Others: 403.</summary>
+    /// <summary>
+    /// The selfie, for the managing family member, admins and the elder themselves (batch B review, Sumit's decision).
+    /// Not for the caregiver who took it, nor anyone else: 403.
+    /// </summary>
     public async Task<ArrivalPhotoFile> PhotoAsync(int bookingId, int viewerId, UserRole role)
     {
         var b = await db.Bookings.AsNoTracking().Include(x => x.Elder).FirstOrDefaultAsync(x => x.Id == bookingId)
@@ -87,7 +91,7 @@ public class ArrivalService(AppDbContext db, TimeProvider clock, ArrivalPhotoSet
         {
             UserRole.Admin => true,
             UserRole.Family => b.Elder?.ManagedByUserId == viewerId,
-            UserRole.Caregiver => photo?.CaregiverId == viewerId,
+            UserRole.Elder => b.ElderId == viewerId,
             _ => false,
         };
         if (!allowed) throw new BookingException("You can't see this photo", 403);

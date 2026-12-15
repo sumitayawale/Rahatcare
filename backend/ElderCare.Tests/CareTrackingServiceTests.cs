@@ -19,8 +19,8 @@ public class CareTrackingServiceTests : IDisposable
     private readonly BookingService _bookings;
     private readonly User _pune, _dubai, _family, _otherFamily, _parent, _caregiver, _otherCaregiver, _admin;
     private readonly ServiceOffering _bath;
-    private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4];
-    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0];
+    private static readonly byte[] Jpeg = TestImages.Jpeg();
+    private static readonly byte[] Png = TestImages.Png();
 
     public CareTrackingServiceTests()
     {
@@ -55,7 +55,7 @@ public class CareTrackingServiceTests : IDisposable
     private async Task<MedicineDto> Metformin(User elder, string start = "2026-12-01")
     {
         var m = await _meds.CreateAsync(elder.Id, new UpsertMedicineRequest("Metformin", "1 tablet 500 mg", ["20:00", "8:00"], WithFood.AfterFood, start, null, null, null));
-        await _db.Medicines.Where(x => x.Id == m.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedAt, new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc)));
+        await _db.MedicineSchedules.Where(x => x.MedicineId == m.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.EffectiveFrom, new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc)));
         return m;
     }
 
@@ -89,7 +89,7 @@ public class CareTrackingServiceTests : IDisposable
     [Fact]
     public async Task MissedAfterTwoHours_UnlessTaken()
     {
-        var m = await Metformin(_pune);
+        var m = await Metformin(_pune, start: "2026-12-10"); // starts today, so there are no misses from yesterday
         At(12, 10, 4, 29); // 09:59 IST
         Assert.Equal("Due", StatusAt(await _meds.TodayAsync(_pune.Id), "08:00"));
         At(12, 10, 4, 30); // 10:00 IST: two hours after 08:00
@@ -151,10 +151,11 @@ public class CareTrackingServiceTests : IDisposable
         Assert.Equal(7, a.Days.Count);
         Assert.Equal(("2026-12-06", 1, 2), (a.Days[2].LocalDate, a.Days[2].Taken, a.Days[2].Due));
 
-        // Switching the medicine off today removes today's doses but keeps the earlier days.
+        // Switching the medicine off now (23:30 IST) keeps everything that was due before — history is never rewritten.
         await _meds.UpdateAsync(_pune.Id, m.Id, new UpsertMedicineRequest("Metformin", "1 tablet 500 mg", ["08:00", "20:00"], WithFood.AfterFood, null, null, null, false));
         var after = await _meds.AdherenceAsync(_pune.Id);
-        Assert.Equal((0, 0, 11, 12), (after.TodayTaken, after.TodayDue, after.WeekTaken, after.WeekDue));
+        Assert.Equal((1, 2, 12, 14), (after.TodayTaken, after.TodayDue, after.WeekTaken, after.WeekDue));
+        At(12, 11, 18, 0); // the next day nothing is scheduled any more
         Assert.Empty((await _meds.TodayAsync(_pune.Id)).Doses);
     }
 
@@ -243,16 +244,17 @@ public class CareTrackingServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ArrivalPhoto_VisibleToFamilyAdminAndTheCaregiverWhoTookIt_Only()
+    public async Task ArrivalPhoto_VisibleToFamilyAdminAndTheElder_NotTheCaregiverWhoTookIt()
     {
         var b = await SoonVisit();
         await _arrivals.ArriveAsync(b.Id, _caregiver.Id, Jpeg, null, null, null);
         Assert.Equal("image/jpeg", (await _arrivals.PhotoAsync(b.Id, _family.Id, UserRole.Family)).ContentType);
         Assert.Equal(Jpeg, (await _arrivals.PhotoAsync(b.Id, _admin.Id, UserRole.Admin)).Data);
-        Assert.NotNull(await _arrivals.PhotoAsync(b.Id, _caregiver.Id, UserRole.Caregiver));
+        Assert.NotNull(await _arrivals.PhotoAsync(b.Id, _parent.Id, UserRole.Elder)); // the elder themselves
+        Assert.Equal(403, (await Assert.ThrowsAsync<BookingException>(() => _arrivals.PhotoAsync(b.Id, _caregiver.Id, UserRole.Caregiver))).StatusCode);
         Assert.Equal(403, (await Assert.ThrowsAsync<BookingException>(() => _arrivals.PhotoAsync(b.Id, _otherFamily.Id, UserRole.Family))).StatusCode);
         Assert.Equal(403, (await Assert.ThrowsAsync<BookingException>(() => _arrivals.PhotoAsync(b.Id, _otherCaregiver.Id, UserRole.Caregiver))).StatusCode);
-        Assert.Equal(403, (await Assert.ThrowsAsync<BookingException>(() => _arrivals.PhotoAsync(b.Id, _parent.Id, UserRole.Elder))).StatusCode);
+        Assert.Equal(403, (await Assert.ThrowsAsync<BookingException>(() => _arrivals.PhotoAsync(b.Id, _pune.Id, UserRole.Elder))).StatusCode); // another elder
     }
 
     [Fact]
@@ -273,5 +275,139 @@ public class CareTrackingServiceTests : IDisposable
         Assert.Equal((false, (double?)null, (double?)null, (double?)null, arrivedAt),
             (after.HasArrivalPhoto, after.ArrivalLatitude, after.ArrivalLongitude, after.ArrivalAccuracyMeters, after.ArrivedAt));
         Assert.Equal(0, await _db.ArrivalPhotos.CountAsync());
+    }
+
+    // ---------- batch B review ----------
+
+    [Fact]
+    public async Task YesterdaysLateDose_StaysListedAfterMidnight_Ist()
+    {
+        var m = await _meds.CreateAsync(_pune.Id, new UpsertMedicineRequest("Night tablet", null, ["23:00"], null, "2026-12-01", null, null, null));
+        await _db.MedicineSchedules.Where(x => x.MedicineId == m.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.EffectiveFrom, new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc)));
+        At(12, 10, 19, 0); // 11 Dec 00:30 IST: yesterday's 23:00 dose is still "Due" (2-hour limit)
+        Assert.Empty((await _meds.TodayAsync(_pune.Id)).MissedYesterday!);
+        At(12, 10, 19, 30); // 01:00 IST: now missed, and it's already the next local day
+        var t = await _meds.TodayAsync(_pune.Id);
+        Assert.Equal(("2026-12-11", "2026-12-10", "23:00"), (t.LocalDate, t.MissedYesterday!.Single().LocalDate, t.MissedYesterday![0].Time));
+        var admin = Assert.Single(await _meds.MissedTodayAsync(), x => x.ElderId == _pune.Id);
+        Assert.Equal("2026-12-10", admin.Missed.Single().LocalDate);
+        // Marking it late (for yesterday) clears it.
+        await _meds.MarkTakenAsync(_pune.Id, m.Id, "23:00", _pune.Id, UserRole.Elder, "2026-12-10");
+        Assert.DoesNotContain(await _meds.MissedTodayAsync(), x => x.ElderId == _pune.Id);
+        Assert.Equal(400, (await Assert.ThrowsAsync<BookingException>(() =>
+            _meds.MarkTakenAsync(_pune.Id, m.Id, "23:00", _pune.Id, UserRole.Elder, "2026-12-08"))).StatusCode); // only today / yesterday
+    }
+
+    [Fact]
+    public async Task YesterdaysLateDose_StaysListedAfterMidnight_Gst()
+    {
+        var m = await _meds.CreateAsync(_dubai.Id, new UpsertMedicineRequest("Night tablet", null, ["23:30"], null, "2026-12-01", null, null, null));
+        await _db.MedicineSchedules.Where(x => x.MedicineId == m.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.EffectiveFrom, new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc)));
+        At(12, 10, 21, 29); // 11 Dec 01:29 GST: due 23:30 GST + 2h = 01:30 -> not yet missed
+        Assert.DoesNotContain(await _meds.MissedTodayAsync(), x => x.ElderId == _dubai.Id);
+        At(12, 10, 21, 30); // 01:30 GST
+        var t = await _meds.TodayAsync(_dubai.Id);
+        Assert.Equal(("2026-12-11", "2026-12-10"), (t.LocalDate, t.MissedYesterday!.Single().LocalDate));
+        Assert.Contains(await _meds.MissedTodayAsync(), x => x.ElderId == _dubai.Id);
+    }
+
+    [Fact]
+    public async Task EditingTimes_KeepsHistory_NewTimesApplyFromTheChange()
+    {
+        var m = await Metformin(_pune);
+        for (var day = 4; day <= 9; day++)
+            _db.MedicineDoses.Add(new MedicineDose { MedicineId = m.Id, ElderId = _pune.Id, LocalDate = $"2026-12-{day:00}", Time = "08:00",
+                TakenAt = _clock.Now.UtcDateTime, MarkedByUserId = _pune.Id, MarkedByRole = UserRole.Elder });
+        await _db.SaveChangesAsync();
+        At(12, 10, 4, 0); // 09:30 IST
+        var before = await _meds.AdherenceAsync(_pune.Id);
+
+        await _meds.UpdateAsync(_pune.Id, m.Id, new UpsertMedicineRequest("Metformin", "1 tablet 500 mg", ["10:00", "21:00"], WithFood.AfterFood, null, null, null, null));
+        var after = await _meds.AdherenceAsync(_pune.Id);
+        Assert.Equal(before.Days.Take(6).Select(d => (d.Taken, d.Due)), after.Days.Take(6).Select(d => (d.Taken, d.Due))); // past days unchanged
+        Assert.Equal((6, 12), (after.Days.Take(6).Sum(d => d.Taken), after.Days.Take(6).Sum(d => d.Due)));
+        // Today: the 08:00 dose (due before the change) stays; 20:00 is gone; 10:00 and 21:00 are new.
+        Assert.Equal(new[] { "08:00", "10:00", "21:00" }, (await _meds.TodayAsync(_pune.Id)).Doses.Select(d => d.Time));
+        At(12, 11, 4, 0);
+        Assert.Equal(new[] { "10:00", "21:00" }, (await _meds.TodayAsync(_pune.Id)).Doses.Select(d => d.Time));
+    }
+
+    [Fact]
+    public async Task Reactivating_CountsOnlyFromTheReactivation()
+    {
+        var m = await Metformin(_pune);
+        At(12, 5, 4, 0); // 5 Dec 09:30 IST: switched off (08:00 was due before: it still counts)
+        await _meds.UpdateAsync(_pune.Id, m.Id, new UpsertMedicineRequest("Metformin", null, ["08:00", "20:00"], null, null, null, null, false));
+        At(12, 8, 10, 0); // 8 Dec 15:30 IST: switched on again
+        await _meds.UpdateAsync(_pune.Id, m.Id, new UpsertMedicineRequest("Metformin", null, ["08:00", "20:00"], null, null, null, null, true));
+        At(12, 10, 18, 0); // 10 Dec 23:30 IST
+        var days = (await _meds.AdherenceAsync(_pune.Id)).Days.ToDictionary(d => d.LocalDate, d => d.Due);
+        Assert.Equal(2, days["2026-12-04"]);
+        Assert.Equal(1, days["2026-12-05"]); // only the 08:00 dose before switching off
+        Assert.Equal(0, days["2026-12-06"]); // off: never missed
+        Assert.Equal(0, days["2026-12-07"]);
+        Assert.Equal(1, days["2026-12-08"]); // on again from 15:30: only 20:00
+        Assert.Equal(2, days["2026-12-09"]);
+    }
+
+    [Fact]
+    public async Task MarkingEarly_AllowedFromOneHourBefore()
+    {
+        var m = await Metformin(_pune); // 20:00 IST = 14:30 UTC
+        At(12, 10, 13, 29); // 18:59 IST
+        var ex = await Assert.ThrowsAsync<BookingException>(() => _meds.MarkTakenAsync(_pune.Id, m.Id, "20:00", _pune.Id, UserRole.Elder));
+        Assert.Equal((400, "You can mark this dose from 10 Dec, 19:00 IST"), (ex.StatusCode, ex.Message));
+        At(12, 10, 13, 30); // 19:00 IST
+        Assert.Equal("Taken", (await _meds.MarkTakenAsync(_pune.Id, m.Id, "20:00", _pune.Id, UserRole.Elder)).Doses.Single(d => d.Time == "20:00").Status);
+    }
+
+    [Fact]
+    public void Sanitizer_StripsJpegExifGpsCommentsIccAndTrailingData()
+    {
+        var dirty = TestImages.Jpeg(withMetadata: true, trailingJunk: true);
+        var clean = PhotoSanitizer.Strip(dirty, "image/jpeg");
+        var text = System.Text.Encoding.ASCII.GetString(clean);
+        foreach (var secret in new[] { "Exif", "GPS", "Kothrud", "PhoneX", "ICC_PROFILE", "secret trailing" }) Assert.DoesNotContain(secret, text);
+        Assert.Contains("JFIF", text);
+        Assert.Equal(TestImages.Jpeg(), clean); // exactly the image without the metadata
+        Assert.Equal(new byte[] { 0xFF, 0xD9 }, clean[^2..]);
+    }
+
+    [Fact]
+    public void Sanitizer_StripsPngTextAndExifChunks()
+    {
+        var clean = PhotoSanitizer.Strip(TestImages.Png(withMetadata: true), "image/png");
+        var text = System.Text.Encoding.ASCII.GetString(clean);
+        foreach (var secret in new[] { "tEXt", "eXIf", "iTXt", "Kothrud", "GPS", "xmpmeta" }) Assert.DoesNotContain(secret, text);
+        Assert.Equal(TestImages.Png(), clean);
+    }
+
+    [Theory]
+    [InlineData("jpeg-truncated")]
+    [InlineData("jpeg-no-eoi")]
+    [InlineData("jpeg-bad-length")]
+    [InlineData("png-truncated")]
+    [InlineData("png-no-ihdr")]
+    public void Sanitizer_RejectsMalformedFiles(string kind)
+    {
+        var jpeg = TestImages.Jpeg();
+        var png = TestImages.Png();
+        var (data, type) = kind switch
+        {
+            "jpeg-truncated" => (jpeg[..10], "image/jpeg"),
+            "jpeg-no-eoi" => (jpeg[..^2], "image/jpeg"),
+            "jpeg-bad-length" => ([0xFF, 0xD8, 0xFF, 0xE0, 0xFF, 0xFF, 1, 2], "image/jpeg"),
+            "png-truncated" => (png[..20], "image/png"),
+            _ => ([.. png[..8], .. png[33..]], "image/png"),
+        };
+        Assert.Equal(400, Assert.Throws<BookingException>(() => PhotoSanitizer.Strip(data, type)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Arrival_StoresThePhotoWithoutMetadata()
+    {
+        var b = await SoonVisit();
+        await _arrivals.ArriveAsync(b.Id, _caregiver.Id, TestImages.Jpeg(withMetadata: true), null, null, null);
+        Assert.Equal(TestImages.Jpeg(), (await _arrivals.PhotoAsync(b.Id, _admin.Id, UserRole.Admin)).Data);
     }
 }

@@ -71,6 +71,24 @@ export async function api(path, { method = 'GET', body, quiet401 = false } = {})
   return data
 }
 
+/**
+ * Batch B review: a binary response (e.g. the arrival selfie) as a Blob — through the same path as api(), so the API
+ * base URL (VITE_API_URL) is respected and an expired session is renewed once on 401.
+ */
+export async function apiBlob(path) {
+  let res = await send(path, 'GET')
+  if (res.status === 401) {
+    if (await refreshSession()) res = await send(path, 'GET')
+    if (res.status === 401) onSessionExpired()
+  }
+  if (!res.ok) {
+    const err = new Error(res.status === 404 ? 'The photo is no longer available (photos are deleted after 30 days).' : 'Could not load the photo')
+    err.status = res.status
+    throw err
+  }
+  return res.blob()
+}
+
 export const CATEGORY_LABEL = { Bathing: 'Bathing', Nursing: 'Nursing', HelpingHand: 'Helping Hand' }
 export const CATEGORY_ICON = { Bathing: '🛁', Nursing: '🩺', HelpingHand: '🤝' }
 

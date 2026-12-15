@@ -98,7 +98,8 @@ public static class SeedData
         var today = CareCalendar.LocalDateKey(elder.Country, DateTime.UtcNow);
         foreach (var m in medicines)
             db.Medicines.Add(new Medicine { ElderId = elderId, Name = m.Name, Dose = m.Dose, Times = m.Times, WithFood = m.Food,
-                StartDate = today, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+                StartDate = today, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+                Schedules = [new MedicineSchedule { EffectiveFrom = DateTime.UtcNow, Times = m.Times, Active = true }] });
         db.SaveChanges();
     }
 }

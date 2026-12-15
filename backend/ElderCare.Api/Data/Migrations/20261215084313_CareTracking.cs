@@ -80,7 +80,6 @@ namespace ElderCare.Api.Data.Migrations
                     EndDate = table.Column<string>(type: "TEXT", maxLength: 10, nullable: true),
                     Notes = table.Column<string>(type: "TEXT", maxLength: 300, nullable: false),
                     Active = table.Column<bool>(type: "INTEGER", nullable: false),
-                    DeactivatedOn = table.Column<string>(type: "TEXT", maxLength: 10, nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "TEXT", nullable: false)
                 },
@@ -126,6 +125,28 @@ namespace ElderCare.Api.Data.Migrations
                         onDelete: ReferentialAction.Restrict);
                 });
 
+            migrationBuilder.CreateTable(
+                name: "MedicineSchedules",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "INTEGER", nullable: false)
+                        .Annotation("Sqlite:Autoincrement", true),
+                    MedicineId = table.Column<int>(type: "INTEGER", nullable: false),
+                    EffectiveFrom = table.Column<DateTime>(type: "TEXT", nullable: false),
+                    Times = table.Column<string>(type: "TEXT", maxLength: 36, nullable: false),
+                    Active = table.Column<bool>(type: "INTEGER", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_MedicineSchedules", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_MedicineSchedules_Medicines_MedicineId",
+                        column: x => x.MedicineId,
+                        principalTable: "Medicines",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
             migrationBuilder.CreateIndex(
                 name: "IX_ArrivalPhotos_BookingId",
                 table: "ArrivalPhotos",
@@ -157,6 +178,11 @@ namespace ElderCare.Api.Data.Migrations
                 name: "IX_Medicines_ElderId",
                 table: "Medicines",
                 column: "ElderId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_MedicineSchedules_MedicineId_EffectiveFrom",
+                table: "MedicineSchedules",
+                columns: new[] { "MedicineId", "EffectiveFrom" });
         }
 
         /// <inheritdoc />
@@ -167,6 +193,9 @@ namespace ElderCare.Api.Data.Migrations
 
             migrationBuilder.DropTable(
                 name: "MedicineDoses");
+
+            migrationBuilder.DropTable(
+                name: "MedicineSchedules");
 
             migrationBuilder.DropTable(
                 name: "Medicines");

@@ -20,10 +20,25 @@ public class Medicine
     public string? EndDate { get; set; }
     public string Notes { get; set; } = "";
     public bool Active { get; set; } = true;
-    /// <summary>Local date the medicine was switched off (so earlier days keep counting it).</summary>
-    public string? DeactivatedOn { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+    /// <summary>
+    /// Batch B review: every change of times or on/off adds a version, effective from that moment. Each day uses the
+    /// version(s) valid on it, so editing times or switching a medicine off and on never rewrites earlier history.
+    /// </summary>
+    public List<MedicineSchedule> Schedules { get; set; } = [];
+
+    public IEnumerable<string> TimeList => Times.Split(',', StringSplitOptions.RemoveEmptyEntries);
+}
+
+/// <summary>A version of a medicine's schedule: its times and whether it is taken, from EffectiveFrom (UTC) on.</summary>
+public class MedicineSchedule
+{
+    public int Id { get; set; }
+    public int MedicineId { get; set; }
+    public DateTime EffectiveFrom { get; set; }
+    public string Times { get; set; } = "";
+    public bool Active { get; set; } = true;
 
     public IEnumerable<string> TimeList => Times.Split(',', StringSplitOptions.RemoveEmptyEntries);
 }

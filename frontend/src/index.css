@@ -184,7 +184,7 @@ code { background: var(--primary-soft); padding: 0 .3rem; border-radius: 6px; }
   .bottomnav { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: end; position: fixed; left: 0; right: 0; bottom: 0; z-index: 25;
     background: var(--surface); border-top: 1px solid var(--gold-line); box-shadow: 0 -8px 24px rgba(20, 38, 42, .08); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
   .bottomnav a, .bottomnav button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 64px; padding: 6px 2px 4px;
-    color: var(--ink-soft); text-decoration: none; font: inherit; font-size: .8rem; font-weight: 700; background: none; border: 0; border-radius: 14px; cursor: pointer; text-align: center; line-height: 1.15; min-width: 0; overflow-wrap: anywhere; }
+    color: var(--ink-soft); text-decoration: none; font: inherit; font-size: clamp(14px, .8rem, 17px); font-weight: 700; background: none; border: 0; border-radius: 14px; cursor: pointer; text-align: center; line-height: 1.15; min-width: 0; }
   .bottomnav svg { width: 30px; height: 30px; }
   /* active tab: tinted pill + bar on top + heavier label (not colour alone) */
   .bottomnav a.active { color: var(--primary-strong); background: var(--primary-soft); font-weight: 850; }
@@ -491,7 +491,7 @@ details.more summary { cursor: pointer; font-weight: 800; color: var(--primary-s
 .service-tile b { font-family: var(--font-serif); font-size: var(--fs-xl); }
 .service-tile .from { font-weight: 800; color: var(--bronze); padding-top: var(--sp-2); border-top: 1px solid var(--gold-line); margin-top: var(--sp-1); }
 /* "For families abroad": a deep emerald band, gold accents */
-.abroad { border-radius: 32px; padding: var(--sp-6) var(--sp-5); color: #fff; background: radial-gradient(120% 120% at 100% 0%, #13807a 0%, #0c4a45 55%, #08332f 100%);
+.abroad { border-radius: 32px; padding: var(--sp-6) var(--sp-5); color: #fff; background: radial-gradient(120% 120% at 100% 0%, #0f6b64 0%, #0c4a45 55%, #08332f 100%);
   box-shadow: 0 20px 44px rgba(12, 74, 69, .28); border: 1px solid rgba(201, 164, 92, .55); }
 @media (min-width: 900px) { .abroad { padding: var(--sp-7); } }
 .abroad h2 { color: #fff; margin: var(--sp-2) 0; font-size: clamp(1.7rem, 4.5vw, 2.3rem); }
@@ -605,3 +605,4 @@ details.medical summary { cursor: pointer; font-weight: 800; min-height: var(--t
   .wizard-nav { flex-direction: column-reverse; }
   .wizard-nav .btn { max-width: none; width: 100%; flex: none; }
 }
+.btn { max-width: 100%; }

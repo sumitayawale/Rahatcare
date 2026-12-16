@@ -254,7 +254,7 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 
 ---
 ### CR-034 — UI redesign for elders (phase 1: design system, elder and family experience)
-- Status: **Approved by Sumit on 16 Dec 2026** ("need more attractive, impressive and user-friendly UI for elders … do changes at best on UI level") → In progress · Risk: Medium (touches every screen; no backend or business-rule changes) · Effort: L
+- Status: **Approved by Sumit on 16 Dec 2026** ("need more attractive, impressive and user-friendly UI for elders … do changes at best on UI level") → Reviewer APPROVE → Pull request opened (phase 1) · Risk: Medium (touches every screen; no backend or business-rule changes) · Effort: L
 - Why: After watching the demo video, Sumit wants a more attractive, impressive and easier-to-use design so elders can use the app well.
 - Scope (frontend only): a design system (colours, type, spacing, icons, components); bigger-and-simpler elder home; bottom navigation on phones; step-by-step booking; friendly confirmations instead of browser pop-ups; visit progress timeline; text-size and high-contrast controls; redesigned home, login, sign-up, family dashboard; accessibility (WCAG 2.1 AA); responsive for phones.
 - Phase 2 (CR-035, after phase 1): caregiver and admin screens.

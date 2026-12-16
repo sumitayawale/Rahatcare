@@ -199,22 +199,22 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 ## Elder features — approved by Sumit on 14 Dec 2026 ("top 6 plus physio and meals")
 
 ### CR-027 — Daily "I'm OK" check-in
-- Status: **Approved by Sumit on 14 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: S
+- Status: **Approved by Sumit on 14 Dec 2026** → **Done** — merged by Sumit (PR #10) · Risk: Low · Effort: S
 - Why: Elders living alone tap one big button each morning; if they miss it, family and the team are alerted.
 
 ### CR-028 — "Call me" button and WhatsApp booking link
-- Status: **Approved by Sumit on 14 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: S
+- Status: **Approved by Sumit on 14 Dec 2026** → **Done** — merged by Sumit (PR #10) · Risk: Low · Effort: S
 - Why: Many elders won't fill forms. One button asks the team to phone them back and book for them; a WhatsApp link opens a chat with the team (link only — no WhatsApp API integration yet).
 
 ### CR-029 — Medical ID card
-- Status: **Approved by Sumit on 14 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Medium (sensitive health data) · Effort: M
+- Status: **Approved by Sumit on 14 Dec 2026** → **Done** — merged by Sumit (PR #10) · Risk: Medium (sensitive health data) · Effort: M
 - Why: Blood group, allergies, conditions, medicines, doctor, insurance — shown to the assigned caregiver and to the team in an SOS.
 
 ### CR-030 — Medicine reminders
-- Status: **Approved by Sumit on 14 Dec 2026** → In progress (batch B) · Effort: M
+- Status: **Approved by Sumit on 14 Dec 2026** → Reviewer APPROVE → Pull request opened · Effort: M
 
 ### CR-031 — "Caregiver arrived" check-in
-- Status: **Approved by Sumit on 14 Dec 2026** → In progress (batch B) · Effort: M
+- Status: **Approved by Sumit on 14 Dec 2026** → Reviewer APPROVE → Pull request opened · Effort: M
 
 ### CR-032 — Same caregiver again, and women-only option
 - Status: **Approved by Sumit on 14 Dec 2026** → In progress (batch C) · Effort: S

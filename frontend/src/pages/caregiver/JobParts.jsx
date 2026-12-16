@@ -121,18 +121,19 @@ function Arrival({ b, onDone }) {
  */
 function NextStep({ b, now, act }) {
   const ask = useConfirm()
+  const once = useSingleFlight() // a second tap while the dialog is open is ignored (it never replaces the first dialog)
   const opensAt = new Date(toDate(b.scheduledAt).getTime() - START_WINDOW_MINUTES * 60000)
   const tooEarly = now < opensAt.getTime()
   const name = firstName(b.elderName)
-  const release = async () => {
+  const release = () => once('release', async () => {
     if (await ask({ tone: 'danger', icon: 'calendar', title: "Can't make this visit?",
       message: `${b.service.name} for ${name} on ${formatDate(b.scheduledAt, b.country)} goes back to the open list for another caregiver.`,
       yes: 'Yes, give it back', no: 'No, keep it' })) await act(b.id, 'release')
-  }
-  const complete = async () => {
+  })
+  const complete = () => once('complete', async () => {
     if (await ask({ tone: 'ok', icon: 'checkCircle', title: 'Mark this visit completed?', message: `Only when you have finished the visit with ${name}.`,
       yes: 'Yes, completed', no: 'No, go back' })) await act(b.id, 'complete')
-  }
+  })
   return (
     <div className="next-step">
       {b.status === 'Accepted' && !b.arrivedAt && tooEarly && <>
@@ -176,9 +177,8 @@ export function When({ iso, country }) {
  * An assigned job (accepted, in progress or completed). Full contact details come only from the server, and only on
  * jobs assigned to this caregiver (CR-002). `hero` makes it the big "next visit" card.
  */
-export function JobCard({ b, me, percent, now, act, hero }) {
+export function JobCard({ b, percent, now, act, hero }) {
   const active = ['Accepted', 'InProgress'].includes(b.status)
-  const askedBy = b.preferredCaregiverName && b.preferredCaregiverName === me ? firstName(b.elderName) : null
   return (
     <article className={`card job ${hero ? 'job-hero' : ''}`} aria-labelledby={`job-${b.id}`}>
       <div className="visit-head">
@@ -191,7 +191,7 @@ export function JobCard({ b, me, percent, now, act, hero }) {
         <StatusBadge status={b.status} />
       </div>
       <Pay price={b.price} percent={percent} />
-      <JobChips womenOnly={b.womenOnly} askedBy={askedBy} />
+      <JobChips womenOnly={b.womenOnly} />
       {active && <VisitTimeline b={b} />}
       {active && (
         <div className="person">

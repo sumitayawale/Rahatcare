@@ -45,7 +45,7 @@ function SectionTitle({ icon, tone, title, count }) {
  */
 export default function AdminDashboard() {
   const ask = useConfirm() // CR-034: accessible dialog instead of window.confirm
-  const once = useSingleFlight() // one action at a time, double-tap safe
+  const once = useSingleFlight() // per action key: a double tap on the same action sends one request; Refresh is never blocked
   const location = useLocation(), navigate = useNavigate()
   const tab = TABS.some(t => `#${t[0]}` === location.hash) ? location.hash.slice(1) : 'alerts'
   const [stats, setStats] = useState(null)
@@ -87,18 +87,18 @@ export default function AdminDashboard() {
   // Always reload afterwards, so the screen shows what really happened even when the action failed.
   const post = async path => { try { await api(path, { method: 'POST' }) } catch (e) { setError(e.message) } await load() }
   /** Confirm, then act — guarded so a double tap opens one dialog and sends one request. */
-  const confirmThen = (question, run) => once(async () => {
+  const confirmThen = (key, question, run) => once(key, async () => {
     if (!await ask({ yes: 'Yes', no: 'No, go back', ...question })) return
     setError(''); setNotice('')
     await run()
   })
 
-  const setGender = (c, gender) => once(async () => {
+  const setGender = (c, gender) => once(`gender-${c.id}`, async () => {
     setError(''); setNotice('')
     try { await api(`/admin/caregivers/${c.id}/gender`, { method: 'PUT', body: { gender } }); await load() } catch (e) { setError(e.message) }
   })
   // CR-004: revoking returns the caregiver's accepted jobs to the open list; visits already in progress need follow-up.
-  const setVerified = (c, verified) => confirmThen(verified
+  const setVerified = (c, verified) => confirmThen(`verify-${c.id}`, verified
     ? { icon: 'badge', title: `Verify ${c.fullName}?`, message: 'They will be able to see and accept open jobs.', yes: 'Yes, verify' }
     : { tone: 'danger', icon: 'badge', title: `Revoke ${c.fullName}?`, message: 'Their accepted jobs will go back to the open list.', yes: 'Yes, revoke' },
   async () => {
@@ -113,7 +113,7 @@ export default function AdminDashboard() {
   // CR-022: an active plan whose paid period has ended (the period end is exclusive).
   const paymentDue = p => p.status === 'Active' && p.currentPeriodEnd && parseUtc(p.currentPeriodEnd).getTime() <= Date.now()
   // CR-019: plans are paid offline; the admin activates after payment is received, or cancels.
-  const setPlan = (sub, action) => confirmThen({
+  const setPlan = (sub, action) => confirmThen(`plan-${sub.id}`, {
     tone: action === 'cancel' ? 'danger' : undefined, icon: 'shield', title: 'Please confirm',
     message: {
       activate: `Activate “${sub.planName}” for ${sub.elderName}? Only do this after ${money(sub.price)} has been received from ${sub.familyName}.`,
@@ -132,7 +132,7 @@ export default function AdminDashboard() {
     && (!bkQuery || [String(b.id), b.service.name, b.elderName, b.caregiverName].some(v => lower(v).includes(lower(bkQuery)))))
   const missedByElder = useMemo(() => Object.values(missed.reduce((acc, m) => { (acc[m.elderId] ??= { ...m, days: [] }).days.push(m); return acc }, {})), [missed])
   const badges = { alerts: alertCount, plans: (stats?.pendingPlans ?? 0) + (stats?.paymentDuePlans ?? 0), caregivers: unverified, bookings: stats?.openBookings ?? null, overview: null }
-  const cancelBooking = b => confirmThen({ tone: 'danger', icon: 'calendar', title: 'Cancel this booking?', message: `${b.service.name} for ${b.elderName}, ${formatDate(b.scheduledAt, b.country)}.`, yes: 'Yes, cancel it' },
+  const cancelBooking = b => confirmThen(`cancel-${b.id}`, { tone: 'danger', icon: 'calendar', title: 'Cancel this booking?', message: `${b.service.name} for ${b.elderName}, ${formatDate(b.scheduledAt, b.country)}.`, yes: 'Yes, cancel it' },
     () => post(`/bookings/${b.id}/cancel`))
 
   const arrival = b => b.arrivedAt && <span className="small">Arrived {timeOnly(b.arrivedAt, b.country)}
@@ -149,7 +149,7 @@ export default function AdminDashboard() {
           <h1>Operations</h1>
           <p className="muted" style={{ margin: 0 }}>{updatedAt ? <>Last updated {updatedAt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })} · refreshes every 15 seconds</> : 'Loading…'}</p>
         </div>
-        <button className="btn btn-ghost" onClick={() => once(load)}><Icon name="refresh" />Refresh</button>
+        <button className="btn btn-ghost" onClick={load}><Icon name="refresh" />Refresh</button>
       </div>
 
       <nav className="admin-tabs" aria-label="Dashboard sections">
@@ -176,7 +176,7 @@ export default function AdminDashboard() {
               return (
                 <AlertCard key={a.id} tone="danger" icon="sos" title={a.elderName}
                   meta={<><b className="elapsed">{elapsed(a.createdAt, now)}</b> · {formatDate(a.createdAt, a.elderCountry)}{a.raisedByName && <> · raised by family: <b>{a.raisedByName}</b></>}</>}
-                  actions={<button className="btn btn-lg btn-ok-ghost" onClick={() => confirmThen({ tone: 'ok', icon: 'checkCircle', title: `Mark ${a.elderName}'s SOS resolved?`,
+                  actions={<button className="btn btn-lg btn-ok-ghost" onClick={() => confirmThen(`sos-${a.id}`, { tone: 'ok', icon: 'checkCircle', title: `Mark ${a.elderName}'s SOS resolved?`,
                     message: 'Only when you have spoken to them or their family and they are safe.', yes: 'Yes, resolved' }, () => post(`/sos/${a.id}/resolve`))}>
                     <Icon name="check" />Mark resolved</button>}>
                   {a.message && <p style={{ margin: 0 }}>{a.message}</p>}
@@ -214,9 +214,9 @@ export default function AdminDashboard() {
                     <li key={d.localDate}>
                       <span><b>Missed {dayLabel(d.localDate, d.country)}</b> · due {formatDate(d.deadlineUtc, d.country)}</span>
                       <div className="row">
-                        <button className="btn" onClick={() => confirmThen({ tone: 'ok', icon: 'checkCircle', title: 'Called — all fine?', message: `You spoke to ${m.elderName} and all is fine?`, yes: 'Yes, all fine' },
+                        <button className="btn" onClick={() => confirmThen(`missed-${m.elderId}-${d.localDate}`, { tone: 'ok', icon: 'checkCircle', title: 'Called — all fine?', message: `You spoke to ${m.elderName} and all is fine?`, yes: 'Yes, all fine' },
                           () => post(`/admin/checkins/missed/${m.elderId}/ok?day=${d.localDate}`))}>Called — all fine</button>
-                        <button className="btn btn-sos" onClick={() => confirmThen({ tone: 'danger', icon: 'sos', title: 'Escalate to SOS?', message: `Raise an SOS alert for ${m.elderName}?`, yes: 'Yes, raise SOS' },
+                        <button className="btn btn-sos" onClick={() => confirmThen(`missed-${m.elderId}-${d.localDate}`, { tone: 'danger', icon: 'sos', title: 'Escalate to SOS?', message: `Raise an SOS alert for ${m.elderName}?`, yes: 'Yes, raise SOS' },
                           () => post(`/admin/checkins/missed/${m.elderId}/escalate?day=${d.localDate}`))}>Escalate to SOS</button>
                       </div>
                     </li>
@@ -255,7 +255,7 @@ export default function AdminDashboard() {
                 meta={<><b className="elapsed">{elapsed(c.createdAt, now)}</b> · {formatDate(c.createdAt, c.country)}</>}
                 actions={<>
                   <CallButton phone={c.requestedByPhone} label={`Call ${c.requestedByName}`} />
-                  <button className="btn btn-lg btn-ghost" onClick={() => once(() => post(`/admin/callbacks/${c.id}/done`))}><Icon name="check" />Done</button>
+                  <button className="btn btn-lg btn-ghost" onClick={() => once(`callback-${c.id}`, () => post(`/admin/callbacks/${c.id}/done`))}><Icon name="check" />Done</button>
                 </>}>
                 <div className="chips">
                   <Chip tone="info" icon="chat">{CALLBACK_REASONS[c.reason] ?? c.reason}</Chip>

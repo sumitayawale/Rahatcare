@@ -45,15 +45,17 @@ export function Chip({ tone = 'neutral', icon, children }) {
 }
 
 /**
- * CR-035: synchronous double-submit guard shared by single-shot actions. `run(fn)` ignores calls while an earlier one
- * is still running (two taps in the same instant send one request), and always releases afterwards.
+ * CR-035: synchronous double-submit guard, per action. `run(key, fn)` ignores a call while the SAME key (e.g.
+ * "accept-12") is still running — two taps in the same instant send one request — and always releases afterwards.
+ * Different keys never block each other. `run(fn)` uses a single default key (for components with one action).
  */
 export function useSingleFlight() {
-  const busy = useRef(false)
-  return useCallback(async fn => {
-    if (busy.current) return undefined
-    busy.current = true
-    try { return await fn() } finally { busy.current = false }
+  const running = useRef(new Set())
+  return useCallback(async (key, fn) => {
+    if (typeof key === 'function') { fn = key; key = 'default' }
+    if (running.current.has(key)) return undefined
+    running.current.add(key)
+    try { return await fn() } finally { running.current.delete(key) }
   }, [])
 }
 

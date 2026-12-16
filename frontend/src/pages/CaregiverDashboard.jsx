@@ -79,15 +79,13 @@ export default function CaregiverDashboard({ section = 'today' }) {
   useEffect(() => { load() }, [load])
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t) }, [])
 
-  // One action at a time (double-tap safe); always refresh so the screen matches what really happened.
-  const act = (id, action, success) => once(async () => {
+  // Per job and action (e.g. "start-12"): a double tap sends one request; other jobs, and Refresh, are never blocked.
+  const act = (id, action, success) => action ? once(`${action}-${id}`, async () => {
     setError(''); setNotice('')
-    if (action) {
-      try { await api(`/bookings/${id}/${action}`, { method: 'POST' }); if (success) setNotice(success) }
-      catch (e) { setError(e.message) } // CR-003: e.g. "Another caregiver has already accepted this job"
-    }
-    await load()
-  })
+    try { await api(`/bookings/${id}/${action}`, { method: 'POST' }); if (success) setNotice(success) }
+    catch (e) { setError(e.message) } // CR-003: e.g. "Another caregiver has already accepted this job"
+    await load() // always refresh so the screen matches what really happened
+  }) : load()
   const accept = j => act(j.id, 'accept', `Job accepted: ${j.service.name}, ${formatDate(j.scheduledAt, user.country)}. It's on your Today list.`)
 
   const percent = earnings?.sharePercent
@@ -182,10 +180,10 @@ export default function CaregiverDashboard({ section = 'today' }) {
       {!verified && <VerificationBanner />}
       {loading && <><Skeleton height={320} /><Skeleton height={160} /></>}
       {!loading && hero && <><h2 className="sr-only">{hero.status === 'InProgress' ? 'Visit in progress' : 'Your next visit'}</h2>
-        <JobCard b={hero} me={user.fullName} percent={percent} now={now} act={act} hero /></>}
+        <JobCard b={hero} percent={percent} now={now} act={act} hero /></>}
       {!loading && rest.length > 0 && <>
         <h2>Coming up</h2>
-        <div className="list">{rest.map(b => <JobCard key={b.id} b={b} me={user.fullName} percent={percent} now={now} act={act} />)}</div>
+        <div className="list">{rest.map(b => <JobCard key={b.id} b={b} percent={percent} now={now} act={act} />)}</div>
       </>}
       {!loading && !hero && verified && (
         <EmptyState icon="calendar" title="No visits booked for you yet"

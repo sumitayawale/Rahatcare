@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, COUNTRIES } from '../api'
 import Alert from '../components/Alert'
@@ -23,14 +23,17 @@ export default function ElderForm() {
       .catch(e => setError(e.message))
   }, [id])
 
+  const sending = useRef(false) // synchronous double-submit guard: one parent is added, not two
   const submit = async e => {
     e.preventDefault()
+    if (sending.current) return
+    sending.current = true
     setBusy(true); setError('')
     const body = { ...form, pincode: isIndia ? form.pincode : '' }
     try {
       await api(id ? `/family/elders/${id}` : '/family/elders', { method: id ? 'PUT' : 'POST', body })
       navigate('/family')
-    } catch (err) { setError(err.message) } finally { setBusy(false) }
+    } catch (err) { setError(err.message) } finally { sending.current = false; setBusy(false) }
   }
 
   return (

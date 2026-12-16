@@ -5,6 +5,7 @@ import Alert from '../components/Alert'
 import MedicalIdView from '../components/MedicalIdView'
 import MedicineEditor from '../components/MedicineEditor'
 import VisitPreferences from '../components/VisitPreferences'
+import { IconTile } from '../components/Icon'
 
 const EMPTY = { bloodGroup: 'Unknown', allergies: '', conditions: '', medicines: '', doctorName: '', doctorPhone: '',
   insuranceProvider: '', insurancePolicyNumber: '', notes: '' }
@@ -40,7 +41,7 @@ export default function SafetyPage() {
   }
   const saveMedical = async e => {
     e.preventDefault(); setError(''); setNotice('')
-    try { setMedical(await api(`${base}/medical-id`, { method: 'PUT', body: form })); setEditing(false); setNotice('Medical ID saved.') }
+    try { setMedical(await api(`${base}/medical-id`, { method: 'PUT', body: form })); setEditing(false); setNotice('Health card saved.') }
     catch (err) { setError(err.message) }
   }
 
@@ -49,42 +50,36 @@ export default function SafetyPage() {
   return (
     <>
       <div className="page-head">
-        <h1>{id ? `${status.elderName} — safety` : 'My safety'}</h1>
-        {id && <Link to="/family" className="btn btn-ghost">← My parents</Link>}
+        <h1>{id ? `${status.elderName} — health and safety` : 'My health'}</h1>
+        {id && <Link to="/family" className="btn btn-ghost">Back to my parents</Link>}
       </div>
       {notice && <Alert type="success">{notice}</Alert>}
       <Alert>{error}</Alert>
 
       <form className="card form" onSubmit={saveSettings}>
-        <h2 style={{ marginTop: 0 }}>Daily “I'm OK” check-in</h2>
-        <p className="muted">Each day {id ? `${who} (or you, after a call, or the caregiver on a visit) taps` : 'you tap'} “I'm OK”.
-          If nobody does by the time below, {id ? 'you and our team are' : 'our team and your family are'} alerted.</p>
+        <div className="card-head"><IconTile name="checkCircle" tone="ok" /><h2>Daily “I'm OK”</h2></div>
+        <p className="muted">Each day, {id ? `${who} taps “I'm OK” (or you do after a call, or the caregiver does on a visit)` : 'you tap “I\'m OK” on your home page'}.
+          If nobody does by the time below, {id ? 'you and our team' : 'our team and your family'} will see it in the app.</p>
         <label className="toggle"><input type="checkbox" checked={settings.enabled}
-          onChange={e => setSettings({ ...settings, enabled: e.target.checked })} /> Daily check-in is {settings.enabled ? 'on' : 'off'}</label>
-        <label>Check in by ({status.zone}, {id ? `${who}'s` : 'your'} local time)
+          onChange={e => setSettings({ ...settings, enabled: e.target.checked })} /> Daily “I'm OK” is {settings.enabled ? 'on' : 'off'}</label>
+        <label>Tap by this time ({status.zone}, {id ? `${who}'s` : 'your'} local time)
           <input type="time" required value={settings.deadline} onChange={e => setSettings({ ...settings, deadline: e.target.value })} /></label>
-        <button className="btn btn-lg">Save check-in settings</button>
+        <button className="btn btn-lg">Save</button>
       </form>
-
-      {/* CR-032 */}
-      <section className="card" style={{ marginTop: '1.5rem' }} aria-labelledby="prefs-title">
-        <h2 id="prefs-title" style={{ marginTop: 0 }}>Visit preferences</h2>
-        <VisitPreferences base={base} who={id ? who : 'you'} />
-      </section>
 
       {/* CR-030: structured medicines with times, used for the daily reminders */}
       <section className="card" style={{ marginTop: '1.5rem' }} aria-labelledby="medicines-title">
-        <h2 id="medicines-title" style={{ marginTop: 0 }}>Medicines and reminders</h2>
-        <p className="muted">Each medicine shows up at its time on {id ? `${who}'s` : 'your'} home page; a dose not marked within 2 hours counts as missed.</p>
+        <div className="card-head"><IconTile name="pill" tone="Physiotherapy" /><h2 id="medicines-title">Medicines and reminders</h2></div>
+        <p className="muted">Each medicine shows on {id ? `${who}'s` : 'your'} home page at its time. If it is not marked as taken within 2 hours, it counts as missed.</p>
         <MedicineEditor base={`${base}/medicines`} zone={status.zone} />
       </section>
 
       <section className="card" style={{ marginTop: '1.5rem' }} aria-labelledby="medical-title">
-        <h2 id="medical-title" style={{ marginTop: 0 }}>Medical ID</h2>
-        <p className="muted">Shown to the caregiver only during a visit they have accepted, and to our team in an emergency.</p>
+        <div className="card-head"><IconTile name="heart" tone="sos" /><h2 id="medical-title">Health card</h2></div>
+        <p className="muted">Only the caregiver of an accepted visit can see this, during the visit. Our team sees it in an emergency.</p>
         {!editing && <>
           <MedicalIdView medical={medical} />
-          <button className="btn btn-lg" style={{ marginTop: '1rem' }} onClick={() => setEditing(true)}>Edit Medical ID</button>
+          <button className="btn btn-lg" style={{ marginTop: '1rem' }} onClick={() => setEditing(true)}>Edit health card</button>
         </>}
         {editing && (
           <form className="form" onSubmit={saveMedical}>
@@ -101,12 +96,18 @@ export default function SafetyPage() {
             <label>Insurance policy number<input maxLength={50} value={form.insurancePolicyNumber} onChange={set('insurancePolicyNumber')} /></label>
             <label>Anything else in an emergency<textarea rows={2} maxLength={500} placeholder="e.g. hard of hearing, uses a pacemaker" value={form.notes} onChange={set('notes')} /></label>
             <div className="row">
-              <button className="btn btn-lg">Save Medical ID</button>
+              <button className="btn btn-lg">Save health card</button>
               {medical?.updatedAt && <button type="button" className="btn btn-lg btn-ghost" onClick={() => setEditing(false)}>Go back</button>}
             </div>
           </form>
         )}
       </section>
+      {/* CR-032 */}
+      <section className="card" style={{ marginTop: '1.5rem' }} aria-labelledby="prefs-title">
+        <div className="card-head"><IconTile name="user" tone="accent" /><h2 id="prefs-title">Visit choices</h2></div>
+        <VisitPreferences base={base} who={id ? who : 'you'} />
+      </section>
+
     </>
   )
 }

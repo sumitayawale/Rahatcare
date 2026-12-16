@@ -23,10 +23,10 @@ export default function ElderSummary() {
       </div>
       <div className="card">
         <h2>Care plan</h2>
-        {!s.plan && <p>No care plan. Visits are paid one by one.</p>}
+        {!s.plan && <p>No care plan. Each visit is paid on its own.</p>}
         {s.plan?.status === 'Pending' && <p>⏳ {s.plan.planName} requested — our team will contact you for payment.</p>}
         {s.plan?.status === 'Active' && <>
-          <p>✅ <b>{s.plan.planName}</b> is active, paid until <b>{paidUntil(s.plan.currentPeriodEnd, s.elder.country)}</b>.
+          <p><b>{s.plan.planName}</b> is active, paid until <b>{paidUntil(s.plan.currentPeriodEnd, s.elder.country)}</b>.
             Visits after that date are charged normally until the next payment.</p>
           <ul className="allowance">
             {s.allowance.map(a => <li key={a.serviceId}><b>{a.serviceName}</b>: {a.used} of {a.included} visits used</li>)}

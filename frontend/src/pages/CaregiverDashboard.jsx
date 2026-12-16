@@ -1,151 +1,72 @@
-import { useCallback, useEffect, useState } from 'react'
-import { api, CATEGORY_ICON, currentPosition, formatDate, money, resizePhoto, timeOnly } from '../api'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { api, formatDate, money, parseUtc } from '../api'
 import { useAuth } from '../auth'
 import Alert from '../components/Alert'
+import Icon, { CategoryTile, IconTile } from '../components/Icon'
 import StatusBadge from '../components/StatusBadge'
-import MedicalIdView from '../components/MedicalIdView'
-import MedicineToday from '../components/MedicineToday'
+import { Chip, EmptyState, Skeleton, StarsRead, useSingleFlight } from '../components/ui'
+import { JobCard, JobChips, Pay, shareOf, toDate, When } from './caregiver/JobParts'
 
-/** CR-030: today's doses on a visit (only today's visit can mark them; the server checks). Loaded when opened. */
-function JobMedicines({ bookingId }) {
-  const [open, setOpen] = useState(false)
+const TIME_ZONE = { India: 'Asia/Kolkata', UAE: 'Asia/Dubai' }
+const monthKey = (iso, country) => parseUtc(iso).toLocaleDateString('en-CA', { timeZone: TIME_ZONE[country] ?? 'UTC' }).slice(0, 7)
+
+/** CR-002: unverified caregivers see where they are in the process instead of empty lists. */
+function VerificationBanner() {
+  const steps = [['Signed up', 'done'], ['Profile checked', 'current'], ['Ready for jobs', 'later']]
   return (
-    <details className="medical" onToggle={e => setOpen(e.currentTarget.open)}>
-      <summary>💊 Today's medicines</summary>
-      {open && <MedicineToday base={`/bookings/${bookingId}/medicines`} mode="caregiver" />}
-    </details>
+    <section className="card verify-card" aria-labelledby="verify-title">
+      <div className="card-head"><IconTile name="badge" tone="accent" /><h2 id="verify-title">Our team is checking your profile</h2></div>
+      <p>You'll be able to take jobs once it's approved. We may call you to talk about your experience.</p>
+      <ol className="timeline timeline-3" aria-label="Your progress">
+        {steps.map(([label, state], i) => (
+          <li key={label} className={state === 'later' ? '' : state} aria-current={state === 'current' ? 'step' : undefined}>
+            <span className="dot"><Icon name={state === 'done' ? 'check' : ['user', 'badge', 'hands'][i]} /></span>
+            <span>{label}<span className="sr-only">{state === 'done' ? ' — done' : state === 'current' ? ' — in progress' : ' — later'}</span></span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
+/** Open request: reduced details only (service, time, "Locality, City"). Name, address and phone come after accepting. */
+/** CR-024: open jobs carry no country; caregivers only ever see jobs in their own country (CR-018), so use theirs. */
+function OpenJobCard({ j, country, percent, onAccept }) {
+  return (
+    <article className="card job" aria-labelledby={`open-${j.id}`}>
+      <div className="visit-head">
+        <CategoryTile category={j.service.category} />
+        <div className="grow">
+          <h3 id={`open-${j.id}`}>{j.service.name}</h3>
+          <When iso={j.scheduledAt} country={country} />
+        </div>
+        <StatusBadge status={j.status} />
+      </div>
+      <Pay price={j.price} percent={percent} />
+      <JobChips askedBy={j.askedForYouBy} />
+      <p className="job-line"><Icon name="location" size={22} /><span>{j.area || 'Area shared after you accept'} · {j.service.durationMinutes} min</span></p>
+      <p className="muted small" style={{ margin: 0 }}>You'll see the elder's name, full address and phone number after you accept.</p>
+      <button className="btn btn-xl btn-block" onClick={() => onAccept(j)}><Icon name="check" />Accept job<span className="sr-only">: {j.service.name}</span></button>
+    </article>
   )
 }
 
 /**
- * CR-031: "I've arrived" — a selfie (front camera on phones), shrunk in the browser to 800 px JPEG, plus the location
- * if the caregiver allows it. Shown from 30 minutes before the visit (the server checks too).
+ * CR-035: the caregiver's app, phone-first. Three sections (bottom bar): Today (/caregiver), Open jobs (/caregiver/open)
+ * and Earnings (/caregiver/earnings, with the visit history). Same API calls and rules as before.
  */
-function Arrival({ b, tooEarly, onDone }) {
-  const [photo, setPhoto] = useState(null) // { blob, url }
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  if (b.arrivedAt) return <p className="arrived">✅ You checked in at {timeOnly(b.arrivedAt, b.country)}</p>
-  const choose = async e => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setError('')
-    try { const blob = await resizePhoto(file); setPhoto({ blob, url: URL.createObjectURL(blob) }) }
-    catch { setError('Could not read that photo. Please try again.') }
-  }
-  const send = async () => {
-    setBusy(true); setError('')
-    try {
-      const form = new FormData()
-      form.append('photo', photo.blob, 'selfie.jpg')
-      const pos = await currentPosition()
-      if (pos) { form.append('latitude', pos.latitude); form.append('longitude', pos.longitude); form.append('accuracy', pos.accuracy) }
-      await api(`/bookings/${b.id}/arrive`, { method: 'POST', body: form })
-      onDone()
-    } catch (err) { setError(err.message) } finally { setBusy(false) }
-  }
-  return (
-    <div className="arrival" style={{ flexBasis: '100%' }}>
-      {!photo && <label className={`btn btn-lg ${tooEarly ? 'btn-disabled' : ''}`} aria-disabled={tooEarly}>
-        📍 I've arrived — take a selfie
-        <input type="file" accept="image/*" capture="user" onChange={choose} disabled={tooEarly} style={{ display: 'none' }} />
-      </label>}
-      {photo && <>
-        <img src={photo.url} alt="Your selfie" className="arrival-photo" />
-        <div className="row">
-          <button className="btn btn-lg" onClick={send} disabled={busy}>{busy ? 'Sending…' : "Send — I've arrived"}</button>
-          <button className="btn btn-lg btn-ghost" onClick={() => setPhoto(null)}>Take again</button>
-        </div>
-        <p className="muted">Your browser may ask to share your location; that's optional. Only our team sees it.</p>
-      </>}
-      <Alert>{error}</Alert>
-    </div>
-  )
-}
-
-/** CR-029: the elder's Medical ID on an active job — loaded only when the caregiver opens it. */
-function JobMedicalId({ bookingId }) {
-  const [medical, setMedical] = useState(null)
-  const [error, setError] = useState('')
-  const load = e => {
-    if (!e.currentTarget.open || medical) return
-    api(`/bookings/${bookingId}/medical-id`).then(setMedical).catch(err => setError(err.message))
-  }
-  return (
-    <details className="medical" onToggle={load}>
-      <summary>🩺 Medical ID</summary>
-      {medical ? <MedicalIdView medical={medical} /> : !error && <p className="muted">Loading…</p>}
-      <Alert>{error}</Alert>
-    </details>
-  )
-}
-
-/** CR-027: the caregiver confirms the elder is OK today, during the visit (shown only while InProgress). */
-function VisitCheckIn({ b }) {
-  const [done, setDone] = useState('')
-  const [error, setError] = useState('')
-  const confirm = async () => {
-    setError('')
-    try { await api(`/bookings/${b.id}/checkin`, { method: 'POST' }); setDone(`Thank you — ${b.elderName}'s check-in for today is recorded.`) }
-    catch (e) { setError(e.message) }
-  }
-  return (
-    <>
-      {!done && <button className="btn btn-ghost" onClick={confirm}>✓ {b.elderName.split(' ')[0]} is OK today</button>}
-      {done && <Alert type="success">{done}</Alert>}
-      <Alert>{error}</Alert>
-    </>
-  )
-}
-
-const START_WINDOW_MINUTES = 30 // CR-005: must match BookingService.StartWindowMinutes
-
-const toDate = iso => new Date(iso.endsWith('Z') ? iso : iso + 'Z')
-
-/** Shows only what the server sent: full contact details only on active jobs assigned to this caregiver (CR-002). */
-function JobCard({ b, children }) {
-  return (
-    <div className="card booking">
-      <div className="booking-head">
-        <h3>{CATEGORY_ICON[b.service.category]} {b.service.name}</h3>
-        <StatusBadge status={b.status} />
-      </div>
-      <p><b>{formatDate(b.scheduledAt, b.country)}</b> · {money(b.price)} · {b.service.durationMinutes} min</p>
-      <p>👵 {b.elderName}{b.elderPhone && <> · <a href={`tel:${b.elderPhone}`}>📞 {b.elderPhone}</a></>}</p>
-      {b.address && <p className="muted">📍 {b.address}</p>}
-      {b.notes && <p className="note">📝 {b.notes}</p>}
-      {b.rating && <p>Rated <span aria-hidden="true">{'★'.repeat(b.rating)}</span> {b.rating} out of 5 {b.review && `“${b.review}”`}</p>}
-      <div className="row">{children}</div>
-    </div>
-  )
-}
-
-/** Open request: reduced details only (service, time, "Locality, City"). Elder's name, address and phone appear after accepting. */
-/** CR-024: open jobs carry no country; caregivers only ever see jobs in their own country (CR-018), so use theirs. */
-function OpenJobCard({ j, country, children }) {
-  return (
-    <div className="card booking">
-      <div className="booking-head">
-        <h3>{CATEGORY_ICON[j.service.category]} {j.service.name}</h3>
-        <StatusBadge status={j.status} />
-      </div>
-      <p><b>{formatDate(j.scheduledAt, country)}</b> · {money(j.price)} · {j.service.durationMinutes} min</p>
-      {j.askedForYouBy && <p className="arrived">⭐ {j.askedForYouBy} asked for you</p>}
-      <p>📍 {j.area || 'Area shared after you accept'}</p>
-      <p className="muted">The elder's name, full address and phone number are shown after you accept the job.</p>
-      <div className="row">{children}</div>
-    </div>
-  )
-}
-
-export default function CaregiverDashboard() {
+export default function CaregiverDashboard({ section = 'today' }) {
   const { user } = useAuth()
   const [verified, setVerified] = useState(user.isVerified)
-  const [open, setOpen] = useState([])
-  const [mine, setMine] = useState([])
+  const [open, setOpen] = useState(null)
+  const [mine, setMine] = useState(null)
   const [earnings, setEarnings] = useState(null) // CR-019 review: the caregiver's share, worked out by the server
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [filter, setFilter] = useState('All')
   const [now, setNow] = useState(() => Date.now())
+  const once = useSingleFlight()
 
   const load = useCallback(async () => {
     try {
@@ -158,75 +79,120 @@ export default function CaregiverDashboard() {
   useEffect(() => { load() }, [load])
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t) }, [])
 
-  const act = async (id, action) => {
-    setError('')
-    try { await api(`/bookings/${id}/${action}`, { method: 'POST' }) }
-    catch (e) { setError(e.message) } // CR-003: e.g. "Another caregiver has already accepted this job"
-    await load() // always refresh so the list matches what really happened
+  // One action at a time (double-tap safe); always refresh so the screen matches what really happened.
+  const act = (id, action, success) => once(async () => {
+    setError(''); setNotice('')
+    if (action) {
+      try { await api(`/bookings/${id}/${action}`, { method: 'POST' }); if (success) setNotice(success) }
+      catch (e) { setError(e.message) } // CR-003: e.g. "Another caregiver has already accepted this job"
+    }
+    await load()
+  })
+  const accept = j => act(j.id, 'accept', `Job accepted: ${j.service.name}, ${formatDate(j.scheduledAt, user.country)}. It's on your Today list.`)
+
+  const percent = earnings?.sharePercent
+  const sorted = useMemo(() => [...(mine ?? [])].sort((a, b) => toDate(a.scheduledAt) - toDate(b.scheduledAt)), [mine])
+  const active = sorted.filter(b => ['Accepted', 'InProgress'].includes(b.status))
+  const hero = active.find(b => b.status === 'InProgress') ?? active[0]
+  const rest = active.filter(b => b !== hero)
+  const done = sorted.filter(b => b.status === 'Completed').reverse()
+  const loading = mine === null
+
+  const heading = { today: 'Today', open: 'Open jobs', earnings: 'Earnings' }[section]
+  const head = (
+    <div className="page-head">
+      <div>
+        <h1>{heading}</h1>
+        {verified ? <Chip tone="ok" icon="badge">Verified caregiver</Chip> : <Chip tone="warn" icon="clock">Profile being checked</Chip>}
+      </div>
+      <button className="btn btn-ghost" onClick={() => act(null, null)}><Icon name="refresh" />Refresh</button>
+    </div>
+  )
+  const messages = <>{notice && <Alert type="success" title="Done">{notice}</Alert>}<Alert>{error}</Alert></>
+
+  if (section === 'open') {
+    const shown = (open ?? []).filter(j => filter === 'All' || (filter === 'ForYou' && j.askedForYouBy))
+    return (
+      <>
+        {head}{messages}
+        {!verified && <VerificationBanner />}
+        {verified && <>
+          <div className="tabs" role="group" aria-label="Show jobs">
+            {[['All', 'All jobs'], ['ForYou', 'Asked for you']].map(([v, label]) => (
+              <button key={v} type="button" className="pill" aria-pressed={filter === v} onClick={() => setFilter(v)}>
+                {v === 'ForYou' && <Icon name="starFilled" />}{label}{open && <span className="count">{v === 'All' ? open.length : open.filter(j => j.askedForYouBy).length}</span>}</button>
+            ))}
+          </div>
+          {open === null && <><Skeleton height={260} /><Skeleton height={260} /></>}
+          {open && shown.length === 0 && <EmptyState icon="hands" title={filter === 'ForYou' ? 'No one has asked for you yet' : 'No open jobs right now'}>
+            {filter === 'ForYou' ? 'When an elder you have visited asks for you, the job shows here first.' : 'New jobs that match your skills appear here. Tap Refresh to check again.'}</EmptyState>}
+          {shown.length > 0 && <h2 className="sr-only">Jobs you can accept</h2>}
+          <div className="list">{shown.map(j => <OpenJobCard key={j.id} j={j} country={user.country} percent={percent} onAccept={accept} />)}</div>
+        </>}
+      </>
+    )
   }
 
-  const active = mine.filter(b => ['Accepted', 'InProgress'].includes(b.status))
-  const done = mine.filter(b => b.status === 'Completed')
-  // CR-018: earnings per currency, never added across currencies. CR-019 review: the caregiver's share of every
-  // completed visit's value, care plan visits included.
-  const earned = (earnings?.earned ?? []).filter(m => m.amount > 0)
+  if (section === 'earnings') {
+    // CR-018: per currency, never added across currencies. "All time" is the server's figure; "this month" uses the
+    // same rule (completed visits × share %) on the visits completed this calendar month in the caregiver's country.
+    const allTime = (earnings?.earned ?? []).filter(m => m.amount > 0)
+    const month = monthKey(new Date().toISOString(), user.country)
+    const thisMonth = Object.values(done.filter(b => b.completedAt && monthKey(b.completedAt, user.country) === month)
+      .reduce((acc, b) => { const c = b.price.currency; acc[c] = { amount: (acc[c]?.amount ?? 0) + b.price.amount, currency: c }; return acc }, {}))
+      .map(t => shareOf(t, percent ?? 0))
+    const monthName = new Date().toLocaleDateString(undefined, { month: 'long', timeZone: TIME_ZONE[user.country] ?? 'UTC' })
+    return (
+      <>
+        {head}{messages}
+        {loading ? <Skeleton height={180} /> : (
+          <section className="card earn-card" aria-labelledby="earn-title">
+            <div className="card-head"><IconTile name="money" tone="accent" /><h2 id="earn-title">Your earnings{percent != null && ` (${percent}% of each visit)`}</h2></div>
+            <dl className="earn-grid">
+              <div><dt>{monthName}</dt><dd>{thisMonth.length ? thisMonth.map(money).join(' · ') : money({ amount: 0, currency: user.currency })}</dd></div>
+              <div><dt>All time</dt><dd>{allTime.length ? allTime.map(money).join(' · ') : money({ amount: 0, currency: user.currency })}</dd></div>
+              <div><dt>Visits completed</dt><dd>{done.length}</dd></div>
+            </dl>
+            <p className="muted small" style={{ margin: 0 }}>Care plan visits count too. Amounts in different currencies are never added together.</p>
+          </section>
+        )}
+        <h2>Visit history</h2>
+        {!loading && done.length === 0 && <EmptyState icon="calendar" title="No completed visits yet">Visits you complete show here, with what you earned and the family's rating.</EmptyState>}
+        <div className="list">
+          {done.map(b => (
+            <article key={b.id} className="card history-row" aria-labelledby={`h-${b.id}`}>
+              <CategoryTile category={b.service.category} />
+              <div className="history-main">
+                <h3 id={`h-${b.id}`}>{b.service.name}</h3>
+                <p className="muted" style={{ margin: 0 }}>{b.elderName} · {formatDate(b.completedAt ?? b.scheduledAt, b.country)}</p>
+                {b.rating ? <p className="history-rating"><StarsRead rating={b.rating} />{b.review && <span>“{b.review}”</span>}</p>
+                  : <p className="muted small" style={{ margin: 0 }}>Not rated yet</p>}
+              </div>
+              <p className="history-amount"><span className="sr-only">You earned </span>{percent != null ? money(shareOf(b.price, percent)) : money(b.price)}</p>
+            </article>
+          ))}
+        </div>
+      </>
+    )
+  }
 
   return (
     <>
-      <div className="page-head">
-        <h1>My jobs</h1>
-        <button className="btn btn-ghost" onClick={load}>↻ Refresh</button>
-      </div>
-      {!verified && <Alert type="warning">Your profile is awaiting verification by our team. Jobs near you will appear here once you are verified.</Alert>}
-      <Alert>{error}</Alert>
-      <div className="stats">
-        <div className="stat"><span>{active.length}</span>Upcoming</div>
-        <div className="stat"><span>{done.length}</span>Completed</div>
-        <div className="stat"><span>{earned.length ? earned.map(money).join(' + ') : money({ amount: 0, currency: user.currency })}</span>
-          Your earnings{earnings && ` (${earnings.sharePercent}%)`}</div>
-      </div>
-
-      <h2>My schedule</h2>
-      {active.length === 0 && <p className="muted">No upcoming jobs.{verified && ' Accept one below.'}</p>}
-      <div className="list">
-        {active.map(b => {
-          // CR-005: the visit can be started from 30 minutes before the scheduled time.
-          const opensAt = new Date(toDate(b.scheduledAt).getTime() - START_WINDOW_MINUTES * 60000)
-          const tooEarly = now < opensAt.getTime()
-          return (
-            <JobCard key={b.id} b={b}>
-              {b.status === 'Accepted' && <Arrival b={b} tooEarly={tooEarly} onDone={load} />}
-              {b.status === 'InProgress' && b.arrivedAt && <p className="arrived" style={{ flexBasis: '100%' }}>✅ Arrived at {timeOnly(b.arrivedAt, b.country)}</p>}
-              {b.status === 'Accepted' && <>
-                <button className="btn" disabled={tooEarly} aria-describedby={tooEarly ? `start-hint-${b.id}` : undefined}
-                  onClick={() => act(b.id, 'start')}>Start visit</button>
-                <button className="btn btn-ghost" onClick={() => act(b.id, 'release')}>Can't make it</button>
-                {tooEarly && <p className="muted" id={`start-hint-${b.id}`}>You can start this visit from {formatDate(opensAt.toISOString(), b.country)}.</p>}
-              </>}
-              {b.status === 'InProgress' && <button className="btn" onClick={() => act(b.id, 'complete')}>Mark completed</button>}
-              {b.status === 'InProgress' && <VisitCheckIn b={b} />}
-              <div style={{ flexBasis: '100%' }}><JobMedicalId bookingId={b.id} /></div>
-              <div style={{ flexBasis: '100%' }}><JobMedicines bookingId={b.id} /></div>
-            </JobCard>
-          )
-        })}
-      </div>
-
-      <h2>Open requests near you</h2>
-      {!verified && <p className="muted">Open jobs will appear here once our team has verified your profile.</p>}
-      {verified && open.length === 0 && <p className="muted">No open requests matching your skills right now.</p>}
-      <div className="list">
-        {open.map(j => (
-          <OpenJobCard key={j.id} j={j} country={user.country}>
-            <button className="btn" onClick={() => act(j.id, 'accept')}>Accept job</button>
-          </OpenJobCard>
-        ))}
-      </div>
-
-      {done.length > 0 && <>
-        <h2>Completed</h2>
-        <div className="list">{done.map(b => <JobCard key={b.id} b={b} />)}</div>
+      {head}{messages}
+      {!verified && <VerificationBanner />}
+      {loading && <><Skeleton height={320} /><Skeleton height={160} /></>}
+      {!loading && hero && <><h2 className="sr-only">{hero.status === 'InProgress' ? 'Visit in progress' : 'Your next visit'}</h2>
+        <JobCard b={hero} me={user.fullName} percent={percent} now={now} act={act} hero /></>}
+      {!loading && rest.length > 0 && <>
+        <h2>Coming up</h2>
+        <div className="list">{rest.map(b => <JobCard key={b.id} b={b} me={user.fullName} percent={percent} now={now} act={act} />)}</div>
       </>}
+      {!loading && !hero && verified && (
+        <EmptyState icon="calendar" title="No visits booked for you yet"
+          action={<Link to="/caregiver/open" className="btn btn-lg"><Icon name="hands" />See open jobs{open?.length ? ` (${open.length})` : ''}</Link>}>
+          Accept an open job and it will show here, with the elder's name, address and phone number.
+        </EmptyState>
+      )}
     </>
   )
 }

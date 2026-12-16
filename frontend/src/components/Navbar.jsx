@@ -15,8 +15,9 @@ import { useCallMe } from './SupportBox'
 const NAV = {
   Elder: [['/elder', 'Home', 'home'], ['/book', 'Book', 'calendar'], ['/bookings', 'My visits', 'clock'], ['/safety', 'My health', 'heart']],
   Family: [['/family', 'My parents', 'family'], ['/bookings', 'Visits', 'clock']],
-  Caregiver: [['/caregiver', 'My jobs', 'hands']],
-  Admin: [['/admin', 'Dashboard', 'home']],
+  // CR-035: caregivers work from their phones — Today · Open jobs · Earnings (visit history lives inside Earnings).
+  Caregiver: [['/caregiver', 'Today', 'calendar'], ['/caregiver/open', 'Open jobs', 'hands'], ['/caregiver/earnings', 'Earnings', 'money']],
+  Admin: [['/admin', 'Operations', 'chart']],
 }
 
 function DisplayControls() {
@@ -77,21 +78,33 @@ export default function Navbar() {
   const items = NAV[user?.role] ?? []
   const sos = useSos()
   const callMe = useCallMe()
-  const withBottom = user?.role === 'Elder' || user?.role === 'Family'
+  const withBottom = ['Elder', 'Family', 'Caregiver'].includes(user?.role)
   useEffect(() => { document.documentElement.classList.toggle('has-bottomnav', withBottom) }, [withBottom])
+  // CR-035: the header's height as --topbar-h, so sticky bars below it (admin tabs) sit right under it at any text size.
+  const header = useRef(null)
+  useEffect(() => {
+    const node = header.current
+    if (!node || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--topbar-h', `${node.offsetHeight}px`))
+    ro.observe(node)
+    return () => ro.disconnect()
+  }, [])
   return (
     <>
       <a href="#main" className="skip-link">Skip to main content</a>
-      <header className={user ? 'topbar' : 'topbar logged-out'}>
+      <header ref={header} className={user ? 'topbar' : 'topbar logged-out'}>
         <div className="topbar-inner">
           <Link to="/" className="brand" aria-label="RahatCare home"><Logo /></Link>
           {user && <nav className="topnav" aria-label="Main">
-            {items.map(([to, label, icon]) => <NavLink key={to} to={to} end={to === '/family'}><Icon name={icon} size={24} />{label}</NavLink>)}
+            {items.map(([to, label, icon]) => <NavLink key={to} to={to} end={to === '/family' || to === '/caregiver'}><Icon name={icon} size={24} />{label}</NavLink>)}
             {user?.role === 'Elder' && <a href="#help" className="nav-sos" onClick={e => { e.preventDefault(); sos.send() }}><Icon name="sos" size={24} />Help</a>}
             {user?.role === 'Family' && <a href="#call" onClick={e => { e.preventDefault(); callMe.open() }}><Icon name="phone" size={24} />Call us</a>}
           </nav>}
           <div className="topbar-actions">
             {!user && <><NavLink to="/login" className="btn btn-quiet">Log in</NavLink><Link to="/register" className="btn">Sign up</Link></>}
+            {/* CR-035: caregivers see their verification state in the header (phones show it under the page title) */}
+            {user?.role === 'Caregiver' && <span className={`chip header-chip ${user.isVerified ? 'chip-ok' : 'chip-warn'}`}>
+              <Icon name={user.isVerified ? 'badge' : 'clock'} />{user.isVerified ? 'Verified' : 'Profile being checked'}</span>}
             <HeaderMenu />
           </div>
         </div>
@@ -103,8 +116,8 @@ export default function Navbar() {
             <button type="button" className="nav-help" onClick={sos.send}><span className="nav-help-disc"><Icon name="sos" /></span>Help</button>
             {items.slice(2).map(([to, label, icon]) => <NavLink key={to} to={to}><Icon name={icon} />{label}</NavLink>)}
           </> : <>
-            {items.map(([to, label, icon]) => <NavLink key={to} to={to} end={to === '/family'}><Icon name={icon} />{label}</NavLink>)}
-            <button type="button" onClick={callMe.open}><Icon name="phone" />Call us</button>
+            {items.map(([to, label, icon]) => <NavLink key={to} to={to} end={to === '/family' || to === '/caregiver'}><Icon name={icon} />{label}</NavLink>)}
+            {user.role === 'Family' && <button type="button" onClick={callMe.open}><Icon name="phone" />Call us</button>}
           </>}
         </nav>
       )}

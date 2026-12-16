@@ -54,7 +54,9 @@ export default function App() {
           {/* CR-027 / CR-029 */}
           <Route path="/safety" element={<RequireRole role="Elder"><SafetyPage key="self" /></RequireRole>} />
           <Route path="/family/elders/:id/safety" element={<RequireRole role="Family"><SafetyPage key="family" /></RequireRole>} />
-          <Route path="/caregiver" element={<RequireRole role="Caregiver"><CaregiverDashboard /></RequireRole>} />
+          <Route path="/caregiver" element={<RequireRole role="Caregiver"><CaregiverDashboard key="today" /></RequireRole>} />
+          <Route path="/caregiver/open" element={<RequireRole role="Caregiver"><CaregiverDashboard key="open" section="open" /></RequireRole>} />
+          <Route path="/caregiver/earnings" element={<RequireRole role="Caregiver"><CaregiverDashboard key="earnings" section="earnings" /></RequireRole>} />
           <Route path="/admin" element={<RequireRole role="Admin"><AdminDashboard /></RequireRole>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

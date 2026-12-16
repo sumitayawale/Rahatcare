@@ -20,7 +20,7 @@ import { Loading } from './components/ui'
 function DemoBanner() {
   const { demoMode } = useAuth()
   if (!demoMode) return null
-  return <div className="demo-banner" role="note">Demo version — please don't enter real personal or health details.</div>
+  return <aside className="demo-banner" aria-label="Demo notice">Demo version — please don't enter real personal or health details.</aside>
 }
 
 function RequireRole({ role, children }) {

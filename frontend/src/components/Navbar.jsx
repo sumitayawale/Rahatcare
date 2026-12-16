@@ -24,7 +24,8 @@ function DisplayControls() {
         <h2 id="textsize-label">Text size</h2>
         <div className="textsize" role="group" aria-labelledby="textsize-label">
           {TEXT_SIZES.map((t, i) => (
-            <button key={t.label} type="button" aria-pressed={prefs.textSize === i} aria-label={t.name} onClick={() => setPrefs({ ...prefs, textSize: i })}>{t.label}</button>
+            <button key={t.label} type="button" aria-pressed={prefs.textSize === i} onClick={() => setPrefs({ ...prefs, textSize: i })}>
+              {t.label}<span className="sr-only"> ({t.name})</span></button>
           ))}
         </div>
       </div>

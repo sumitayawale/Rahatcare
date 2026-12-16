@@ -153,7 +153,7 @@ export default function AdminDashboard() {
       {callbacks.length === 0 ? <p className="muted">No one is waiting for a call.</p> : (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>When</th><th>Call</th><th>About</th><th>Reason</th><th></th></tr></thead>
+            <thead><tr><th>When</th><th>Call</th><th>About</th><th>Reason</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {callbacks.map(c => (
                 <tr key={c.id}>
@@ -179,7 +179,7 @@ export default function AdminDashboard() {
       {subs.length === 0 ? <p className="muted">No plans here.</p> : (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Family member</th><th>Parent</th><th>Plan</th><th>Price</th><th>Status</th><th>Paid until</th><th></th></tr></thead>
+            <thead><tr><th>Family member</th><th>Parent</th><th>Plan</th><th>Price</th><th>Status</th><th>Paid until</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {subs.map(p => (
                 <tr key={p.id}>
@@ -206,7 +206,7 @@ export default function AdminDashboard() {
       <h2>Caregivers</h2>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Name</th><th>Phone</th><th>Skills</th><th>Gender</th><th>About</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th>Phone</th><th>Skills</th><th>Gender</th><th>About</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {caregivers.map(c => (
               <tr key={c.id}>
@@ -232,7 +232,7 @@ export default function AdminDashboard() {
       <h2>All bookings</h2>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>#</th><th>Service</th><th>Country</th><th>Price</th><th>Elder</th><th>Caregiver</th><th>When</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>#</th><th>Service</th><th>Country</th><th>Price</th><th>Elder</th><th>Caregiver</th><th>When</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {bookings.map(b => (
               <tr key={b.id}>

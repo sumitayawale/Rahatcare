@@ -254,7 +254,7 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 
 ---
 ### CR-034 — UI redesign for elders (phase 1: design system, elder and family experience)
-- Status: **Approved by Sumit on 16 Dec 2026** ("need more attractive, impressive and user-friendly UI for elders … do changes at best on UI level") → Reviewer APPROVE → Pull request opened (phase 1) · Risk: Medium (touches every screen; no backend or business-rule changes) · Effort: L
+- Status: **Approved by Sumit on 16 Dec 2026** ("need more attractive, impressive and user-friendly UI for elders … do changes at best on UI level") → **Done** — phase 1 merged by Sumit (PR #13) · Risk: Medium (touches every screen; no backend or business-rule changes) · Effort: L
 - Why: After watching the demo video, Sumit wants a more attractive, impressive and easier-to-use design so elders can use the app well.
 - Scope (frontend only): a design system (colours, type, spacing, icons, components); bigger-and-simpler elder home; bottom navigation on phones; step-by-step booking; friendly confirmations instead of browser pop-ups; visit progress timeline; text-size and high-contrast controls; redesigned home, login, sign-up, family dashboard; accessibility (WCAG 2.1 AA); responsive for phones.
 - Phase 2 (CR-035, after phase 1): caregiver and admin screens.
@@ -269,3 +269,13 @@ Sumit reviewed the phase 1 before/after page and asked for changes in these area
 5. **Text:** size, wording; anything too formal or technical.
 6. **Navigation:** the phone bottom bar and the names of its buttons.
 7. **SOS dialog:** confirm the emergency numbers (checked 16 Dec 2026: India **112** national emergency, ambulance **108** or **102** depending on state; UAE ambulance **998**, police **999**, fire **997** — 112 is not an emergency line in the UAE).
+
+### CR-035 — UI redesign phase 2: caregiver and admin screens
+- Status: **Approved by Sumit on 16 Dec 2026** ("Phase 2 UI polish") → In progress · Risk: Low–Medium (frontend only) · Effort: M–L
+- Why: Phase 1 redesigned the elder, family and public screens; caregiver and admin screens only picked up the new colours and fonts.
+- Scope (frontend only; no backend, API or business-rule changes; no new dependencies):
+  - **Caregiver (phone-first):** bottom bar and clear sections (Today, Open jobs, History/earnings); a visit "next step" flow (arrived → start → complete) with the health card, medicines and "I saw them OK" in one place; earnings card; clearer verification banner; friendly empty states.
+  - **Admin:** tabbed layout with count badges (Alerts, Care plans, Caregivers, Bookings, Overview); SOS cards with elapsed time and big Call buttons; consistent alert lists (missed check-ins, missed medicines, call-backs); tables become cards on phones; search/filter; tab title shows the number of open alerts; "last updated" indicator.
+  - Shared: replace remaining emoji headings with the icon set, loading skeletons, empty states, consistent chips; keep accessibility results (axe 0 violations, WCAG AA contrast, no sideways scroll).
+- Not included (needs Sumit's separate approval): map links (they would put visit addresses into third-party URLs), sound alerts for new SOS, notifications.
+- Process: Sumit sees before/after screenshots before the pull request.

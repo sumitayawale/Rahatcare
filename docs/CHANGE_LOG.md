@@ -259,3 +259,13 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 - Scope (frontend only): a design system (colours, type, spacing, icons, components); bigger-and-simpler elder home; bottom navigation on phones; step-by-step booking; friendly confirmations instead of browser pop-ups; visit progress timeline; text-size and high-contrast controls; redesigned home, login, sign-up, family dashboard; accessibility (WCAG 2.1 AA); responsive for phones.
 - Phase 2 (CR-035, after phase 1): caregiver and admin screens.
 - Process: Sumit sees screenshots/video of phase 1 and gives feedback before the pull request is opened.
+
+#### CR-034 — Sumit's design feedback, round 1 (16 Dec 2026)
+Sumit reviewed the phase 1 before/after page and asked for changes in these areas, leaving the specific choices to the team (he can adjust them after seeing screenshots):
+1. **Colours:** more premium.
+2. **Home page:** headline wording, illustration, order of sections.
+3. **Elder home:** the four big buttons, their order and names, the greeting.
+4. **Booking:** number of steps and the quick time choices.
+5. **Text:** size, wording; anything too formal or technical.
+6. **Navigation:** the phone bottom bar and the names of its buttons.
+7. **SOS dialog:** confirm the emergency numbers (checked 16 Dec 2026: India **112** national emergency, ambulance **108** or **102** depending on state; UAE ambulance **998**, police **999**, fire **997** — 112 is not an emergency line in the UAE).

@@ -61,7 +61,9 @@ export async function api(path, { method = 'GET', body, quiet401 = false } = {})
     if (res.status === 401 && !quiet401) onSessionExpired()
   }
   const text = await res.text()
-  const data = text ? JSON.parse(text) : null
+  // CR-035: a few endpoints answer with plain text (e.g. "EscalatedToSos"); keep it as text instead of failing.
+  let data = null
+  try { data = text ? JSON.parse(text) : null } catch { data = text }
   if (!res.ok) {
     const msg = data?.detail || (data?.errors && Object.values(data.errors).flat().join(' ')) || data?.title || 'Something went wrong'
     const err = new Error(msg)

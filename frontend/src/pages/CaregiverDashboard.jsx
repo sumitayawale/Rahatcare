@@ -1,9 +1,67 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, CATEGORY_ICON, formatDate, money } from '../api'
+import { api, CATEGORY_ICON, currentPosition, formatDate, money, resizePhoto, timeOnly } from '../api'
 import { useAuth } from '../auth'
 import Alert from '../components/Alert'
 import StatusBadge from '../components/StatusBadge'
 import MedicalIdView from '../components/MedicalIdView'
+import MedicineToday from '../components/MedicineToday'
+
+/** CR-030: today's doses on a visit (only today's visit can mark them; the server checks). Loaded when opened. */
+function JobMedicines({ bookingId }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <details className="medical" onToggle={e => setOpen(e.currentTarget.open)}>
+      <summary>💊 Today's medicines</summary>
+      {open && <MedicineToday base={`/bookings/${bookingId}/medicines`} mode="caregiver" />}
+    </details>
+  )
+}
+
+/**
+ * CR-031: "I've arrived" — a selfie (front camera on phones), shrunk in the browser to 800 px JPEG, plus the location
+ * if the caregiver allows it. Shown from 30 minutes before the visit (the server checks too).
+ */
+function Arrival({ b, tooEarly, onDone }) {
+  const [photo, setPhoto] = useState(null) // { blob, url }
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  if (b.arrivedAt) return <p className="arrived">✅ You checked in at {timeOnly(b.arrivedAt, b.country)}</p>
+  const choose = async e => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setError('')
+    try { const blob = await resizePhoto(file); setPhoto({ blob, url: URL.createObjectURL(blob) }) }
+    catch { setError('Could not read that photo. Please try again.') }
+  }
+  const send = async () => {
+    setBusy(true); setError('')
+    try {
+      const form = new FormData()
+      form.append('photo', photo.blob, 'selfie.jpg')
+      const pos = await currentPosition()
+      if (pos) { form.append('latitude', pos.latitude); form.append('longitude', pos.longitude); form.append('accuracy', pos.accuracy) }
+      await api(`/bookings/${b.id}/arrive`, { method: 'POST', body: form })
+      onDone()
+    } catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
+  return (
+    <div className="arrival" style={{ flexBasis: '100%' }}>
+      {!photo && <label className={`btn btn-lg ${tooEarly ? 'btn-disabled' : ''}`} aria-disabled={tooEarly}>
+        📍 I've arrived — take a selfie
+        <input type="file" accept="image/*" capture="user" onChange={choose} disabled={tooEarly} style={{ display: 'none' }} />
+      </label>}
+      {photo && <>
+        <img src={photo.url} alt="Your selfie" className="arrival-photo" />
+        <div className="row">
+          <button className="btn btn-lg" onClick={send} disabled={busy}>{busy ? 'Sending…' : "Send — I've arrived"}</button>
+          <button className="btn btn-lg btn-ghost" onClick={() => setPhoto(null)}>Take again</button>
+        </div>
+        <p className="muted">Your browser may ask to share your location; that's optional. Only our team sees it.</p>
+      </>}
+      <Alert>{error}</Alert>
+    </div>
+  )
+}
 
 /** CR-029: the elder's Medical ID on an active job — loaded only when the caregiver opens it. */
 function JobMedicalId({ bookingId }) {
@@ -136,6 +194,8 @@ export default function CaregiverDashboard() {
           const tooEarly = now < opensAt.getTime()
           return (
             <JobCard key={b.id} b={b}>
+              {b.status === 'Accepted' && <Arrival b={b} tooEarly={tooEarly} onDone={load} />}
+              {b.status === 'InProgress' && b.arrivedAt && <p className="arrived" style={{ flexBasis: '100%' }}>✅ Arrived at {timeOnly(b.arrivedAt, b.country)}</p>}
               {b.status === 'Accepted' && <>
                 <button className="btn" disabled={tooEarly} aria-describedby={tooEarly ? `start-hint-${b.id}` : undefined}
                   onClick={() => act(b.id, 'start')}>Start visit</button>
@@ -145,6 +205,7 @@ export default function CaregiverDashboard() {
               {b.status === 'InProgress' && <button className="btn" onClick={() => act(b.id, 'complete')}>Mark completed</button>}
               {b.status === 'InProgress' && <VisitCheckIn b={b} />}
               <div style={{ flexBasis: '100%' }}><JobMedicalId bookingId={b.id} /></div>
+              <div style={{ flexBasis: '100%' }}><JobMedicines bookingId={b.id} /></div>
             </JobCard>
           )
         })}

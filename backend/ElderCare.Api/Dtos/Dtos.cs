@@ -63,7 +63,12 @@ public record BookingDto(int Id, ServiceDto Service, string Status, DateTime Sch
     int ElderId, string ElderName, string ElderPhone, int? CaregiverId, string? CaregiverName, string? CaregiverPhone,
     int? Rating, string Review, DateTime CreatedAt, DateTime? CompletedAt,
     bool CoveredByPlan, // CR-019: true = "Included in plan" — no charge to the family; Price stays the visit's normal value
-    string? CancelledCaregiverName); // CR-016: who was assigned when it was cancelled (elder, family and admin only; no phone)
+    string? CancelledCaregiverName, // CR-016: who was assigned when it was cancelled (elder, family and admin only; no phone)
+    DateTime? ArrivedAt = null, bool HasArrivalPhoto = false, // CR-031
+    ArrivalLocationDto? ArrivalLocation = null); // CR-031: admin only
+
+/// <summary>CR-031: where the caregiver's browser said they were when they pressed "I've arrived" (admin only).</summary>
+public record ArrivalLocationDto(double Latitude, double Longitude, double? AccuracyMeters);
 
 /// <summary>
 /// CR-002: reduced view of an open request for caregivers who have not accepted it yet.
@@ -163,7 +168,8 @@ public record CallbackDto(int Id, string Reason, DateTime CreatedAt, DateTime? D
 
 /// <param name="UpdatedAt">Null when nothing has been filled in yet.</param>
 public record MedicalIdDto(string BloodGroup, string Allergies, string Conditions, string Medicines, string DoctorName,
-    string DoctorPhone, string InsuranceProvider, string InsurancePolicyNumber, string Notes, DateTime? UpdatedAt);
+    string DoctorPhone, string InsuranceProvider, string InsurancePolicyNumber, string Notes, DateTime? UpdatedAt,
+    List<MedicineDto>? Schedule = null); // CR-030: the structured, active medicines (shown next to the free text)
 
 public record UpsertMedicalIdRequest(
     BloodGroup? BloodGroup,
@@ -175,3 +181,38 @@ public record UpsertMedicalIdRequest(
     [StringLength(MedicalLimits.Name)] string? InsuranceProvider,
     [StringLength(MedicalLimits.Policy)] string? InsurancePolicyNumber,
     [StringLength(MedicalLimits.Text)] string? Notes);
+
+// ---------- CR-030: medicine reminders ----------
+
+public record MedicineDto(int Id, string Name, string Dose, List<string> Times, string WithFood, string StartDate, string? EndDate,
+    string Notes, bool Active);
+
+public record UpsertMedicineRequest(
+    [Required, StringLength(MedicineLimits.Name, MinimumLength = 1)] string Name,
+    [StringLength(MedicineLimits.Dose)] string? Dose,
+    [Required, MinLength(1, ErrorMessage = "Please add at least one time of day"),
+     MaxLength(MedicineLimits.MaxTimesPerDay, ErrorMessage = "At most 6 times a day")] List<string> Times,
+    WithFood? WithFood,
+    [RegularExpression(@"^\d{4}-\d{2}-\d{2}$", ErrorMessage = "Please give the date as yyyy-mm-dd")] string? StartDate,
+    [RegularExpression(@"^\d{4}-\d{2}-\d{2}$", ErrorMessage = "Please give the date as yyyy-mm-dd")] string? EndDate,
+    [StringLength(MedicineLimits.Notes)] string? Notes,
+    bool? Active);
+
+/// <param name="Status">Upcoming (before its time), Due (up to the missed limit after it), Taken, or Missed.</param>
+public record DoseDto(int MedicineId, string Name, string Dose, string WithFood, string Time, DateTime DueAt, string Status,
+    DateTime? TakenAt, string? MarkedByName, string? MarkedByRole, string LocalDate = "");
+
+public record TodayDosesDto(int ElderId, string ElderName, string Country, string Zone, string LocalDate, List<DoseDto> Doses, DoseDto? Next,
+    List<DoseDto>? MissedYesterday = null); // batch B review: yesterday's misses (e.g. a 23:00 dose) stay visible
+
+public record MarkDoseRequest(
+    [Required, RegularExpression(@"^([01]\d|2[0-3]):[0-5]\d$", ErrorMessage = "Please give the time as HH:mm")] string Time,
+    [RegularExpression(@"^\d{4}-\d{2}-\d{2}$", ErrorMessage = "Please give the date as yyyy-mm-dd")] string? Date = null); // null = today
+
+public record DayAdherenceDto(string LocalDate, int Taken, int Due);
+
+/// <summary>Taken out of due (Taken + Missed) doses: today so far, and the last 7 days including today.</summary>
+public record AdherenceDto(int TodayTaken, int TodayDue, int WeekTaken, int WeekDue, List<DayAdherenceDto> Days);
+
+public record MissedDosesDto(int ElderId, string ElderName, string ElderPhone, string Country, string? FamilyName, string? FamilyPhone,
+    List<DoseDto> Missed);

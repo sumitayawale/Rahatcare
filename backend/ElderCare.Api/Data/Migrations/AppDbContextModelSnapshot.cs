@@ -17,6 +17,40 @@ namespace ElderCare.Api.Data.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "8.0.11");
 
+            modelBuilder.Entity("ElderCare.Api.Domain.ArrivalPhoto", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("BookingId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CaregiverId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("BLOB");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId")
+                        .IsUnique();
+
+                    b.HasIndex("CreatedAt");
+
+                    b.ToTable("ArrivalPhotos");
+                });
+
             modelBuilder.Entity("ElderCare.Api.Domain.Booking", b =>
                 {
                     b.Property<int>("Id")
@@ -26,6 +60,18 @@ namespace ElderCare.Api.Data.Migrations
                     b.Property<string>("AddressLine")
                         .IsRequired()
                         .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("ArrivalAccuracyMeters")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("ArrivalLatitude")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("ArrivalLongitude")
+                        .HasColumnType("REAL");
+
+                    b.Property<DateTime?>("ArrivedAt")
                         .HasColumnType("TEXT");
 
                     b.Property<int?>("BookedByUserId")
@@ -68,6 +114,9 @@ namespace ElderCare.Api.Data.Migrations
                         .HasDefaultValue("INR");
 
                     b.Property<int>("ElderId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("HasArrivalPhoto")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Locality")
@@ -321,6 +370,137 @@ namespace ElderCare.Api.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("MedicalInfos");
+                });
+
+            modelBuilder.Entity("ElderCare.Api.Domain.Medicine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Dose")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ElderId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("EndDate")
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StartDate")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Times")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("WithFood")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ElderId");
+
+                    b.ToTable("Medicines");
+                });
+
+            modelBuilder.Entity("ElderCare.Api.Domain.MedicineDose", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ElderId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LocalDate")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MarkedByRole")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("MarkedByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("MedicineId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("TakenAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Time")
+                        .IsRequired()
+                        .HasMaxLength(5)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MarkedByUserId");
+
+                    b.HasIndex("ElderId", "LocalDate");
+
+                    b.HasIndex("MedicineId", "LocalDate", "Time")
+                        .IsUnique();
+
+                    b.ToTable("MedicineDoses");
+                });
+
+            modelBuilder.Entity("ElderCare.Api.Domain.MedicineSchedule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("EffectiveFrom")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("MedicineId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Times")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MedicineId", "EffectiveFrom");
+
+                    b.ToTable("MedicineSchedules");
                 });
 
             modelBuilder.Entity("ElderCare.Api.Domain.MissedCheckInResolution", b =>
@@ -638,6 +818,15 @@ namespace ElderCare.Api.Data.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("ElderCare.Api.Domain.ArrivalPhoto", b =>
+                {
+                    b.HasOne("ElderCare.Api.Domain.Booking", null)
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ElderCare.Api.Domain.Booking", b =>
                 {
                     b.HasOne("ElderCare.Api.Domain.User", null)
@@ -744,6 +933,45 @@ namespace ElderCare.Api.Data.Migrations
                     b.Navigation("Elder");
                 });
 
+            modelBuilder.Entity("ElderCare.Api.Domain.Medicine", b =>
+                {
+                    b.HasOne("ElderCare.Api.Domain.User", "Elder")
+                        .WithMany()
+                        .HasForeignKey("ElderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Elder");
+                });
+
+            modelBuilder.Entity("ElderCare.Api.Domain.MedicineDose", b =>
+                {
+                    b.HasOne("ElderCare.Api.Domain.User", "MarkedBy")
+                        .WithMany()
+                        .HasForeignKey("MarkedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ElderCare.Api.Domain.Medicine", "Medicine")
+                        .WithMany()
+                        .HasForeignKey("MedicineId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("MarkedBy");
+
+                    b.Navigation("Medicine");
+                });
+
+            modelBuilder.Entity("ElderCare.Api.Domain.MedicineSchedule", b =>
+                {
+                    b.HasOne("ElderCare.Api.Domain.Medicine", null)
+                        .WithMany("Schedules")
+                        .HasForeignKey("MedicineId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ElderCare.Api.Domain.MissedCheckInResolution", b =>
                 {
                     b.HasOne("ElderCare.Api.Domain.User", null)
@@ -833,6 +1061,11 @@ namespace ElderCare.Api.Data.Migrations
             modelBuilder.Entity("ElderCare.Api.Domain.CarePlan", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("ElderCare.Api.Domain.Medicine", b =>
+                {
+                    b.Navigation("Schedules");
                 });
 #pragma warning restore 612, 618
         }

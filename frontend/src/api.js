@@ -40,11 +40,13 @@ function refreshSession() {
 }
 
 function send(path, method, body) {
+  // CR-031: a FormData body (photo upload) is sent as multipart; the browser sets its Content-Type.
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData
   return fetch(`${BASE}/api${path}`, {
     method,
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...CSRF_HEADER },
-    body: body ? JSON.stringify(body) : undefined,
+    headers: isForm ? { ...CSRF_HEADER } : { 'Content-Type': 'application/json', ...CSRF_HEADER },
+    body: isForm ? body : body ? JSON.stringify(body) : undefined,
   })
 }
 
@@ -67,6 +69,24 @@ export async function api(path, { method = 'GET', body, quiet401 = false } = {})
     throw err
   }
   return data
+}
+
+/**
+ * Batch B review: a binary response (e.g. the arrival selfie) as a Blob — through the same path as api(), so the API
+ * base URL (VITE_API_URL) is respected and an expired session is renewed once on 401.
+ */
+export async function apiBlob(path) {
+  let res = await send(path, 'GET')
+  if (res.status === 401) {
+    if (await refreshSession()) res = await send(path, 'GET')
+    if (res.status === 401) onSessionExpired()
+  }
+  if (!res.ok) {
+    const err = new Error(res.status === 404 ? 'The photo is no longer available (photos are deleted after 30 days).' : 'Could not load the photo')
+    err.status = res.status
+    throw err
+  }
+  return res.blob()
 }
 
 export const CATEGORY_LABEL = { Bathing: 'Bathing', Nursing: 'Nursing', HelpingHand: 'Helping Hand' }
@@ -168,3 +188,36 @@ export function dayLabel(localDate, country) {
   if (diff === 1) return 'yesterday'
   return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 }
+
+// ---------- CR-030 / CR-031 ----------
+
+export const WITH_FOOD = { Any: 'Any time', BeforeFood: 'Before food', AfterFood: 'After food' }
+/** Local time "HH:mm" (from the API) with the zone label, e.g. "20:00 IST". */
+export const timeWithZone = (hhmm, country) => `${hhmm} ${(TIME_ZONES[country] ?? { label: 'UTC' }).label}`
+/** Only the time of a UTC instant in the country's zone, e.g. "10:02 IST". */
+export function timeOnly(iso, country) {
+  const zone = TIME_ZONES[country] ?? { tz: 'UTC', label: 'UTC' }
+  return parseUtc(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: zone.tz }) + ` ${zone.label}`
+}
+
+/**
+ * CR-031: shrinks a camera photo in the browser to at most `max` px on its longer side and re-encodes it as JPEG
+ * (this also drops the original file's metadata, e.g. GPS tags). Returns a Blob.
+ */
+export async function resizePhoto(file, max = 800, quality = 0.8) {
+  const bitmap = await createImageBitmap(file)
+  const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(bitmap.width * scale)
+  canvas.height = Math.round(bitmap.height * scale)
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  return await new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('Could not read the photo'))), 'image/jpeg', quality))
+}
+
+/** CR-031: the browser's location if the caregiver allows it (null otherwise; never blocks the check-in). */
+export const currentPosition = () => new Promise(resolve => {
+  if (!navigator.geolocation) return resolve(null)
+  navigator.geolocation.getCurrentPosition(
+    p => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy }),
+    () => resolve(null), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 })
+})

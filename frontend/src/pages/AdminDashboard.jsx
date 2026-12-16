@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, CALLBACK_REASONS, CATEGORY_LABEL, dayLabel, formatDate, money, paidUntil } from '../api'
+import { api, CALLBACK_REASONS, CATEGORY_LABEL, dayLabel, formatDate, timeOnly, money, paidUntil } from '../api'
 import Alert from '../components/Alert'
 import StatusBadge from '../components/StatusBadge'
 import MedicalIdView from '../components/MedicalIdView'
+import ArrivalPhoto from '../components/ArrivalPhoto'
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState(null)
@@ -12,6 +13,7 @@ export default function AdminDashboard() {
   const [subs, setSubs] = useState([])
   const [missed, setMissed] = useState([])       // CR-027
   const [callbacks, setCallbacks] = useState([]) // CR-028
+  const [missedDoses, setMissedDoses] = useState([]) // CR-030
   const [subFilter, setSubFilter] = useState('Pending') // CR-019: plan requests waiting for payment come first
   const [error, setError] = useState('')
 
@@ -19,8 +21,8 @@ export default function AdminDashboard() {
     try {
       const [s, a, c, b, p] = await Promise.all([api('/admin/stats'), api('/sos'), api('/admin/users?role=Caregiver'), api('/bookings/mine'),
         api(`/admin/subscriptions${subFilter ? `?status=${subFilter}` : ''}`)])
-      const [m, cb] = await Promise.all([api('/admin/checkins/missed'), api('/admin/callbacks')])
-      setStats(s); setSos(a); setCaregivers(c); setBookings(b); setSubs(p); setMissed(m); setCallbacks(cb)
+      const [m, cb, md] = await Promise.all([api('/admin/checkins/missed'), api('/admin/callbacks'), api('/admin/medicines/missed')])
+      setStats(s); setSos(a); setCaregivers(c); setBookings(b); setSubs(p); setMissed(m); setCallbacks(cb); setMissedDoses(md)
     } catch (e) { setError(e.message) }
   }, [subFilter])
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t) }, [load])
@@ -105,6 +107,20 @@ export default function AdminDashboard() {
       )}
 
       {/* CR-027: worked out when this page loads (no background job); refreshed every 15 s */}
+      {/* CR-030: worked out on each refresh, like missed check-ins */}
+      <h2>💊 Missed medicines (today and yesterday)</h2>
+      {missedDoses.length === 0 ? <p className="muted">No missed doses today.</p> : (
+        <div className="list">
+          {missedDoses.map(m => (
+            <div key={m.elderId} className="card sos-alert">
+              <p><b>{m.elderName}</b> · <a href={`tel:${m.elderPhone}`}>📞 {m.elderPhone}</a></p>
+              <p>Missed: {m.missed.map(d => `${d.name} at ${timeOnly(d.dueAt, m.country)}${dayLabel(d.localDate, m.country) === 'today' ? '' : ` (${dayLabel(d.localDate, m.country)})`}`).join(', ')}</p>
+              {m.familyName && <p>Family: <b>{m.familyName}</b> · <a href={`tel:${m.familyPhone}`}>📞 {m.familyPhone}</a></p>}
+            </div>
+          ))}
+        </div>
+      )}
+
       <h2>⏰ Missed daily check-ins</h2>
       {missed.length === 0 ? <p className="muted">No missed check-ins waiting.</p> : (
         <div className="list">
@@ -214,7 +230,12 @@ export default function AdminDashboard() {
                 <td>{b.country}</td>
                 <td>{money(b.price)}{b.coveredByPlan && <><br /><small className="muted">Included in plan</small></>}</td>
                 <td>{b.elderName}</td>
-                <td>{b.caregiverName ?? (b.cancelledCaregiverName ? `${b.cancelledCaregiverName} (was assigned)` : '—')}</td>
+                <td>{b.caregiverName ?? (b.cancelledCaregiverName ? `${b.cancelledCaregiverName} (was assigned)` : '—')}
+                  {/* CR-031: arrival, selfie and (admin-only) location */}
+                  {b.arrivedAt && <><br /><small>Arrived {timeOnly(b.arrivedAt, b.country)}
+                    {b.hasArrivalPhoto && <> · <details style={{ display: 'inline' }}><summary>photo</summary><ArrivalPhoto bookingId={b.id} alt="Caregiver on arrival" /></details></>}
+                    {b.arrivalLocation && <> · 📍 {b.arrivalLocation.latitude.toFixed(5)}, {b.arrivalLocation.longitude.toFixed(5)}
+                      {b.arrivalLocation.accuracyMeters != null && ` (±${Math.round(b.arrivalLocation.accuracyMeters)} m)`}</>}</small></>}</td>
                 <td>{formatDate(b.scheduledAt, b.country)}</td>
                 <td><StatusBadge status={b.status} /></td>
                 <td>{['Requested', 'Accepted'].includes(b.status) &&

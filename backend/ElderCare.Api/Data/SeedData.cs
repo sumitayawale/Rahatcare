@@ -55,6 +55,7 @@ public static class SeedData
             DoctorName = "Dr. Mehta", DoctorPhone = "9000000088", InsuranceProvider = "Demo Health Insurance", InsurancePolicyNumber = "DEMO-12345",
             UpdatedAt = DateTime.UtcNow });
         db.SaveChanges();
+        AddDemoMedicines(db, kamala.Id, ("Metformin", "1 tablet 500 mg", "08:00,20:00", WithFood.AfterFood), ("Amlodipine", "1 tablet 5 mg", "08:00", WithFood.Any));
         SeedFamily(db, hash);
     }
 
@@ -78,6 +79,7 @@ public static class SeedData
             Conditions = "Diabetes, knee arthritis", Medicines = "Insulin — before breakfast and dinner", DoctorName = "Dr. Kulkarni",
             DoctorPhone = "9000000077", UpdatedAt = DateTime.UtcNow });
         db.SaveChanges();
+        AddDemoMedicines(db, mother.Id, ("Insulin", "10 units", "08:00,20:00", WithFood.BeforeFood));
 
         var plan = db.CarePlans.FirstOrDefault(p => p.IsActive && p.ElderCountry == Country.India);
         if (plan is null) return; // the plan comes from the FamilyCarePlans migration
@@ -86,6 +88,18 @@ public static class SeedData
         db.PlanSubscriptions.Add(new PlanSubscription { FamilyUserId = family.Id, ElderId = mother.Id, CarePlanId = plan.Id,
             Status = SubscriptionStatus.Active, Price = plan.Price, Currency = plan.Currency, CreatedAt = now, ActivatedAt = now,
             CurrentPeriodStart = start, CurrentPeriodEnd = end, PaidMonths = 1, LastPaymentAt = now }); // paid for this month
+        db.SaveChanges();
+    }
+
+    /// <summary>CR-030: demo medicine schedules (made-up). They count from the moment they are added.</summary>
+    private static void AddDemoMedicines(AppDbContext db, int elderId, params (string Name, string Dose, string Times, WithFood Food)[] medicines)
+    {
+        var elder = db.Users.Single(u => u.Id == elderId);
+        var today = CareCalendar.LocalDateKey(elder.Country, DateTime.UtcNow);
+        foreach (var m in medicines)
+            db.Medicines.Add(new Medicine { ElderId = elderId, Name = m.Name, Dose = m.Dose, Times = m.Times, WithFood = m.Food,
+                StartDate = today, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+                Schedules = [new MedicineSchedule { EffectiveFrom = DateTime.UtcNow, Times = m.Times, Active = true }] });
         db.SaveChanges();
     }
 }

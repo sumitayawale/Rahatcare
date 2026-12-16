@@ -103,6 +103,14 @@ public class Booking
     public int? BookedByUserId { get; set; }
     public bool CoveredByPlan { get; set; }
     public int? PlanSubscriptionId { get; set; }
+
+    // CR-031: "I've arrived" by the assigned caregiver. The selfie is stored in ArrivalPhotos (never on this row);
+    // the location is optional (browser geolocation) and admin-only. Photo and location are deleted after 30 days.
+    public DateTime? ArrivedAt { get; set; }
+    public bool HasArrivalPhoto { get; set; }
+    public double? ArrivalLatitude { get; set; }
+    public double? ArrivalLongitude { get; set; }
+    public double? ArrivalAccuracyMeters { get; set; }
 }
 
 /// <summary>

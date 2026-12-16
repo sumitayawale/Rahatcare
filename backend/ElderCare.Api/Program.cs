@@ -24,6 +24,11 @@ builder.Services.AddScoped<CarePlanService>();   // CR-019
 builder.Services.AddScoped<CheckInService>();    // CR-027
 builder.Services.AddScoped<CallbackService>();   // CR-028
 builder.Services.AddScoped<MedicalIdService>();  // CR-029
+builder.Services.AddScoped<MedicineService>();   // CR-030
+builder.Services.AddSingleton(MedicineSettings.From(builder.Configuration));
+builder.Services.AddScoped<ArrivalService>();    // CR-031
+builder.Services.AddSingleton(ArrivalPhotoSettings.From(builder.Configuration));
+builder.Services.AddHostedService<ArrivalPhotoCleanupService>(); // CR-031: 30-day deletion
 builder.Services.AddSingleton(SupportSettings.From(builder.Configuration)); // CR-028: validated at startup
 builder.Services.AddSingleton(PayoutSettings.From(builder.Configuration)); // CR-019 review: caregiver share
 

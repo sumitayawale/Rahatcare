@@ -4,6 +4,7 @@ import { api, money, paidUntil } from '../api'
 import Alert from '../components/Alert'
 import SosButton from '../components/SosButton'
 import FamilyCheckIn from '../components/FamilyCheckIn'
+import FamilyMedicines from '../components/FamilyMedicines'
 import SupportBox from '../components/SupportBox'
 import { useAuth } from '../auth'
 
@@ -91,6 +92,7 @@ export default function FamilyHome() {
                 <Link to={`/family/elders/${elder.id}/safety`} className="btn btn-lg btn-ghost">Medical ID &amp; check-in</Link>
               </div>
               <FamilyCheckIn elder={elder} />
+              <FamilyMedicines elder={elder} />
               {!plan && offer && (
                 <button className="btn btn-lg btn-ghost" onClick={() => request(elder, offer)}>
                   Request the {offer.name} — our team will contact you for payment

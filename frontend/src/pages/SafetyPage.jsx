@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { api, BLOOD_GROUPS, firstName } from '../api'
 import Alert from '../components/Alert'
 import MedicalIdView from '../components/MedicalIdView'
+import MedicineEditor from '../components/MedicineEditor'
 
 const EMPTY = { bloodGroup: 'Unknown', allergies: '', conditions: '', medicines: '', doctorName: '', doctorPhone: '',
   insuranceProvider: '', insurancePolicyNumber: '', notes: '' }
@@ -63,6 +64,13 @@ export default function SafetyPage() {
           <input type="time" required value={settings.deadline} onChange={e => setSettings({ ...settings, deadline: e.target.value })} /></label>
         <button className="btn btn-lg">Save check-in settings</button>
       </form>
+
+      {/* CR-030: structured medicines with times, used for the daily reminders */}
+      <section className="card" style={{ marginTop: '1.5rem' }} aria-labelledby="medicines-title">
+        <h2 id="medicines-title" style={{ marginTop: 0 }}>Medicines and reminders</h2>
+        <p className="muted">Each medicine shows up at its time on {id ? `${who}'s` : 'your'} home page; a dose not marked within 2 hours counts as missed.</p>
+        <MedicineEditor base={`${base}/medicines`} zone={status.zone} />
+      </section>
 
       <section className="card" style={{ marginTop: '1.5rem' }} aria-labelledby="medical-title">
         <h2 id="medical-title" style={{ marginTop: 0 }}>Medical ID</h2>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, firstName } from '../api'
 import Alert from './Alert'
@@ -12,9 +12,12 @@ export default function CheckInCard() {
   const [busy, setBusy] = useState(false)
   useEffect(() => { api('/checkin').then(setStatus).catch(e => setError(e.message)) }, [])
 
+  const sending = useRef(false) // synchronous double-submit guard
   const confirm = async () => {
+    if (sending.current) return
+    sending.current = true
     setBusy(true); setError('')
-    try { setStatus(await api('/checkin', { method: 'POST' })) } catch (e) { setError(e.message) } finally { setBusy(false) }
+    try { setStatus(await api('/checkin', { method: 'POST' })) } catch (e) { setError(e.message) } finally { sending.current = false; setBusy(false) }
   }
 
   if (!status) return error ? <Alert>{error}</Alert> : <Skeleton height={180} />
@@ -28,7 +31,7 @@ export default function CheckInCard() {
           : <>
               {status.missed && <p className="alert-missed">You have not said “I'm OK” today. Please tap the button so we know you are fine.</p>}
               <button className="btn btn-ok" onClick={confirm} disabled={busy}>{busy ? 'Saving…' : "I'm well today"}<Icon name="check" /></button>
-              <p className="muted">Please tap before {status.deadline} ({status.zone}). If you don't, our team and your family will check on you.</p>
+              <p className="muted">Please tap before {status.deadline} ({status.zone}). If you don't, our team and your family will see it in the app.</p>
             </>}
       <Alert>{error}</Alert>
     </section>

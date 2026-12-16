@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api, firstName } from '../api'
 import { useAuth } from '../auth'
 import { Dialog, useConfirm } from './Dialog'
@@ -39,7 +39,13 @@ export function useSos(elder) {
   const [result, setResult] = useState(null) // { ok, message }
   const name = elder ? firstName(elder.fullName) : null
   const country = elder?.country ?? user?.country
+  const sending = useRef(false) // one dialog and one alert at a time, even on a double tap
   const send = async () => {
+    if (sending.current) return
+    sending.current = true
+    try { await ask() } finally { sending.current = false }
+  }
+  const ask = async () => {
     const yes = await confirm({
       tone: 'danger', icon: 'sos',
       title: elder ? `Get help for ${name}?` : 'Do you need help now?',

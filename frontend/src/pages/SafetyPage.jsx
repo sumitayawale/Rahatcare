@@ -59,7 +59,7 @@ export default function SafetyPage() {
       <form className="card form" onSubmit={saveSettings}>
         <div className="card-head"><IconTile name="checkCircle" tone="ok" /><h2>Daily “I'm OK”</h2></div>
         <p className="muted">Each day, {id ? `${who} taps “I'm OK” (or you do after a call, or the caregiver does on a visit)` : 'you tap “I\'m OK” on your home page'}.
-          If nobody does by the time below, we tell {id ? 'you and our team' : 'our team and your family'}.</p>
+          If nobody does by the time below, {id ? 'you and our team' : 'our team and your family'} will see it in the app.</p>
         <label className="toggle"><input type="checkbox" checked={settings.enabled}
           onChange={e => setSettings({ ...settings, enabled: e.target.checked })} /> Daily “I'm OK” is {settings.enabled ? 'on' : 'off'}</label>
         <label>Tap by this time ({status.zone}, {id ? `${who}'s` : 'your'} local time)

@@ -62,6 +62,7 @@ export default function BookService({ elder, allowance = [], plan = null }) {
   const [busy, setBusy] = useState(false)
   const headingRef = useRef(null)
   const detailsRef = useRef(null)
+  const sending = useRef(false) // synchronous double-submit guard: two taps in the same instant send one request
 
   useEffect(() => { api('/services').then(setServices).catch(e => setError(e.message)) }, [])
   // CR-032: "Women caregivers only" (pre-ticked from the saved preference) and "Ask <name> first" (past caregivers).
@@ -105,13 +106,15 @@ export default function BookService({ elder, allowance = [], plan = null }) {
       requestAnimationFrame(() => detailsRef.current?.reportValidity())
       return
     }
+    if (sending.current) return
+    sending.current = true
     setBusy(true); setError('')
     try {
       const body = { serviceId: selected.id, ...form, pincode: isIndia ? form.pincode : '', scheduledAt: zonedToIso(form.scheduledAt, user.country),
         womenOnly, preferredCaregiverId: preferredId ? Number(preferredId) : null }
       const b = await api(elder ? `/family/elders/${elder.id}/bookings` : '/bookings', { method: 'POST', body })
       navigate('/bookings', { state: { booked: selected.name, covered: b.coveredByPlan } })
-    } catch (err) { setError(err.message) } finally { setBusy(false) }
+    } catch (err) { setError(err.message) } finally { sending.current = false; setBusy(false) }
   }
 
   const shown = (services ?? []).filter(s => category === 'All' || s.category === category)

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, firstName, timeOnly, timeWithZone, WITH_FOOD } from '../api'
 import Alert from './Alert'
 import Icon from './Icon'
@@ -19,10 +19,13 @@ export default function MedicineToday({ base, mode = 'elder', compact = false, o
   const load = useCallback(() => api(`${base}/today`).then(setT).catch(e => setError(e.message)), [base])
   useEffect(() => { load() }, [load])
 
+  const sending = useRef(false) // synchronous double-submit guard
   const mark = async d => {
+    if (sending.current) return
+    sending.current = true
     setBusy(true); setError('')
     try { setT(await api(`${base}/${d.medicineId}/taken`, { method: 'POST', body: { time: d.time, date: d.localDate || null } })); onChange?.() }
-    catch (e) { setError(e.message) } finally { setBusy(false) }
+    catch (e) { setError(e.message) } finally { sending.current = false; setBusy(false) }
   }
 
   if (!t) return error ? <Alert>{error}</Alert> : <Skeleton height={compact ? 60 : 120} />

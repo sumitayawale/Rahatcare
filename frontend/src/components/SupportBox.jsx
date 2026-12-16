@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api, CALLBACK_REASONS, firstName, whatsAppLink } from '../api'
 import { useAuth } from '../auth'
 import { Dialog } from './Dialog'
@@ -20,12 +20,15 @@ export function useCallMe(elder) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const promise = config?.callbackPromise || 'Our team will call you soon.'
+  const sending = useRef(false) // synchronous double-submit guard
   const send = async () => {
+    if (sending.current) return
+    sending.current = true
     setBusy(true); setError('')
     try {
       const r = await api('/callbacks', { method: 'POST', body: { reason, elderId: elder?.id ?? null } })
       setDone(r.alreadyOpen ? `We already have your request. ${promise}` : `Thank you. ${promise}`)
-    } catch (e) { setError(e.message) } finally { setBusy(false) }
+    } catch (e) { setError(e.message) } finally { sending.current = false; setBusy(false) }
   }
   const close = () => { setOpen(false); setDone(''); setError('') }
   const dialog = open && (

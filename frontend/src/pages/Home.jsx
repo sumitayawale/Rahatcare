@@ -10,7 +10,7 @@ import Icon, { CategoryTile, IconTile } from '../components/Icon'
 const TRUST = [
   ['shield', 'Verified caregivers', 'Our team checks every caregiver before they can take a visit.'],
   ['sos', 'One-tap SOS', 'One tap alerts our care team straight away.', 'sos'],
-  ['checkCircle', "Daily “I'm OK” and medicine reminders", 'A gentle daily check-in, and reminders when medicines are due.', 'ok'],
+  ['checkCircle', "Daily “I'm OK” and medicine reminders", 'A gentle daily check-in, and each medicine shows on the home page when it is due.', 'ok'],
   ['family', 'Family is kept informed', 'See check-ins, medicines and visits — even from abroad.', 'accent'],
 ]
 const CATEGORY_TEXT = {

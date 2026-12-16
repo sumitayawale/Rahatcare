@@ -40,6 +40,23 @@ export default function MyBookings() {
   const load = useCallback(() => api('/bookings/mine').then(setBookings).catch(e => setError(e.message)), [])
   useEffect(() => { load() }, [load])
 
+  // CR-032: ❤️ favourites per elder (caregiver ids), from the past-caregivers list.
+  const [favourites, setFavourites] = useState({})
+  const pastPath = elderId => (isFamily ? `/family/elders/${elderId}/caregivers/past` : '/caregivers/past')
+  useEffect(() => {
+    if (!bookings) return
+    const elderIds = [...new Set(bookings.filter(b => b.status === 'Completed').map(b => b.elderId))]
+    Promise.all(elderIds.map(id => api(pastPath(id)).then(list => [id, list.filter(c => c.favourite).map(c => c.caregiverId)])))
+      .then(entries => setFavourites(Object.fromEntries(entries))).catch(() => {})
+  }, [bookings, isFamily]) // eslint-disable-line react-hooks/exhaustive-deps
+  const toggleFavourite = async (b, favourite) => {
+    try {
+      const path = isFamily ? `/family/elders/${b.elderId}/bookings/${b.id}/favourite` : `/bookings/${b.id}/favourite`
+      const list = await api(path, { method: 'POST', body: { favourite } })
+      setFavourites(f => ({ ...f, [b.elderId]: list.filter(c => c.favourite).map(c => c.caregiverId) }))
+    } catch (e) { setError(e.message) }
+  }
+
   const replace = b => setBookings(list => list.map(x => (x.id === b.id ? b : x)))
   const cancel = async id => {
     if (!window.confirm('Cancel this booking?')) return
@@ -69,6 +86,12 @@ export default function MyBookings() {
             {b.cancelledCaregiverName && <p className="muted">Caregiver who was assigned: <b>{b.cancelledCaregiverName}</b></p>}
             <VisitProgress b={b} />
             {['Requested', 'Accepted'].includes(b.status) && <button className="btn btn-ghost" onClick={() => cancel(b.id)}>Cancel booking</button>}
+            {(b.womenOnly || b.preferredCaregiverName) && <p className="muted">
+              {b.womenOnly && 'Women caregivers only'}{b.womenOnly && b.preferredCaregiverName && ' · '}
+              {b.preferredCaregiverName && `Asked for ${b.preferredCaregiverName} first`}</p>}
+            {b.status === 'Completed' && b.caregiverId && (favourites[b.elderId] ?? []).includes(b.caregiverId)
+              ? <button className="btn btn-ghost" onClick={() => toggleFavourite(b, false)}>❤️ {b.caregiverName} is a favourite (remove)</button>
+              : b.status === 'Completed' && b.caregiverId && <button className="btn btn-ghost" onClick={() => toggleFavourite(b, true)}>🤍 Save {b.caregiverName} as a favourite</button>}
             {b.status === 'Completed' && (b.rating
               ? <p>Your rating: <span className="stars-static" aria-hidden="true">{'★'.repeat(b.rating)}{'☆'.repeat(5 - b.rating)}</span> {b.rating} out of 5 {b.review && `“${b.review}”`}</p>
               : <Rate booking={b} onDone={replace} />)}

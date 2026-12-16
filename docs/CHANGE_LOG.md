@@ -217,10 +217,10 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 - Status: **Approved by Sumit on 14 Dec 2026** → Reviewer APPROVE → Pull request opened · Effort: M
 
 ### CR-032 — Same caregiver again, and women-only option
-- Status: **Approved by Sumit on 14 Dec 2026** → Queued (batch C) · Effort: S
+- Status: **Approved by Sumit on 14 Dec 2026** → Reviewer APPROVE → Pull request opened · Effort: S
 
 ### CR-033 — New services: physiotherapy and meals
-- Status: **Approved by Sumit on 14 Dec 2026** → Queued (batch C; prices to be confirmed by Sumit) · Effort: S
+- Status: **Approved by Sumit on 14 Dec 2026** → Reviewer APPROVE → Pull request opened · Effort: S
 
 #### Sumit's decisions for batches B and C, 14 Dec 2026 (approved)
 1. CR-033 Physiotherapy (home session, 45 min): **₹799 / AED 249**, its own caregiver skill so only physiotherapists get these jobs.
@@ -247,3 +247,7 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 
 #### Batch B re-review — Sumit's decision, 15 Dec 2026 (approved)
 - CR-031 fix 6 completed: the server-side photo cleaner must also handle metadata after the first scan (progressive JPEG) and drop anything after the first end-of-image marker (appended images: HDR gain maps, multi-picture / motion photos); PNG keeps only an allow-list of chunks.
+
+#### Batch C review — Sumit's decisions, 15 Dec 2026 (approved)
+- CR-032: **keep** "⭐ <first name> asked for you" on the open job, shown only to the preferred caregiver (who has completed a visit for this elder). Approved exception to CR-002's "no elder name in open jobs".
+- CR-032: the women-only check moves inside the atomic accept update.

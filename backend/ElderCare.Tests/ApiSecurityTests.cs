@@ -75,8 +75,8 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
     internal static StringContent Json(string json) => new(json, Encoding.UTF8, "application/json");
 
     internal static string RegisterJson(string email, string roleJson, string line = "12 MG Road", string locality = "Camp",
-        string city = "Pune", string pincode = "411001", string country = "India") =>
-        $$"""{"fullName":"Test Person","email":"{{email}}","phone":"9000000123","password":"Secret@123","role":{{roleJson}},"country":"{{country}}","addressLine":"{{line}}","locality":"{{locality}}","city":"{{city}}","pincode":"{{pincode}}","skills":["Bathing"]}""";
+        string city = "Pune", string pincode = "411001", string country = "India", string gender = "PreferNotToSay") =>
+        $$"""{"fullName":"Test Person","email":"{{email}}","phone":"9000000123","password":"Secret@123","role":{{roleJson}},"country":"{{country}}","addressLine":"{{line}}","locality":"{{locality}}","city":"{{city}}","pincode":"{{pincode}}","skills":["Bathing"],"gender":"{{gender}}"}""";
 
     internal static string Unique(string prefix) => $"{prefix}-{Guid.NewGuid():N}@x.com";
 
@@ -220,7 +220,7 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
         var job = JsonDocument.Parse(openJson).RootElement.EnumerateArray().Single(j => j.GetProperty("id").GetInt32() == bookingId);
         Assert.Equal("Kothrud, Pune", job.GetProperty("area").GetString()); // CR-013
         // Only id, service, status, scheduled time, area and the job's price (CR-018).
-        Assert.Equal(new[] { "area", "id", "price", "scheduledAt", "service", "status" },
+        Assert.Equal(new[] { "area", "askedForYouBy", "id", "price", "scheduledAt", "service", "status" }, // CR-032
             job.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray());
         Assert.DoesNotContain("Test Person", openJson); // elder's name
         Assert.DoesNotContain("MG Road", openJson);   // address line

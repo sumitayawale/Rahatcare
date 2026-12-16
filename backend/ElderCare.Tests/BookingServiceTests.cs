@@ -162,7 +162,8 @@ public class BookingServiceTests : IDisposable
         Assert.Equal("Kothrud, Pune", dto.Area); // CR-013: from Locality + City only
         // The type has exactly these fields: no elder name, phone, address or notes.
         var props = typeof(OpenJobDto).GetProperties().Select(p => p.Name).OrderBy(p => p).ToArray();
-        Assert.Equal(new[] { "Area", "Id", "Price", "ScheduledAt", "Service", "Status" }, props);
+        Assert.Equal(new[] { "Area", "AskedForYouBy", "Id", "Price", "ScheduledAt", "Service", "Status" }, props); // CR-032: + AskedForYouBy (null unless asked for)
+        Assert.Null(dto.AskedForYouBy);
         // And no value leaks the elder's name, street, phone or notes.
         var json = System.Text.Json.JsonSerializer.Serialize(dto);
         Assert.DoesNotContain("Kamala", json);

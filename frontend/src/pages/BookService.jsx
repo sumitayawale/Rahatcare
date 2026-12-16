@@ -50,6 +50,15 @@ export default function BookService({ elder, allowance = [], plan = null }) {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => { api('/services').then(setServices).catch(e => setError(e.message)) }, [])
+  // CR-032: "Women caregivers only" (pre-ticked from the saved preference) and "Ask <name> first" (past caregivers).
+  const choiceBase = elder ? `/family/elders/${elder.id}` : ''
+  const [womenOnly, setWomenOnly] = useState(false)
+  const [pastCaregivers, setPastCaregivers] = useState([])
+  const [preferredId, setPreferredId] = useState('')
+  useEffect(() => {
+    api(`${choiceBase}/preferences`).then(p => setWomenOnly(p.womenCaregiversOnly)).catch(() => {})
+    api(`${choiceBase}/caregivers/past`).then(setPastCaregivers).catch(() => {})
+  }, [choiceBase])
   useEffect(() => {
     if (!selected) return
     const onKey = e => { if (e.key === 'Escape') setSelected(null) }
@@ -64,7 +73,8 @@ export default function BookService({ elder, allowance = [], plan = null }) {
     if (!timeZoneKnown) return setError(unknownZoneMessage)
     setBusy(true); setError('')
     try {
-      const body = { serviceId: selected.id, ...form, pincode: isIndia ? form.pincode : '', scheduledAt: zonedToIso(form.scheduledAt, user.country) }
+      const body = { serviceId: selected.id, ...form, pincode: isIndia ? form.pincode : '', scheduledAt: zonedToIso(form.scheduledAt, user.country),
+        womenOnly, preferredCaregiverId: preferredId ? Number(preferredId) : null }
       const b = await api(elder ? `/family/elders/${elder.id}/bookings` : '/bookings', { method: 'POST', body })
       navigate('/bookings', { state: { booked: selected.name, covered: b.coveredByPlan } })
     } catch (err) { setError(err.message) } finally { setBusy(false) }
@@ -125,7 +135,17 @@ export default function BookService({ elder, allowance = [], plan = null }) {
               {isIndia && <label>PIN code<input required inputMode="numeric" pattern="\d{6}" maxLength={6} title="6 digits"
                 value={form.pincode} onChange={set('pincode')} /></label>}
             </fieldset>
-            <label>Anything the caregiver should know?<textarea rows={3} placeholder="e.g. uses a walker, diabetic, prefers a female caregiver"
+            <label className="toggle"><input type="checkbox" checked={womenOnly} onChange={e => setWomenOnly(e.target.checked)} /> Women caregivers only</label>
+            {pastCaregivers.length > 0 && (
+              <label>Who should we ask first?
+                <select value={preferredId} onChange={e => setPreferredId(e.target.value)}>
+                  <option value="">Anyone available</option>
+                  {pastCaregivers.map(c => <option key={c.caregiverId} value={c.caregiverId}>{c.favourite ? '❤️ ' : ''}{c.name}</option>)}
+                </select>
+              </label>
+            )}
+            {preferredId && <p className="muted">We'll offer this visit to {pastCaregivers.find(c => String(c.caregiverId) === preferredId)?.name} first for up to 2 hours, then to all our verified caregivers.</p>}
+            <label>Anything the caregiver should know?<textarea rows={3} placeholder="e.g. uses a walker, diabetic, hard of hearing"
               value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} /></label>
             <Alert>{error || (!timeZoneKnown && unknownZoneMessage)}</Alert>
             <div className="row">

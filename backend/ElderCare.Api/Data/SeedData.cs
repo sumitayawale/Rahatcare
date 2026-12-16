@@ -40,12 +40,18 @@ public static class SeedData
                 AddressLine = "12 MG Road", Locality = "Camp", City = "Pune", Pincode = "411001", EmergencyContact = "Ravi (son) 9000000099",
                 CheckInEnabled = true, CheckInEnabledAt = DateTime.UtcNow }, // CR-027
             new User { FullName = "Anita Nurse", Email = "caregiver@rahatcare.demo", Phone = "9000000003", PasswordHash = hash, Role = UserRole.Caregiver, Country = Country.India,
-                Skills = allSkills, Bio = "Registered nurse, 8 years of elder care experience in Pune.", IsVerified = true },
+                Skills = allSkills, Bio = "Registered nurse, 8 years of elder care experience in Pune.", IsVerified = true,
+                Gender = CaregiverGender.Female }, // CR-032
+            // CR-033: a physiotherapist, so the demo shows that only physio-skilled caregivers get physiotherapy jobs.
+            new User { FullName = "Rahul Deshpande", Email = "physio@rahatcare.demo", Phone = "9000000004", PasswordHash = hash, Role = UserRole.Caregiver,
+                Country = Country.India, Skills = nameof(ServiceCategory.Physiotherapy), IsVerified = true, Gender = CaregiverGender.Male,
+                Bio = "Physiotherapist (BPT), 5 years of home rehabilitation for elders in Pune." },
             // UAE (Dubai)
             new User { FullName = "Mariam Ahmed", Email = "elder.dubai@rahatcare.demo", Phone = "+971 50 000 0002", PasswordHash = hash, Role = UserRole.Elder, Country = Country.UAE,
                 AddressLine = "Villa 14, Street 7", Locality = "Al Barsha 2", City = "Dubai", EmergencyContact = "Omar (son) +971 50 000 0099" },
             new User { FullName = "Joseph Thomas", Email = "caregiver.dubai@rahatcare.demo", Phone = "+971 50 000 0003", PasswordHash = hash, Role = UserRole.Caregiver, Country = Country.UAE,
-                Skills = allSkills, Bio = "DHA-licensed nurse, 6 years of home care experience in Dubai.", IsVerified = true }
+                Skills = allSkills, Bio = "DHA-licensed nurse, 6 years of home care experience in Dubai.", IsVerified = true,
+                Gender = CaregiverGender.Male } // CR-032
         );
         db.SaveChanges();
         // CR-029: a sample Medical ID (made-up demo data).

@@ -19,6 +19,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<AuthSessionService>();
 builder.Services.AddScoped<BookingService>();
+builder.Services.AddSingleton(BookingSettings.From(builder.Configuration)); // CR-032
+builder.Services.AddScoped<CaregiverChoiceService>();                       // CR-032
 builder.Services.AddScoped<FamilyService>();     // CR-019
 builder.Services.AddScoped<CarePlanService>();   // CR-019
 builder.Services.AddScoped<CheckInService>();    // CR-027

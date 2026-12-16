@@ -136,6 +136,12 @@ namespace ElderCare.Api.Data.Migrations
                     b.Property<int?>("PlanSubscriptionId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("PreferredCaregiverId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("PreferredHoldUntil")
+                        .HasColumnType("TEXT");
+
                     b.Property<double>("Price")
                         .HasColumnType("REAL");
 
@@ -156,6 +162,9 @@ namespace ElderCare.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("WomenOnly")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BookedByUserId");
@@ -165,6 +174,8 @@ namespace ElderCare.Api.Data.Migrations
                     b.HasIndex("ElderId");
 
                     b.HasIndex("PlanSubscriptionId");
+
+                    b.HasIndex("PreferredCaregiverId");
 
                     b.HasIndex("ServiceOfferingId");
 
@@ -305,6 +316,31 @@ namespace ElderCare.Api.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("CheckIns");
+                });
+
+            modelBuilder.Entity("ElderCare.Api.Domain.FavouriteCaregiver", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CaregiverId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ElderId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CaregiverId");
+
+                    b.HasIndex("ElderId", "CaregiverId")
+                        .IsUnique();
+
+                    b.ToTable("FavouriteCaregivers");
                 });
 
             modelBuilder.Entity("ElderCare.Api.Domain.MedicalInfo", b =>
@@ -770,6 +806,11 @@ namespace ElderCare.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Gender")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("IsVerified")
                         .HasColumnType("INTEGER");
 
@@ -793,6 +834,9 @@ namespace ElderCare.Api.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(6)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("PrefersWomenCaregivers")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Role")
                         .IsRequired()
@@ -850,6 +894,11 @@ namespace ElderCare.Api.Data.Migrations
                         .HasForeignKey("PlanSubscriptionId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("ElderCare.Api.Domain.User", "PreferredCaregiver")
+                        .WithMany()
+                        .HasForeignKey("PreferredCaregiverId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ElderCare.Api.Domain.ServiceOffering", "Service")
                         .WithMany()
                         .HasForeignKey("ServiceOfferingId")
@@ -859,6 +908,8 @@ namespace ElderCare.Api.Data.Migrations
                     b.Navigation("Caregiver");
 
                     b.Navigation("Elder");
+
+                    b.Navigation("PreferredCaregiver");
 
                     b.Navigation("Service");
                 });
@@ -920,6 +971,23 @@ namespace ElderCare.Api.Data.Migrations
                     b.Navigation("ConfirmedBy");
 
                     b.Navigation("Elder");
+                });
+
+            modelBuilder.Entity("ElderCare.Api.Domain.FavouriteCaregiver", b =>
+                {
+                    b.HasOne("ElderCare.Api.Domain.User", "Caregiver")
+                        .WithMany()
+                        .HasForeignKey("CaregiverId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ElderCare.Api.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("ElderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Caregiver");
                 });
 
             modelBuilder.Entity("ElderCare.Api.Domain.MedicalInfo", b =>

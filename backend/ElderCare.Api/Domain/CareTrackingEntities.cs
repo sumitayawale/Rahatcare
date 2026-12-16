@@ -77,3 +77,15 @@ public class ArrivalPhoto
     public byte[] Data { get; set; } = [];
     public DateTime CreatedAt { get; set; }
 }
+
+// ---------- CR-032: favourite caregivers ----------
+
+/// <summary>An elder's ❤️ favourite among caregivers who completed a visit for them.</summary>
+public class FavouriteCaregiver
+{
+    public int Id { get; set; }
+    public int ElderId { get; set; }
+    public int CaregiverId { get; set; }
+    public User? Caregiver { get; set; }
+    public DateTime CreatedAt { get; set; }
+}

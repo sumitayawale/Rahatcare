@@ -21,13 +21,16 @@ public record RegisterRequest(
     [RegularExpression(AddressRules.PincodePattern, ErrorMessage = AddressRules.PincodeMessage)] string? Pincode,
     string? EmergencyContact,
     List<ServiceCategory>? Skills,
-    string? Bio);
+    string? Bio,
+    CaregiverGender? Gender = null); // CR-032: required for caregivers
 
 public record LoginRequest([Required, EmailAddress] string Email, [Required] string Password);
 
 public record UserDto(int Id, string FullName, string Email, string Phone, string Role, string Country, string Currency,
     string AddressLine, string Locality, string City, string Pincode, string Address,
-    string EmergencyContact, List<string> Skills, string Bio, bool IsVerified);
+    string EmergencyContact, List<string> Skills, string Bio, bool IsVerified,
+    string? Gender = null, // CR-032: caregivers only (their own profile, and admins)
+    bool PrefersWomenCaregivers = false); // CR-032: elders
 
 /// <summary>CR-018: every amount carries its currency.</summary>
 public record MoneyDto(decimal Amount, string Currency);
@@ -52,7 +55,9 @@ public record CreateBookingRequest(
     [StringLength(AddressRules.PartMax)] string? Locality,
     [StringLength(AddressRules.PartMax)] string? City,
     [RegularExpression(AddressRules.PincodePattern, ErrorMessage = AddressRules.PincodeMessage)] string? Pincode,
-    [StringLength(500)] string? Notes);
+    [StringLength(500)] string? Notes,
+    bool? WomenOnly = null,            // CR-032: null = the elder's saved preference
+    int? PreferredCaregiverId = null); // CR-032: "Ask <name> first" (a caregiver who visited this elder before)
 
 public record RateBookingRequest([Range(1, 5)] int Rating, [StringLength(500)] string? Review);
 
@@ -65,7 +70,8 @@ public record BookingDto(int Id, ServiceDto Service, string Status, DateTime Sch
     bool CoveredByPlan, // CR-019: true = "Included in plan" — no charge to the family; Price stays the visit's normal value
     string? CancelledCaregiverName, // CR-016: who was assigned when it was cancelled (elder, family and admin only; no phone)
     DateTime? ArrivedAt = null, bool HasArrivalPhoto = false, // CR-031
-    ArrivalLocationDto? ArrivalLocation = null); // CR-031: admin only
+    ArrivalLocationDto? ArrivalLocation = null, // CR-031: admin only
+    bool WomenOnly = false, string? PreferredCaregiverName = null); // CR-032
 
 /// <summary>CR-031: where the caregiver's browser said they were when they pressed "I've arrived" (admin only).</summary>
 public record ArrivalLocationDto(double Latitude, double Longitude, double? AccuracyMeters);
@@ -74,7 +80,8 @@ public record ArrivalLocationDto(double Latitude, double Longitude, double? Accu
 /// CR-002: reduced view of an open request for caregivers who have not accepted it yet.
 /// Only service, status, time and a coarse area; never the elder's name, phone, full address or notes.
 /// </summary>
-public record OpenJobDto(int Id, ServiceDto Service, string Status, DateTime ScheduledAt, string Area, MoneyDto Price);
+public record OpenJobDto(int Id, ServiceDto Service, string Status, DateTime ScheduledAt, string Area, MoneyDto Price,
+    string? AskedForYouBy = null); // CR-032: the elder's first name, only for the caregiver they asked for
 
 public record SosRequest([StringLength(300)] string? Message);
 
@@ -216,3 +223,16 @@ public record AdherenceDto(int TodayTaken, int TodayDue, int WeekTaken, int Week
 
 public record MissedDosesDto(int ElderId, string ElderName, string ElderPhone, string Country, string? FamilyName, string? FamilyPhone,
     List<DoseDto> Missed);
+
+// ---------- CR-032: same caregiver again, women-only ----------
+
+/// <summary>A caregiver who completed a visit for this elder (names only — no gender, no contact details).</summary>
+public record PastCaregiverDto(int CaregiverId, string Name, bool Favourite, DateTime LastVisit);
+
+public record VisitPreferencesDto(bool WomenCaregiversOnly);
+
+public record VisitPreferencesRequest([Required] bool? WomenCaregiversOnly);
+
+public record SetGenderRequest([Required] CaregiverGender? Gender);
+
+public record FavouriteRequest([Required] bool? Favourite);

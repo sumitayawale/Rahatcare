@@ -101,13 +101,41 @@ public class MigrationTests : IDisposable
     {
         _db.Database.Migrate();
         var services = await _db.Services.AsNoTracking().OrderBy(s => s.Id).ToListAsync();
-        Assert.Equal(9, services.Count);
-        foreach (var c in ElderCare.Api.Data.Migrations.LaunchCatalogue.Catalogue)
+        Assert.Equal(11, services.Count); // CR-033: + 2
+        foreach (var c in ElderCare.Api.Data.Migrations.LaunchCatalogue.Catalogue.Concat(ElderCare.Api.Data.CatalogueAdditions.Services))
         {
             var s = services.Single(x => x.Name == c.Name);
             Assert.Equal((c.Category, c.Minutes, c.Inr, c.Aed, true), (s.Category.ToString(), s.DurationMinutes, s.PriceInr, s.PriceAed, s.IsActive));
         }
         Assert.Equal(ServiceCategory.HelpingHand, services.Single(s => s.Name == "Attendant 12-Hour Shift").Category);
+    }
+
+    /// <summary>CR-032: users that existed before the migration get Gender "Prefer not to say" (and can be read back).</summary>
+    [Fact]
+    public async Task ExistingCaregivers_GetPreferNotToSay()
+    {
+        var migrator = _db.GetService<IMigrator>();
+        migrator.Migrate(_db.Database.GetMigrations().Last(m => !m.EndsWith("_ChoiceAndServices")));
+        _db.Database.ExecuteSqlRaw("""
+            INSERT INTO "Users" ("FullName","Email","Phone","PasswordHash","Role","Country","AddressLine","Locality","City","Pincode","EmergencyContact","Skills","Bio","IsVerified","CreatedAt","CareNotes","CheckInEnabled","CheckInDeadlineMinutes","SecurityStamp")
+            VALUES ('Old Caregiver','old@x.com','1','','Caregiver','India','','','','','','Bathing','',1,'2026-12-01 00:00:00','',0,660,'x');
+            """);
+        _db.Database.Migrate();
+        var u = await _db.Users.AsNoTracking().SingleAsync(x => x.Email == "old@x.com");
+        Assert.Equal(CaregiverGender.PreferNotToSay, u.Gender);
+    }
+
+    /// <summary>CR-033: the new services are added once by name, also to databases that already have services.</summary>
+    [Fact]
+    public async Task CatalogueAdditions_ExactPricesAndCategories_AddedOnce()
+    {
+        _db.Database.Migrate();
+        var physio = await _db.Services.AsNoTracking().SingleAsync(s => s.Name == "Physiotherapy Session at Home");
+        Assert.Equal((ServiceCategory.Physiotherapy, 45, 799m, 249m), (physio.Category, physio.DurationMinutes, physio.PriceInr, physio.PriceAed));
+        var meals = await _db.Services.AsNoTracking().SingleAsync(s => s.Name == "Home-Cooked Meals (cook visits, 2 hours)");
+        Assert.Equal((ServiceCategory.HelpingHand, 120, 499m, 119m), (meals.Category, meals.DurationMinutes, meals.PriceInr, meals.PriceAed));
+        foreach (var sql in ElderCare.Api.Data.CatalogueAdditions.InsertSql()) _db.Database.ExecuteSqlRaw(sql); // running again adds nothing
+        Assert.Equal(11, await _db.Services.CountAsync());
     }
 
     [Fact]

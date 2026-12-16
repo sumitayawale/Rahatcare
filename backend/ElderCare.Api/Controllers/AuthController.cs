@@ -25,6 +25,9 @@ public class AuthController(AppDbContext db, AuthSessionService sessions) : ApiC
         // CR-018: country is required for everyone (validated as a defined enum value by the JSON options).
         var country = req.Country ?? Country.India;
         if (!Enum.IsDefined(country)) return Problem(detail: "Please choose India or UAE", statusCode: 400);
+        // CR-032: caregivers tell us their gender (Female / Male / Prefer not to say) — used only for "women caregivers only" visits.
+        if (req.Role == UserRole.Caregiver && (req.Gender is not { } g || !Enum.IsDefined(g)))
+            return Problem(detail: "Please choose Female, Male or Prefer not to say", statusCode: 400);
         if (req.Role == UserRole.Elder || !AddressRules.IsEmpty(req.AddressLine, req.Locality, req.City))
         {
             try { address = AddressRules.Normalize(country, req.AddressLine, req.Locality, req.City, req.Pincode); }
@@ -43,6 +46,7 @@ public class AuthController(AppDbContext db, AuthSessionService sessions) : ApiC
             Skills = req.Role == UserRole.Caregiver ? string.Join(',', req.Skills?.Distinct() ?? []) : "",
             Bio = req.Bio?.Trim() ?? "",
             IsVerified = false, // caregivers must be verified by an admin before taking jobs
+            Gender = req.Role == UserRole.Caregiver ? req.Gender!.Value : CaregiverGender.PreferNotToSay,
         };
         db.Users.Add(user);
         await db.SaveChangesAsync();

@@ -9,6 +9,7 @@ const DEMO = [
   ['🇮🇳 Caregiver (Pune)', 'caregiver@rahatcare.demo'],
   ['🇦🇪 Elder (Dubai)', 'elder.dubai@rahatcare.demo'],
   ['🇦🇪 Caregiver (Dubai)', 'caregiver.dubai@rahatcare.demo'],
+  ['🇮🇳 Physiotherapist (Pune)', 'physio@rahatcare.demo'], // CR-033
   ['🇦🇪 Family in Dubai, mother in Pune', 'family.dubai@rahatcare.demo'], // CR-019
 ]
 

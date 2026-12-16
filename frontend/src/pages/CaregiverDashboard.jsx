@@ -130,6 +130,7 @@ function OpenJobCard({ j, country, children }) {
         <StatusBadge status={j.status} />
       </div>
       <p><b>{formatDate(j.scheduledAt, country)}</b> · {money(j.price)} · {j.service.durationMinutes} min</p>
+      {j.askedForYouBy && <p className="arrived">⭐ {j.askedForYouBy} asked for you</p>}
       <p>📍 {j.area || 'Area shared after you accept'}</p>
       <p className="muted">The elder's name, full address and phone number are shown after you accept the job.</p>
       <div className="row">{children}</div>

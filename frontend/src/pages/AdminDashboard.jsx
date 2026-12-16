@@ -84,7 +84,8 @@ export default function AdminDashboard() {
     return () => { document.title = before }
   }, [alertCount])
 
-  const post = path => api(path, { method: 'POST' }).then(load).catch(e => setError(e.message))
+  // Always reload afterwards, so the screen shows what really happened even when the action failed.
+  const post = async path => { try { await api(path, { method: 'POST' }) } catch (e) { setError(e.message) } await load() }
   /** Confirm, then act — guarded so a double tap opens one dialog and sends one request. */
   const confirmThen = (question, run) => once(async () => {
     if (!await ask({ yes: 'Yes', no: 'No, go back', ...question })) return

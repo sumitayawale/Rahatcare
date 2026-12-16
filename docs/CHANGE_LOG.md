@@ -271,7 +271,7 @@ Sumit reviewed the phase 1 before/after page and asked for changes in these area
 7. **SOS dialog:** confirm the emergency numbers (checked 16 Dec 2026: India **112** national emergency, ambulance **108** or **102** depending on state; UAE ambulance **998**, police **999**, fire **997** — 112 is not an emergency line in the UAE).
 
 ### CR-035 — UI redesign phase 2: caregiver and admin screens
-- Status: **Approved by Sumit on 16 Dec 2026** ("Phase 2 UI polish") → In progress · Risk: Low–Medium (frontend only) · Effort: M–L
+- Status: **Approved by Sumit on 16 Dec 2026** ("Phase 2 UI polish") → Reviewer APPROVE → Pull request opened · Risk: Low–Medium (frontend only) · Effort: M–L
 - Why: Phase 1 redesigned the elder, family and public screens; caregiver and admin screens only picked up the new colours and fonts.
 - Scope (frontend only; no backend, API or business-rule changes; no new dependencies):
   - **Caregiver (phone-first):** bottom bar and clear sections (Today, Open jobs, History/earnings); a visit "next step" flow (arrived → start → complete) with the health card, medicines and "I saw them OK" in one place; earnings card; clearer verification banner; friendly empty states.

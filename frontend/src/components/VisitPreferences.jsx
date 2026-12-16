@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import Alert from './Alert'
+import Icon from './Icon'
 
 /** CR-032: default "Women caregivers only" and the caregivers who visited before (names only; ❤️ = favourite). */
 export default function VisitPreferences({ base, who }) {
@@ -26,9 +27,9 @@ export default function VisitPreferences({ base, who }) {
       <Alert>{error}</Alert>
       <h3>Caregivers who visited {who} before</h3>
       {past.length === 0 ? <p className="muted">None yet. After a visit you can ask for the same caregiver again when booking.</p> : (
-        <ul className="dose-list">{past.map(c => <li key={c.caregiverId}><span>{c.favourite ? '❤️ ' : ''}{c.name}</span></li>)}</ul>
+        <ul className="dose-list">{past.map(c => <li key={c.caregiverId}><span>{c.favourite && <><Icon name="heartFilled" size={22} /> </>}{c.name}{c.favourite && <span className="sr-only"> (favourite)</span>}</span></li>)}</ul>
       )}
-      <p className="muted">Mark a favourite with ❤️ on a completed visit in your bookings.</p>
+      <p className="muted">Mark a favourite with the heart button on a completed visit in your visits.</p>
     </div>
   )
 }

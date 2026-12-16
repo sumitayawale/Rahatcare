@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, firstName, timeOnly, timeWithZone, WITH_FOOD } from '../api'
 import Alert from './Alert'
+import Icon from './Icon'
+import { Skeleton } from './ui'
 
-const STATUS = { Upcoming: 'Later today', Due: 'Due now', Taken: 'Taken ✓', Missed: 'Missed' }
+const STATUS = { Upcoming: 'Later today', Due: 'Due now', Taken: 'Taken', Missed: 'Missed' }
 const BY = { Elder: 'self', Family: 'family', Caregiver: 'caregiver' }
 
 /**
@@ -23,8 +25,8 @@ export default function MedicineToday({ base, mode = 'elder', compact = false, o
     catch (e) { setError(e.message) } finally { setBusy(false) }
   }
 
-  if (!t) return <Alert>{error}</Alert>
-  if (t.doses.length === 0 && !(t.missedYesterday?.length)) return compact ? null : <p className="muted">No medicines scheduled today.</p>
+  if (!t) return error ? <Alert>{error}</Alert> : <Skeleton height={compact ? 60 : 120} />
+  if (t.doses.length === 0 && !(t.missedYesterday?.length)) return compact ? null : <p className="muted">No medicines are scheduled for today.</p>
   const label = d => (mode === 'caregiver' ? `✓ Given: ${d.name}` : mode === 'family' ? `✓ ${firstName(t.elderName)} took ${d.name}` : `✓ I took ${d.name}`)
   const due = t.doses.filter(d => d.status === 'Due' || (mode !== 'elder' && d.status === 'Missed'))
   const missed = t.doses.filter(d => d.status === 'Missed')
@@ -34,9 +36,9 @@ export default function MedicineToday({ base, mode = 'elder', compact = false, o
     <div className="medicines">
       {due.map(d => (
         <div key={`${d.medicineId}-${d.time}`} className={`dose-due ${d.status === 'Missed' ? 'dose-missed' : ''}`} role="status">
-          <p><b>{d.status === 'Missed' ? '⚠️ Missed' : '💊 Due now'}: {d.name}</b> {d.dose && `· ${d.dose}`} · {timeWithZone(d.time, t.country)}
+          <p><Icon name={d.status === 'Missed' ? 'alert' : 'pill'} size={24} /> <b>{d.status === 'Missed' ? 'Missed' : 'Due now'}: {d.name}</b> {d.dose && `· ${d.dose}`} · {timeWithZone(d.time, t.country)}
             {d.withFood !== 'Any' && ` · ${WITH_FOOD[d.withFood]}`}</p>
-          <button className="btn btn-lg btn-ok" onClick={() => mark(d)} disabled={busy}>{label(d)}</button>
+          <button className="btn btn-lg btn-ok" onClick={() => mark(d)} disabled={busy}><Icon name="check" />{label(d).replace('✓ ', '')}</button>
         </div>
       ))}
       {mode === 'elder' && missed.length > 0 && <p className="alert-missed">You may have missed: {missed.map(d => `${d.name} (${d.time})`).join(', ')}. Tap below if you took it.</p>}
@@ -44,12 +46,12 @@ export default function MedicineToday({ base, mode = 'elder', compact = false, o
       {/* Batch B review: yesterday's misses (e.g. a late-evening dose) are not lost at midnight */}
       {mode !== 'caregiver' && (t.missedYesterday ?? []).map(d => (
         <div key={`y-${d.medicineId}-${d.time}`} className="dose-due dose-missed">
-          <p><b>⚠️ Missed yesterday: {d.name}</b> {d.dose && `· ${d.dose}`} · {timeWithZone(d.time, t.country)}</p>
+          <p><Icon name="alert" size={24} /> <b>Missed yesterday: {d.name}</b> {d.dose && `· ${d.dose}`} · {timeWithZone(d.time, t.country)}</p>
           <button className="btn btn-ghost" onClick={() => mark(d)} disabled={busy}>
             {mode === 'family' ? `${firstName(t.elderName)} took it yesterday` : 'I took it yesterday'}</button>
         </div>
       ))}
-      {next && next.status === 'Upcoming' && <p>Next medicine: <b>{next.name}</b>{next.dose && ` ${next.dose}`} at {timeWithZone(next.time, t.country)}</p>}
+      {next && next.status === 'Upcoming' && <p className="note"><Icon name="clock" size={22} /> Next medicine: <b>{next.name}</b>{next.dose && ` ${next.dose}`} at <b>{timeWithZone(next.time, t.country)}</b></p>}
       {!compact && (
         <ul className="dose-list">
           {t.doses.map(d => (

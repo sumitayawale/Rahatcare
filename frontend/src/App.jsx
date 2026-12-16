@@ -13,6 +13,8 @@ import ElderForm from './pages/ElderForm'
 import FamilyBook from './pages/FamilyBook'
 import ElderSummary from './pages/ElderSummary'
 import SafetyPage from './pages/SafetyPage'
+import ElderHome from './pages/ElderHome'
+import { Loading } from './components/ui'
 
 /** CR-020: hosted demos hold demo data only. */
 function DemoBanner() {
@@ -24,7 +26,7 @@ function DemoBanner() {
 function RequireRole({ role, children }) {
   // role: one role name, or a list of allowed roles
   const { user, loading } = useAuth()
-  if (loading) return <p className="muted" role="status">Loading…</p>
+  if (loading) return <Loading />
   if (!user) return <Navigate to="/login" replace />
   if (role && ![role].flat().includes(user.role)) return <Navigate to="/" replace />
   return children
@@ -35,11 +37,12 @@ export default function App() {
     <>
       <Navbar />
       <DemoBanner />
-      <main className="container">
+      <main className="container" id="main" tabIndex={-1}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/elder" element={<RequireRole role="Elder"><ElderHome /></RequireRole>} />
           <Route path="/book" element={<RequireRole role="Elder"><BookService /></RequireRole>} />
           <Route path="/bookings" element={<RequireRole role={['Elder', 'Family']}><MyBookings /></RequireRole>} />
           {/* CR-019: family members arranging care for parents */}

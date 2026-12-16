@@ -107,6 +107,38 @@ export const TIME_ZONES = {
 // silent guess of IST.
 const UTC_ZONE = { tz: 'UTC', label: 'UTC', offset: '+00:00' }
 const zoneOf = country => TIME_ZONES[country] ?? UTC_ZONE
+
+/** CR-034: the current local hour (0–23) and date "yyyy-mm-dd" in the country's zone. */
+export function localNow(country) {
+  const tz = zoneOf(country).tz
+  const now = new Date()
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: tz }).format(now)) % 24
+  const minute = Number(new Intl.DateTimeFormat('en-GB', { minute: '2-digit', timeZone: tz }).format(now))
+  return { hour, minute, date: now.toLocaleDateString('en-CA', { timeZone: tz }) }
+}
+
+/** "Good morning" / "Good afternoon" / "Good evening" in the elder's local time. */
+export function greetingFor(country) {
+  const { hour } = localNow(country)
+  return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+}
+
+/** Today's date in words, in the country's zone, e.g. "Wednesday, 16 December". */
+export const todayInWords = country =>
+  new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', timeZone: zoneOf(country).tz })
+
+/** "yyyy-mm-dd" + n days (calendar arithmetic, no time zone involved). */
+export function addDays(date, n) {
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+
+/** A phone number inside free text such as "Ravi (son) 9000000099", for a tel: link (null if none). */
+export function phoneIn(text) {
+  const m = (text ?? '').match(/\+?\d[\d\s-]{6,}\d/)
+  return m ? m[0].replace(/[\s-]/g, '') : null
+}
 /** True when we know the country's time zone (needed before a visit time can be entered). */
 export const hasTimeZone = country => Object.hasOwn(TIME_ZONES, country ?? '')
 

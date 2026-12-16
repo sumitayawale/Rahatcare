@@ -2,9 +2,17 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b5e59" />
+    <meta name="description" content="RahatCare — book verified caregivers for bathing, nursing, physiotherapy and everyday help at home, in India and the UAE." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>RahatCare — Elder Care at Home</title>
+    <script>
+      // CR-034: apply the saved text size / high contrast before the first paint (display preferences only).
+      try { var p = JSON.parse(localStorage.getItem('rahatcare.displayPrefs') || '{}');
+        document.documentElement.dataset.textSize = String([0, 1, 2, 3].indexOf(p.textSize) >= 0 ? p.textSize : 1);
+        if (p.highContrast === true) document.documentElement.classList.add('hc'); } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

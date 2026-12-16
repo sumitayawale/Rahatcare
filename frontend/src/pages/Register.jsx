@@ -3,6 +3,14 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth, homeFor } from '../auth'
 import { CATEGORY_LABEL, COUNTRIES, GENDERS } from '../api'
 import Alert from '../components/Alert'
+import Icon, { IconTile } from '../components/Icon'
+import { PasswordInput } from './Login'
+
+const ROLES = [
+  ['Elder', 'I need care', 'Book help at home for myself.', 'user', 'Nursing'],
+  ['Family', "I'm arranging care for a parent", 'Book visits and follow your mother or father, even from abroad.', 'family', 'accent'],
+  ['Caregiver', "I'm a caregiver", 'Offer bathing, nursing, physiotherapy or a helping hand.', 'hands', 'Bathing'],
+]
 
 export default function Register() {
   const { register } = useAuth()
@@ -13,6 +21,7 @@ export default function Register() {
     country: 'India',
     fullName: '', email: '', phone: '', password: '', addressLine: '', locality: '', city: '', pincode: '', emergencyContact: '', skills: [], bio: '', gender: '',
   })
+  const [chosen, setChosen] = useState(['Caregiver', 'Family', 'Elder'].includes(params.get('role')))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const set = key => e => setForm({ ...form, [key]: e.target.value })
@@ -36,15 +45,32 @@ export default function Register() {
     finally { setBusy(false) }
   }
 
-  return (
-    <div className="card narrow">
-      <h1>Create your account</h1>
-      <div className="segmented" role="radiogroup" aria-label="Account type">
-        {[['Elder', 'I need care'], ['Family', "I'm arranging care for a parent"], ['Caregiver', 'I am a caregiver']].map(([r, label]) => (
-          <button type="button" key={r} role="radio" aria-checked={form.role === r} className={form.role === r ? 'active' : ''}
-            onClick={() => setForm({ ...form, role: r })}>{label}</button>
-        ))}
+  if (!chosen) {
+    return (
+      <div className="auth-wrap">
+        <h1>Create your account</h1>
+        <p className="muted">Step 1 of 2 — who is this account for?</p>
+        <div className="stack" role="radiogroup" aria-label="Account type">
+          {ROLES.map(([r, title, text, icon, tone]) => (
+            <button key={r} type="button" role="radio" aria-checked={form.role === r} className="choice-card"
+              onClick={() => { setForm({ ...form, role: r }); setChosen(true) }}>
+              <IconTile name={icon} tone={tone} /><span><b>{title}</b><span className="hint">{text}</span></span>
+              <Icon name="arrowRight" size={28} />
+            </button>
+          ))}
+        </div>
+        <p>Already registered? <Link to="/login">Log in</Link></p>
       </div>
+    )
+  }
+  const roleTitle = ROLES.find(r => r[0] === form.role)?.[1]
+
+  return (
+    <div className="auth-wrap">
+      <div className="card">
+      <button type="button" className="btn btn-quiet" onClick={() => setChosen(false)}><Icon name="arrowLeft" />Change account type</button>
+      <h1>Create your account</h1>
+      <p className="muted">Step 2 of 2 — <b>{roleTitle}</b></p>
       <form onSubmit={submit} className="form">
         <label>Full name<input required minLength={2} value={form.fullName} onChange={set('fullName')} /></label>
         <label>Email<input type="email" required value={form.email} onChange={set('email')} /></label>
@@ -61,11 +87,9 @@ export default function Register() {
         <label>Phone<input type="tel" required value={form.phone} onChange={set('phone')} aria-describedby="phone-hint"
           placeholder={isIndia ? 'e.g. 98765 43210' : 'e.g. +971 50 123 4567'} /></label>
         <p className="muted" id="phone-hint">Mobile number. Include the country code (e.g. +91, +971, +44) if it is from another country.</p>
-        <label>Password
-          <input type="password" required minLength={8} pattern="(?=.*[A-Za-z])(?=.*\d).{8,}" aria-describedby="pw-hint"
-            title="At least 8 characters, with a letter and a number" value={form.password} onChange={set('password')} />
-        </label>
-        <p className="muted" id="pw-hint">At least 8 characters, with at least one letter and one number.</p>
+        <PasswordInput required minLength={8} pattern="(?=.*[A-Za-z])(?=.*\d).{8,}" aria-describedby="pw-hint" autoComplete="new-password"
+          title="At least 8 characters, with a letter and a number" value={form.password} onChange={set('password')}
+          hint="At least 8 characters, with at least one letter and one number." />
         {isFamily && <p className="muted">After signing up you can add your parent's details and their home address.</p>}
         {form.role === 'Elder' && <>
           {/* CR-013: structured address. Only the area and city are shown to caregivers before they accept a job. */}
@@ -102,9 +126,10 @@ export default function Register() {
           <p className="muted">Our team verifies every caregiver before they can accept jobs.</p>
         </>}
         <Alert>{error}</Alert>
-        <button className="btn btn-lg" disabled={busy}>{busy ? 'Creating…' : 'Create account'}</button>
+        <button className="btn btn-xl btn-block" disabled={busy}>{busy ? 'Creating…' : 'Create account'}</button>
       </form>
       <p>Already registered? <Link to="/login">Log in</Link></p>
+      </div>
     </div>
   )
 }

@@ -4,8 +4,11 @@ import Alert from '../components/Alert'
 import StatusBadge from '../components/StatusBadge'
 import MedicalIdView from '../components/MedicalIdView'
 import ArrivalPhoto from '../components/ArrivalPhoto'
+import { useConfirm } from '../components/Dialog'
 
 export default function AdminDashboard() {
+  const ask = useConfirm() // CR-034: accessible dialog instead of window.confirm
+  const yes = (title, message, tone) => ask({ title, message, tone, yes: 'Yes', no: 'No, go back' })
   const [stats, setStats] = useState(null)
   const [sos, setSos] = useState([])
   const [caregivers, setCaregivers] = useState([])
@@ -37,7 +40,7 @@ export default function AdminDashboard() {
 
   // CR-004: revoking returns the caregiver's accepted jobs to the open list; visits already in progress need follow-up.
   const setVerified = async (c, verified) => {
-    if (!verified && !window.confirm(`Revoke ${c.fullName}? Their accepted jobs will go back to the open list.`)) return
+    if (!verified && !await yes(`Revoke ${c.fullName}?`, 'Their accepted jobs will go back to the open list.', 'danger')) return
     setError(''); setNotice('')
     try {
       const r = await api(`/admin/caregivers/${c.id}/verify?verified=${verified}`, { method: 'POST' })
@@ -58,7 +61,7 @@ export default function AdminDashboard() {
       renew: `Record next month's payment of ${money(sub.price)} from ${sub.familyName}? ${sub.elderName}'s plan will be paid one more month.`,
       cancel: `Cancel “${sub.planName}” for ${sub.elderName}? New visits will no longer be included.`,
     }[action]
-    if (!window.confirm(question)) return
+    if (!await yes('Please confirm', question, action === 'cancel' ? 'danger' : undefined)) return
     setError(''); setNotice('')
     try { await api(`/admin/subscriptions/${sub.id}/${action}`, { method: 'POST' }); await load() } catch (e) { setError(e.message) }
   }
@@ -135,9 +138,9 @@ export default function AdminDashboard() {
               <p className="muted">📍 {m.address || 'No address'} · Emergency contact: {m.emergencyContact || '—'}</p>
               {m.familyName && <p>Family: <b>{m.familyName}</b> · <a href={`tel:${m.familyPhone}`}>📞 {m.familyPhone}</a></p>}
               <div className="row">
-                <button className="btn" onClick={() => window.confirm(`You spoke to ${m.elderName} and all is fine?`) &&
+                <button className="btn" onClick={async () => await yes('Called — all fine?', `You spoke to ${m.elderName} and all is fine?`) &&
                   post(`/admin/checkins/missed/${m.elderId}/ok?day=${m.localDate}`)}>Called — all fine</button>
-                <button className="btn btn-sos" onClick={() => window.confirm(`Raise an SOS alert for ${m.elderName}?`) &&
+                <button className="btn btn-sos" onClick={async () => await yes('Escalate to SOS?', `Raise an SOS alert for ${m.elderName}?`, 'danger') &&
                   post(`/admin/checkins/missed/${m.elderId}/escalate?day=${m.localDate}`)}>Escalate to SOS</button>
               </div>
             </div>
@@ -247,7 +250,7 @@ export default function AdminDashboard() {
                 <td>{formatDate(b.scheduledAt, b.country)}</td>
                 <td><StatusBadge status={b.status} /></td>
                 <td>{['Requested', 'Accepted'].includes(b.status) &&
-                  <button className="btn btn-sm btn-ghost" onClick={() => window.confirm('Cancel this booking?') && post(`/bookings/${b.id}/cancel`)}>Cancel</button>}</td>
+                  <button className="btn btn-sm btn-ghost" onClick={async () => await yes('Cancel this booking?', `${b.service.name} for ${b.elderName}.`, 'danger') && post(`/bookings/${b.id}/cancel`)}>Cancel</button>}</td>
               </tr>
             ))}
           </tbody>

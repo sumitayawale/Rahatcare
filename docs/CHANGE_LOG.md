@@ -211,16 +211,16 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 - Why: Blood group, allergies, conditions, medicines, doctor, insurance — shown to the assigned caregiver and to the team in an SOS.
 
 ### CR-030 — Medicine reminders
-- Status: **Approved by Sumit on 14 Dec 2026** → Reviewer APPROVE → Pull request opened · Effort: M
+- Status: **Approved by Sumit on 14 Dec 2026** → **Done** — merged by Sumit (PR #11) · Effort: M
 
 ### CR-031 — "Caregiver arrived" check-in
-- Status: **Approved by Sumit on 14 Dec 2026** → Reviewer APPROVE → Pull request opened · Effort: M
+- Status: **Approved by Sumit on 14 Dec 2026** → **Done** — merged by Sumit (PR #11) · Effort: M
 
 ### CR-032 — Same caregiver again, and women-only option
-- Status: **Approved by Sumit on 14 Dec 2026** → Reviewer APPROVE → Pull request opened · Effort: S
+- Status: **Approved by Sumit on 14 Dec 2026** → **Done** — merged by Sumit (PR #12) · Effort: S
 
 ### CR-033 — New services: physiotherapy and meals
-- Status: **Approved by Sumit on 14 Dec 2026** → Reviewer APPROVE → Pull request opened · Effort: S
+- Status: **Approved by Sumit on 14 Dec 2026** → **Done** — merged by Sumit (PR #12) · Effort: S
 
 #### Sumit's decisions for batches B and C, 14 Dec 2026 (approved)
 1. CR-033 Physiotherapy (home session, 45 min): **₹799 / AED 249**, its own caregiver skill so only physiotherapists get these jobs.
@@ -251,3 +251,11 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 #### Batch C review — Sumit's decisions, 15 Dec 2026 (approved)
 - CR-032: **keep** "⭐ <first name> asked for you" on the open job, shown only to the preferred caregiver (who has completed a visit for this elder). Approved exception to CR-002's "no elder name in open jobs".
 - CR-032: the women-only check moves inside the atomic accept update.
+
+---
+### CR-034 — UI redesign for elders (phase 1: design system, elder and family experience)
+- Status: **Approved by Sumit on 16 Dec 2026** ("need more attractive, impressive and user-friendly UI for elders … do changes at best on UI level") → In progress · Risk: Medium (touches every screen; no backend or business-rule changes) · Effort: L
+- Why: After watching the demo video, Sumit wants a more attractive, impressive and easier-to-use design so elders can use the app well.
+- Scope (frontend only): a design system (colours, type, spacing, icons, components); bigger-and-simpler elder home; bottom navigation on phones; step-by-step booking; friendly confirmations instead of browser pop-ups; visit progress timeline; text-size and high-contrast controls; redesigned home, login, sign-up, family dashboard; accessibility (WCAG 2.1 AA); responsive for phones.
+- Phase 2 (CR-035, after phase 1): caregiver and admin screens.
+- Process: Sumit sees screenshots/video of phase 1 and gives feedback before the pull request is opened.

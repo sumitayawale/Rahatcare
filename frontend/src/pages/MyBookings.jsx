@@ -100,7 +100,7 @@ export default function MyBookings() {
       <VisitProgress b={b} />
       {['Requested', 'Accepted'].includes(b.status) && <button className="btn btn-lg btn-danger-ghost" onClick={() => cancel(b)}><Icon name="close" />Cancel this visit</button>}
       {b.status === 'Completed' && b.caregiverId && (favourites[b.elderId] ?? []).includes(b.caregiverId)
-        ? <button className="btn btn-ghost btn-lg" onClick={() => toggleFavourite(b, false)}><Icon name="heartFilled" />{b.caregiverName} is a favourite (remove)</button>
+        ? <button className="btn btn-ghost btn-lg" onClick={() => toggleFavourite(b, false)}><Icon name="heartFilled" />{b.caregiverName} is a favourite (tap to remove)</button>
         : b.status === 'Completed' && b.caregiverId && <button className="btn btn-ghost btn-lg" onClick={() => toggleFavourite(b, true)}><Icon name="heart" />Save {b.caregiverName} as a favourite</button>}
       {b.status === 'Completed' && (b.rating
         ? <p>Your rating: <span className="stars-static" aria-hidden="true">{'★'.repeat(b.rating)}{'☆'.repeat(5 - b.rating)}</span> {b.rating} out of 5 {b.review && `“${b.review}”`}</p>
@@ -112,14 +112,14 @@ export default function MyBookings() {
     <>
       <div className="page-head">
         <h1>{isFamily ? 'Visits for my parents' : 'My visits'}</h1>
-        {!isFamily && <Link to="/book" className="btn btn-lg"><Icon name="plus" />Book a service</Link>}
+        {!isFamily && <Link to="/book" className="btn btn-lg"><Icon name="plus" />Book a visit</Link>}
       </div>
-      {location.state?.booked && <Alert type="success" title="Booked!">“{location.state.booked}”{location.state.covered ? ' (included in the care plan)' : ''} is booked. We are finding a caregiver and will show their name here.</Alert>}
+      {location.state?.booked && <Alert type="success" title="Your visit is booked">“{location.state.booked}”{location.state.covered ? ' (included in the care plan)' : ''}. We are now finding a caregiver. You will see their name here.</Alert>}
       <Alert>{error}</Alert>
       {!bookings && !error && <Loading text="Loading your visits…" />}
       {bookings?.length === 0 && <EmptyState icon="calendar" title="No visits yet"
-        action={<Link to={isFamily ? '/family' : '/book'} className="btn btn-lg"><Icon name="plus" />Book your first service</Link>}>
-        When you book a bath, a nurse or help at home, it will appear here with the caregiver's name and phone.</EmptyState>}
+        action={<Link to={isFamily ? '/family' : '/book'} className="btn btn-lg"><Icon name="plus" />Book your first visit</Link>}>
+        When you book a bath, a nurse or a helping hand, you will see it here, with the caregiver's name and phone number.</EmptyState>}
       {upcoming.length > 0 && <><h2>Coming up</h2><div className="list">{upcoming.map(card)}</div></>}
       {past.length > 0 && <><h2>Earlier visits</h2><div className="list">{past.map(card)}</div></>}
     </>

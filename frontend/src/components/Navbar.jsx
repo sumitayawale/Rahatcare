@@ -8,9 +8,12 @@ import { Avatar } from './ui'
 import { useSos } from './SosButton'
 import { useCallMe } from './SupportBox'
 
-/** Nav items per role. Elders and families get a bottom tab bar on phones; caregivers/admins keep the top bar (phase 2). */
+/**
+ * Nav items per role. Elders and families get a bottom tab bar on phones; caregivers/admins keep the top bar (phase 2).
+ * Elder phone bar: Home · Book · [Help — raised red centre button] · My visits · My health. URLs are unchanged.
+ */
 const NAV = {
-  Elder: [['/elder', 'Home', 'home'], ['/book', 'Book', 'calendar'], ['/bookings', 'Visits', 'clock'], ['/safety', 'Safety', 'shield']],
+  Elder: [['/elder', 'Home', 'home'], ['/book', 'Book', 'calendar'], ['/bookings', 'My visits', 'clock'], ['/safety', 'My health', 'heart']],
   Family: [['/family', 'My parents', 'family'], ['/bookings', 'Visits', 'clock']],
   Caregiver: [['/caregiver', 'My jobs', 'hands']],
   Admin: [['/admin', 'Dashboard', 'home']],
@@ -69,6 +72,8 @@ function HeaderMenu() {
 
 export default function Navbar() {
   const { user } = useAuth()
+  const { setRole } = usePrefs()
+  useEffect(() => { if (user) setRole(user.role) }, [user, setRole])
   const items = NAV[user?.role] ?? []
   const sos = useSos()
   const callMe = useCallMe()
@@ -92,10 +97,15 @@ export default function Navbar() {
         </div>
       </header>
       {withBottom && (
-        <nav className="bottomnav" aria-label="Main (bottom)">
-          {items.map(([to, label, icon]) => <NavLink key={to} to={to} end={to === '/family'}><Icon name={icon} />{label}</NavLink>)}
-          {user.role === 'Elder' && <button type="button" className="nav-sos" onClick={sos.send}><Icon name="sos" />Help</button>}
-          {user.role === 'Family' && <button type="button" onClick={callMe.open}><Icon name="phone" />Call us</button>}
+        <nav className={`bottomnav${user.role === 'Elder' ? ' bottomnav-elder' : ''}`} aria-label="Main (bottom)">
+          {user.role === 'Elder' ? <>
+            {items.slice(0, 2).map(([to, label, icon]) => <NavLink key={to} to={to}><Icon name={icon} />{label}</NavLink>)}
+            <button type="button" className="nav-help" onClick={sos.send}><span className="nav-help-disc"><Icon name="sos" /></span>Help</button>
+            {items.slice(2).map(([to, label, icon]) => <NavLink key={to} to={to}><Icon name={icon} />{label}</NavLink>)}
+          </> : <>
+            {items.map(([to, label, icon]) => <NavLink key={to} to={to} end={to === '/family'}><Icon name={icon} />{label}</NavLink>)}
+            <button type="button" onClick={callMe.open}><Icon name="phone" />Call us</button>
+          </>}
         </nav>
       )}
       {sos.dialog}

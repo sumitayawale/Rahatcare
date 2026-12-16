@@ -20,14 +20,14 @@ export default function CheckInCard() {
   if (!status) return error ? <Alert>{error}</Alert> : <Skeleton height={180} />
   return (
     <section className="card checkin" aria-labelledby="checkin-title">
-      <div className="card-head"><IconTile name="checkCircle" tone="ok" /><h2 id="checkin-title">Daily check-in</h2></div>
+      <div className="card-head"><IconTile name="checkCircle" tone="ok" /><h2 id="checkin-title">How are you today?</h2></div>
       {!status.enabled
-        ? <p className="muted">The daily “I'm OK” check-in is off. <Link to="/safety">Turn it on in Safety</Link> so your family and our team know you're fine each day.</p>
+        ? <p className="muted">Your daily “I'm OK” is turned off. <Link to="/safety">Turn it on in My health</Link>. Then your family and our team know you are fine each day.</p>
         : status.doneToday
-          ? <p className="checkin-done" role="status"><Icon name="checkCircle" />Thanks, {firstName(status.elderName)} — see you tomorrow</p>
+          ? <p className="checkin-done" role="status"><Icon name="checkCircle" />Thank you, {firstName(status.elderName)}. See you tomorrow!</p>
           : <>
-              {status.missed && <p className="alert-missed">You haven't checked in yet today. Please tap the button so we know you're fine.</p>}
-              <button className="btn btn-ok" onClick={confirm} disabled={busy}><Icon name="check" />{busy ? 'Saving…' : "I'm OK today"}</button>
+              {status.missed && <p className="alert-missed">You have not said “I'm OK” today. Please tap the button so we know you are fine.</p>}
+              <button className="btn btn-ok" onClick={confirm} disabled={busy}>{busy ? 'Saving…' : "I'm well today"}<Icon name="check" /></button>
               <p className="muted">Please tap before {status.deadline} ({status.zone}). If you don't, our team and your family will check on you.</p>
             </>}
       <Alert>{error}</Alert>

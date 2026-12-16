@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, firstName } from '../api'
+import { useAuth } from '../auth'
 import { Dialog, useConfirm } from './Dialog'
 import Icon from './Icon'
 import Alert from './Alert'
@@ -9,19 +10,44 @@ import Alert from './Alert'
  * themselves; a family member raises it for a parent they manage (elder = { id, fullName }).
  * useSos(elder) gives the trigger and the result dialog, so tiles and nav items can share it.
  */
+/**
+ * Emergency numbers by the elder's country (checked 16 Dec 2026, recorded in docs/CHANGE_LOG.md).
+ * India: 112 national emergency; ambulance 108 (most states) or 102. UAE: ambulance 998, police 999, fire 997
+ * (112 is not an emergency line in the UAE, so it is never shown there).
+ */
+export const EMERGENCY = {
+  India: { number: '112', call: 'Call 112 — police, fire, ambulance', more: 'Ambulance: 108 (most states) or 102' },
+  UAE: { number: '998', call: 'Call 998 — ambulance', more: 'Police: 999 · Fire: 997' },
+}
+
+/** "If someone's life is in danger…" with a big tap-to-call button for the country's emergency number. */
+export function EmergencyNumbers({ country }) {
+  const e = EMERGENCY[country]
+  if (!e) return <p className="small">If someone's life is in danger, call your local emergency number now.</p>
+  return (
+    <div className="emergency">
+      <p><b>If someone's life is in danger, call {e.number} now.</b></p>
+      <a className="btn btn-lg btn-danger-ghost btn-block" href={`tel:${e.number}`}><Icon name="phone" />{e.call}</a>
+      <p className="small">{e.more}</p>
+    </div>
+  )
+}
+
 export function useSos(elder) {
   const confirm = useConfirm()
+  const { user } = useAuth()
   const [result, setResult] = useState(null) // { ok, message }
   const name = elder ? firstName(elder.fullName) : null
+  const country = elder?.country ?? user?.country
   const send = async () => {
     const yes = await confirm({
       tone: 'danger', icon: 'sos',
-      title: elder ? `Send help to ${name}?` : 'Send for help now?',
+      title: elder ? `Get help for ${name}?` : 'Do you need help now?',
       message: <>
-        <p>{elder ? `Our care team will be alerted straight away, will check on ${name} and call you.` : 'Our care team will be alerted straight away and will call you.'}</p>
-        <p className="small">In a life-threatening emergency, please also call 112 (India) or 998 (UAE ambulance).</p>
+        <p>{elder ? `We will alert our care team straight away. They will check on ${name} and call you.` : 'We will alert our care team straight away. They will call you back.'}</p>
+        <EmergencyNumbers country={country} />
       </>,
-      yes: 'Yes, send help', no: 'No, go back',
+      yes: 'Yes, alert our care team', no: 'No, go back',
     })
     if (!yes) return
     try {
@@ -35,8 +61,8 @@ export function useSos(elder) {
       onClose={() => setResult(null)}
       actions={[<button key="ok" className="btn btn-xl" data-autofocus onClick={() => setResult(null)}>OK</button>]}>
       {result.ok
-        ? <p>{elder ? `Our team has been alerted and will go to ${name} and call you shortly.` : 'Our team has been alerted and will call you shortly. Stay where you are if you can.'}</p>
-        : <><Alert>{result.message}</Alert><p>Please try again, or phone your family or 112 (India) / 998 (UAE).</p></>}
+        ? <p>{elder ? `Our team knows. They will check on ${name} and call you soon.` : 'Our team knows. They will call you soon. Stay where you are if you can.'}</p>
+        : <><Alert>{result.message}</Alert><p>Please try again, or phone your family.</p><EmergencyNumbers country={country} /></>}
     </Dialog>
   )
   return { send, dialog }
@@ -47,7 +73,7 @@ export default function SosButton({ elder, className = 'btn btn-lg btn-sos' }) {
   return (
     <>
       <button className={className} onClick={send}>
-        <Icon name="sos" />{elder ? `SOS for ${firstName(elder.fullName)}` : 'SOS — I need help now'}
+        <Icon name="sos" />{elder ? `Get help for ${firstName(elder.fullName)}` : 'Help me now'}
       </button>
       {dialog}
     </>

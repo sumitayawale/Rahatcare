@@ -9,8 +9,8 @@ export default function MedicalIdView({ medical }) {
   )
   if (!medical?.updatedAt) {
     return schedule.length > 0
-      ? <div className="medical"><dl>{scheduleRow}</dl><p className="muted">The rest of the Medical ID hasn't been filled in yet.</p></div>
-      : <p className="muted">No Medical ID has been filled in yet.</p>
+      ? <div className="medical"><dl>{scheduleRow}</dl><p className="muted">Nothing else has been filled in yet.</p></div>
+      : <p className="muted">Nothing has been filled in yet.</p>
   }
   const rows = [
     ['Allergies', medical.allergies],

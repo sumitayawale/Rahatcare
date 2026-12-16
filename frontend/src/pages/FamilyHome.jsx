@@ -31,8 +31,8 @@ function PlanCard({ plan }) {
 function Glance({ elder, plan, checkIn, adherence, nextVisit }) {
   const name = firstName(elder.fullName)
   const checkChip = !checkIn ? <Chip icon="clock">Checking…</Chip>
-    : !checkIn.enabled ? <Chip icon="info">Check-in off</Chip>
-    : checkIn.doneToday ? <Chip tone="ok" icon="checkCircle">OK today</Chip>
+    : !checkIn.enabled ? <Chip icon="info">“I'm OK” is off</Chip>
+    : checkIn.doneToday ? <Chip tone="ok" icon="checkCircle">Said “I'm OK” today</Chip>
     : checkIn.missed || checkIn.openMissedDays?.length ? <Chip tone="danger" icon="alert">Missed — please call {name}</Chip>
     : checkIn.teamActionToday === 'CalledAllFine' ? <Chip tone="ok" icon="checkCircle">Our team called — all fine</Chip>
     : <Chip tone="warn" icon="clock">Not yet (by {checkIn.deadline} {checkIn.zone})</Chip>
@@ -46,7 +46,7 @@ function Glance({ elder, plan, checkIn, adherence, nextVisit }) {
     : <Chip tone="ok" icon="shield">Active · paid until {paidUntil(plan.currentPeriodEnd, elder.country)}</Chip>
   return (
     <div className="glance">
-      <div className="glance-item"><span className="label">Daily check-in</span>{checkChip}</div>
+      <div className="glance-item"><span className="label">Daily “I'm OK”</span>{checkChip}</div>
       <div className="glance-item"><span className="label">Medicines</span>{medChip}</div>
       <div className="glance-item"><span className="label">Next visit</span>
         {nextVisit ? <span><b>{nextVisit.service.name}</b><br /><span className="small">{formatDate(nextVisit.scheduledAt, nextVisit.country)}</span></span>
@@ -81,11 +81,11 @@ function ParentCard({ summary, offer, nextVisit, onRequestPlan }) {
       <div className="actions-grid">
         <Link to={`/family/elders/${elder.id}/book`} className="btn btn-lg"><Icon name="calendar" />Book a visit</Link>
         <Link to={`/family/elders/${elder.id}/summary`} className="btn btn-lg btn-ghost"><Icon name="document" />Monthly summary</Link>
-        <Link to={`/family/elders/${elder.id}/safety`} className="btn btn-lg btn-ghost"><Icon name="shield" />Medical ID &amp; safety</Link>
+        <Link to={`/family/elders/${elder.id}/safety`} className="btn btn-lg btn-ghost"><Icon name="heart" />Health card &amp; safety</Link>
         <SosButton elder={elder} className="btn btn-lg btn-sos" />
       </div>
       <details className="more">
-        <summary><Icon name="arrowRight" size={22} />Today: check-in and medicines</summary>
+        <summary><Icon name="arrowRight" size={22} />Today: “I'm OK” and medicines</summary>
         <div className="stack" style={{ marginTop: 'var(--sp-3)' }}>
           <FamilyCheckIn elder={elder} onChange={refresh} />
           <FamilyMedicines elder={elder} onChange={refresh} />
@@ -153,7 +153,7 @@ export default function FamilyHome() {
       {summaries?.length === 0 && (
         <EmptyState icon="family" title="Add your mother or father"
           action={<Link to="/family/elders/new" className="btn btn-lg"><Icon name="plus" />Add a parent</Link>}>
-          Then you can book visits for them, see their daily check-in and medicines, and get a monthly summary. They don't need a phone app or an account.
+          Then you can book visits for them, see their daily “I'm OK” and medicines, and get a monthly summary. They do not need a phone or an account.
         </EmptyState>
       )}
       <div className="list">

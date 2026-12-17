@@ -254,7 +254,7 @@ Statuses: `Proposed` → `Approved` → `In progress` → `In review` → `Done`
 
 ---
 ### CR-034 — UI redesign for elders (phase 1: design system, elder and family experience)
-- Status: **Approved by Sumit on 16 Dec 2026** ("need more attractive, impressive and user-friendly UI for elders … do changes at best on UI level") → **Done** — phase 1 merged by Sumit (PR #13) · Risk: Medium (touches every screen; no backend or business-rule changes) · Effort: L
+- Status: **Approved by Sumit on 16 Dec 2026** ("need more attractive, impressive and user-friendly UI for elders … do changes at best on UI level") → **Done** — phase 1 merged by Sumit (PR #13); phase 2 = CR-035 (PR #14) · Risk: Medium (touches every screen; no backend or business-rule changes) · Effort: L
 - Why: After watching the demo video, Sumit wants a more attractive, impressive and easier-to-use design so elders can use the app well.
 - Scope (frontend only): a design system (colours, type, spacing, icons, components); bigger-and-simpler elder home; bottom navigation on phones; step-by-step booking; friendly confirmations instead of browser pop-ups; visit progress timeline; text-size and high-contrast controls; redesigned home, login, sign-up, family dashboard; accessibility (WCAG 2.1 AA); responsive for phones.
 - Phase 2 (CR-035, after phase 1): caregiver and admin screens.
@@ -271,7 +271,7 @@ Sumit reviewed the phase 1 before/after page and asked for changes in these area
 7. **SOS dialog:** confirm the emergency numbers (checked 16 Dec 2026: India **112** national emergency, ambulance **108** or **102** depending on state; UAE ambulance **998**, police **999**, fire **997** — 112 is not an emergency line in the UAE).
 
 ### CR-035 — UI redesign phase 2: caregiver and admin screens
-- Status: **Approved by Sumit on 16 Dec 2026** ("Phase 2 UI polish") → Reviewer APPROVE → Pull request opened · Risk: Low–Medium (frontend only) · Effort: M–L
+- Status: **Approved by Sumit on 16 Dec 2026** ("Phase 2 UI polish") → **Done** — merged by Sumit (PR #14) · Risk: Low–Medium (frontend only) · Effort: M–L
 - Why: Phase 1 redesigned the elder, family and public screens; caregiver and admin screens only picked up the new colours and fonts.
 - Scope (frontend only; no backend, API or business-rule changes; no new dependencies):
   - **Caregiver (phone-first):** bottom bar and clear sections (Today, Open jobs, History/earnings); a visit "next step" flow (arrived → start → complete) with the health card, medicines and "I saw them OK" in one place; earnings card; clearer verification banner; friendly empty states.
@@ -279,3 +279,13 @@ Sumit reviewed the phase 1 before/after page and asked for changes in these area
   - Shared: replace remaining emoji headings with the icon set, loading skeletons, empty states, consistent chips; keep accessibility results (axe 0 violations, WCAG AA contrast, no sideways scroll).
 - Not included (needs Sumit's separate approval): map links (they would put visit addresses into third-party URLs), sound alerts for new SOS, notifications.
 - Process: Sumit sees before/after screenshots before the pull request.
+
+### CR-036 — Make the intermittent refresh test diagnosable (and fix any real cause)
+- Status: **Approved by Sumit on 17 Dec 2026** → In progress · Risk: Low (tests; app code only if a real timing gap is found) · Effort: S
+- Why: `MultiTabRefreshApiTests.ConcurrentRefreshWithTheSameToken_BothSucceed` (CR-015) failed once in about 50 runs and could not be explained. A test that fails now and then with no explanation can hide a real problem.
+- Scope: record the status code and body of every parallel request when an assertion fails; reproduce under load; if the cause is a real race or lock timeout in the app, report it as a proposed fix (needs Sumit's approval) — do not change app behaviour without approval.
+
+### CR-037 — Notifications plan (document only)
+- Status: **Approved by Sumit on 17 Dec 2026** → In progress · Risk: None (no code) · Effort: S
+- Why: Missed check-ins, missed medicines, SOS and "caregiver arrived" only show inside the app, so someone must watch the dashboard. Sumit asked for a plan for SMS / WhatsApp alerts.
+- Scope: `docs/NOTIFICATIONS_PLAN.md` — what to send to whom, channels, providers and indicative costs for India and the UAE, rules and consent, privacy (no health details in messages), architecture, rollout and decisions needed from Sumit. Nothing is built until Sumit approves a follow-up CR.

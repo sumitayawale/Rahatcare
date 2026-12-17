@@ -12,18 +12,23 @@ Today, alerts only appear **inside the app**. Missed check-ins, missed medicines
 ## 2. What to send, to whom
 | Event | Who gets it | How urgent | Message (example — no health details) |
 |---|---|---|---|
-| **SOS raised** | Team on call **and** family / emergency contact | Immediate, escalate if no answer | "Kamala pressed SOS at 3:50 pm. Our team is responding. Open RahatCare for details." |
-| **Missed daily check-in** | Family; team after a delay | High | "Kamala has not checked in today (due by 11:00)." |
-| **Missed medicine** | Family (digest if several) | Medium | "A medicine for Kamala is overdue. Open RahatCare." |
-| **Caregiver arrived / visit finished** | Family (and elder if they want) | Normal | "Anita arrived at 10:02." / "The visit is finished." |
+| **SOS raised** | Team on call **and** family / emergency contact | Immediate, escalate if no answer | "Kamala pressed SOS at 3:50 pm IST. Our team is responding. Open RahatCare for details." |
+| **Missed daily check-in** | Family; team after a delay | High | "Kamala has not checked in today (due by 11:00 IST)." |
+| **Missed medicine** | Family (digest if several); team (already on the admin list) | Medium | "Please check on Kamala in RahatCare." *(neutral on purpose — see privacy rule)* |
+| **Caregiver arrived / visit finished** | Family (and elder if they want) | Normal | "Anita arrived at 10:02 IST." / "The visit is finished." |
 | **Booking confirmed, caregiver assigned, 1-hour reminder** | Elder / family; caregiver | Normal | "Your visit is booked for tomorrow 10:00." |
 | **New job for you** | Matching caregivers | Normal | "A new Bathing job in Kothrud, Pune." |
 | **Plan payment due / renewal** | Family (UAE) | Normal | "Shabana's plan is paid until 31 Dec." |
 | **Call-back request** | Team | High | "Kamala asked for a call-back." |
+| **Booking cancelled / caregiver released a job** | Elder / family; team | Normal–High | "The visit on 17 Dec 10:00 IST was cancelled." |
+| **Caregiver verified** | Caregiver | Normal | "You are verified — you can now take jobs." |
+| **Plan requested (waiting for payment)** | Team | Normal | "Omar requested the Parents in India plan." |
 | **Daily summary** | Team (email) | Low | Counts and open items |
 | **Login code (OTP)** — January | Anyone logging in | Immediate | "Your RahatCare code is 123456" |
 
-**Privacy rule (important):** messages carry **a first name, the event and a link to the app — never conditions, medicines, allergies or addresses.** Details stay behind login. Messages to families and emergency contacts need **consent recorded at sign-up** (who, when, which channel).
+**Privacy rule (important):** messages carry **a first name, the event and a link to the app — never conditions, medicines, allergies or addresses, and nothing that hints at health** (so "Please check on Kamala", not "her medicine is overdue"). Details stay behind login. **Times always name the visit's zone** ("11:00 IST" / "GST") — the CR-024 lesson for families abroad; quiet hours apply in the **recipient's** zone (never to SOS). Messages to families and emergency contacts need **consent recorded at sign-up** (who, when, which channel).
+
+**Governance note:** sending any message means giving **a name and a phone number to an outside company** (Meta and the provider). Our rules say personal data goes to third parties only with **Sumit's explicit approval** — see decision 8 in §7.
 
 ## 3. Channels
 | Channel | Best for | Pros | Watch out for |
@@ -60,23 +65,25 @@ Assume about **3 alerts per family per day**, i.e. ~90 messages a month:
 |---|---|---|
 | Pilot: 30 families | ~2,700 | **₹3,000 – 8,000** (AED 130 – 350) incl. provider fees |
 | 500 families | ~45,000 | **₹40,000 – 1,20,000** (AED 1,700 – 5,000) |
-- Per family: roughly **₹30–150 a month (AED 1–6)** — **under 2% of the AED 499 plan price**. Cost is not the obstacle; **setup time and approvals are**.
+- Per family: roughly **₹30–150 a month (AED 1–6)**. For a family on the AED 499 plan that is **under 2% of the price**; families without the plan pay for their own visits, so the share is higher — still small. Cost is not the obstacle; **setup time and approvals are**.
 
 ## 5. How we would build it (for the developer)
-1. **Outbox table** `Notification` (event, recipient, channel, template, language, status, attempts, timestamps) — the app writes a row inside the same database transaction as the event (no lost alerts).
-2. **Dispatcher** — a background service that sends rows, retries with back-off, falls back WhatsApp → SMS, and records **delivery receipts** from the provider's webhook.
+0. **Before anything else — usable phone numbers.** Today `User.Phone` is stored as typed (e.g. "9000000002", no country code) and the emergency contact is **free text** ("Ravi (son) 9000000099"). Messages need **international-format (E.164) numbers** and a **structured emergency contact** (name, relationship, number, **their own consent**). This is a small CR on its own and comes first (step N0).
+1. **Outbox table** `Notification` (event, recipient, channel, template, language, status, attempts, timestamps) — the app writes a row **in the same database transaction** as the event (no lost alerts). Note: booking state changes currently use single-statement updates, so those paths need an explicit transaction. A **unique key** (event type, elder, local day, recipient, channel) guarantees "send once", because missed events are worked out repeatedly.
+2. **Dispatcher** — a background service (like today's 30-day photo cleanup) that sends rows, retries with back-off, falls back WhatsApp → SMS, and records **delivery receipts** from the provider's webhook. With PostgreSQL and more than one server, it must **claim rows safely** (`FOR UPDATE SKIP LOCKED` or a lease). **Receipt webhooks are a public endpoint** — an exception to "every endpoint is role-protected" — so they need signature checks and **Sumit's OK**.
 3. **Provider adapters** behind one interface (`INotificationChannel`), so we can switch providers without touching the app.
 4. **A scheduler** — today missed check-ins and missed medicines are **worked out only when someone opens a page**. For alerts we need a small background job that checks every minute and writes notifications **once** (de-duplicated).
 5. **SOS escalation chain:** WhatsApp + SMS to the on-call team and family at once → an **"I'm on it" acknowledge** button on the admin dashboard → if nobody acknowledges within ~2 minutes, an automatic **voice call** to the on-call person → then to the emergency contact. This needs an **on-call roster** and an `Acknowledged` state on SOS (today it is only open/resolved).
-6. **Preferences and consent:** per user: channels, language, quiet hours (never applied to SOS), and a stored consent record.
+6. **Preferences, consent and limits:** per user: channels, language (with an English fallback), quiet hours (never applied to SOS), a stored consent record, **opt-out ("STOP") handling**, a **per-family daily cap** and a cap on "new job" messages to caregivers. Elders with **no family member** → alerts go to the team. Notification rows (phone numbers, message text) are **kept for a limited time** (suggest 90 days). India Do-Not-Disturb rules differ for promotional vs service messages — we send **service/transactional only**.
 7. **Templates** in English first, Hindi/Marathi/Arabic later; templates are pre-approved by Meta (WhatsApp) and DLT (India SMS).
-8. **Security & privacy:** provider keys in a secrets store; message content minimised; provider contracts as **data processors**; **UAE health-data rules** apply to *content* we store, so alerts carry no health details; logs never contain message text with personal data.
+8. **Security & privacy:** provider keys in a secrets store; message content minimised; provider contracts as **data processors**; **UAE health-data rules** may apply to what we store (to be confirmed by the UAE legal advice), so alerts carry no health details; logs never contain message text with personal data.
 
 ## 6. Rollout (suggested)
 | Step | What | Who | Time |
 |---|---|---|---|
 | **0. Start the paperwork now** | Meta Business verification, WhatsApp number(s), DLT registration, provider accounts | **Sumit** (needs company documents) | starts now; takes **1–3 weeks** |
 | **1. Quotes and bake-off** | Written quotes from 2–3 providers for India + UAE; send test messages | PM + Sumit | 1 week |
+| **1b. Phone numbers (N0)** | International-format phone numbers; structured emergency contact with consent | Developer | 1 week |
 | **2. Core (N1)** | Outbox, dispatcher, one WhatsApp provider; SOS, missed check-in, "arrived" → family and team; acknowledge button | Developer + Reviewer | 1–2 weeks |
 | **3. Escalation (N2)** | SMS fallback (India DLT), voice call escalation, on-call roster | Developer | 1–2 weeks |
 | **4. UAE channels (N3)** | Decide UAE SMS route once rules are clear; WhatsApp templates for UAE families | PM + Developer | 1 week |
@@ -84,13 +91,15 @@ Assume about **3 alerts per family per day**, i.e. ~90 messages a month:
 Each step is its own change request, reviewed and merged through a pull request by you.
 
 ## 7. Decisions needed from you
-1. **WhatsApp numbers** — one for India, one for the UAE (new numbers, **not** personal ones; they can't be used in the normal WhatsApp app afterwards).
+1. **WhatsApp numbers** — one for India, one for the UAE (new numbers, **not** personal ones; a number used with the WhatsApp Business API may not also work in the normal WhatsApp app — newer setups allow both, so **confirm with the provider**).
 2. **Company details** for Meta and DLT: legal name, address, GST/tax number or trade licence, website. (Who is the legal entity in India and in the UAE?)
 3. **One provider or best-per-country?** My recommendation: **bake-off between 2 bundled providers** (e.g. Twilio vs Infobip/Gupshup), then decide on quotes and support.
 4. **Budget ceiling** per month for the pilot (suggest AED 500 / ₹10,000).
 5. **Who is on call for SOS** at night and weekends, and the roster? (Alerts only help if a person answers.)
 6. **Consent wording** for families and emergency contacts (I will draft; a lawyer should review — see also the UAE legal advice you are arranging).
 7. **Do elders get messages directly** (e.g. "your visit is at 10"), or family only?
+8. **Sharing names and phone numbers with the providers** (Meta and the SMS/voice company) is **a new kind of data sharing**. It needs **your explicit approval**, the provider contracts as **data processors**, and (for the UAE) the legal advice you are arranging.
+9. **The public webhook** for delivery receipts (a documented exception to "every endpoint is role-protected").
 
 ## 8. What we still don't know
 - Exact **UAE WhatsApp and SMS prices** and the **UAE sender-ID rules** (on hold per some providers). Confirm with 2 providers.

@@ -286,6 +286,6 @@ Sumit reviewed the phase 1 before/after page and asked for changes in these area
 - Scope: record the status code and body of every parallel request when an assertion fails; reproduce under load; if the cause is a real race or lock timeout in the app, report it as a proposed fix (needs Sumit's approval) — do not change app behaviour without approval.
 
 ### CR-037 — Notifications plan (document only)
-- Status: **Approved by Sumit on 17 Dec 2026** → In progress · Risk: None (no code) · Effort: S
+- Status: **Approved by Sumit on 17 Dec 2026** → Reviewer findings applied → Pull request opened · Risk: None (no code) · Effort: S
 - Why: Missed check-ins, missed medicines, SOS and "caregiver arrived" only show inside the app, so someone must watch the dashboard. Sumit asked for a plan for SMS / WhatsApp alerts.
 - Scope: `docs/NOTIFICATIONS_PLAN.md` — what to send to whom, channels, providers and indicative costs for India and the UAE, rules and consent, privacy (no health details in messages), architecture, rollout and decisions needed from Sumit. Nothing is built until Sumit approves a follow-up CR.

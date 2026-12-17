@@ -289,3 +289,10 @@ Sumit reviewed the phase 1 before/after page and asked for changes in these area
 - Status: **Approved by Sumit on 17 Dec 2026** → Reviewer findings applied → Pull request opened · Risk: None (no code) · Effort: S
 - Why: Missed check-ins, missed medicines, SOS and "caregiver arrived" only show inside the app, so someone must watch the dashboard. Sumit asked for a plan for SMS / WhatsApp alerts.
 - Scope: `docs/NOTIFICATIONS_PLAN.md` — what to send to whom, channels, providers and indicative costs for India and the UAE, rules and consent, privacy (no health details in messages), architecture, rollout and decisions needed from Sumit. Nothing is built until Sumit approves a follow-up CR.
+
+### CR-038 — Usable phone numbers and structured emergency contacts (notifications step 0)
+- Status: **Approved by Sumit on 17 Dec 2026** (with the PM's four recommendations) → In progress · Risk: Low–Medium (sign-up and family forms; no real users yet) · Effort: M
+- Why: `User.Phone` is stored as typed (no country code) and the emergency contact is free text, so nothing can be messaged reliably (see `docs/NOTIFICATIONS_PLAN.md`, step N0).
+- Scope: phone numbers stored in international (E.164) form for elders, families, caregivers, doctor and emergency contact (hand-written rules for India and the UAE + a general international check; no new library); structured emergency contact (name, relationship, phone, consent tick + timestamp); country-aware phone fields; "Call my family" uses the structured phone; migration converts existing numbers by country and flags unclear ones; consent sentence drafted by the PM (to be reviewed by a lawyer before real users).
+- Decisions (Sumit, 17 Dec 2026): (1) hand-written validation, no library; (2) PM's draft consent wording for demo and pilot, lawyer review before real users; (3) emergency contact **required** for elders who sign up for themselves, optional when family manages the parent; (4) caregivers' phone numbers use the same format.
+- Not included: sending any message, choosing a provider, login codes (OTP). Nothing leaves our system in this CR.

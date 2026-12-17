@@ -1,3 +1,4 @@
+import { formatPhone } from '../phone'
 import { BLOOD_GROUPS, WITH_FOOD } from '../api'
 
 /** CR-029: read-only Medical ID in a big, plain layout. Shows only what has been filled in. */
@@ -16,7 +17,7 @@ export default function MedicalIdView({ medical }) {
     ['Allergies', medical.allergies],
     ['Conditions', medical.conditions],
     ['Medicines', medical.medicines],
-    ['Doctor', [medical.doctorName, medical.doctorPhone].filter(Boolean).join(' · ')],
+    ['Doctor', [medical.doctorName, formatPhone(medical.doctorPhone)].filter(Boolean).join(' · ')],
     ['Insurance', [medical.insuranceProvider, medical.insurancePolicyNumber && `policy ${medical.insurancePolicyNumber}`].filter(Boolean).join(' · ')],
     ['Other notes', medical.notes],
   ].filter(([, value]) => value)

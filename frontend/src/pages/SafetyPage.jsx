@@ -6,6 +6,8 @@ import MedicalIdView from '../components/MedicalIdView'
 import MedicineEditor from '../components/MedicineEditor'
 import VisitPreferences from '../components/VisitPreferences'
 import { IconTile } from '../components/Icon'
+import PhoneField, { phoneForEditing } from '../components/PhoneField'
+import EmergencyContactCard from '../components/EmergencyContactCard'
 
 const EMPTY = { bloodGroup: 'Unknown', allergies: '', conditions: '', medicines: '', doctorName: '', doctorPhone: '',
   insuranceProvider: '', insurancePolicyNumber: '', notes: '' }
@@ -29,7 +31,7 @@ export default function SafetyPage() {
   useEffect(() => {
     Promise.all([api(`${base}/checkin`), api(`${base}/medical-id`)]).then(([s, m]) => {
       setStatus(s); setSettings({ enabled: s.enabled, deadline: s.deadline })
-      setMedical(m); setForm(Object.fromEntries(Object.keys(EMPTY).map(k => [k, m[k] ?? EMPTY[k]])))
+      setMedical(m); setForm({ ...Object.fromEntries(Object.keys(EMPTY).map(k => [k, m[k] ?? EMPTY[k]])), doctorPhone: phoneForEditing(m.doctorPhone, s.country) })
       setEditing(!m.updatedAt)
     }).catch(e => setError(e.message))
   }, [base])
@@ -67,6 +69,9 @@ export default function SafetyPage() {
         <button className="btn btn-lg">Save</button>
       </form>
 
+      {/* CR-038: structured emergency contact with the contact's consent */}
+      <EmergencyContactCard elderId={id} country={status.country} elderName={firstName(status.elderName)} />
+
       {/* CR-030: structured medicines with times, used for the daily reminders */}
       <section className="card" style={{ marginTop: '1.5rem' }} aria-labelledby="medicines-title">
         <div className="card-head"><IconTile name="pill" tone="Physiotherapy" /><h2 id="medicines-title">Medicines and reminders</h2></div>
@@ -91,7 +96,8 @@ export default function SafetyPage() {
             <label>Health conditions<textarea rows={2} maxLength={500} placeholder="e.g. diabetes, high blood pressure" value={form.conditions} onChange={set('conditions')} /></label>
             <label>Current medicines (one per line)<textarea rows={4} maxLength={1000} placeholder="e.g. Metformin 500 mg — morning and night" value={form.medicines} onChange={set('medicines')} /></label>
             <label>Doctor's name<input maxLength={100} value={form.doctorName} onChange={set('doctorName')} /></label>
-            <label>Doctor's phone<input type="tel" maxLength={30} value={form.doctorPhone} onChange={set('doctorPhone')} /></label>
+            <PhoneField label="Doctor's phone" kind="any" value={form.doctorPhone} onChange={doctorPhone => setForm({ ...form, doctorPhone })} country={status.country}
+              hint={`A mobile or the clinic's landline, e.g. ${status.country === 'UAE' ? '04 123 4567' : '020 2553 1234'}.`} />
             <label>Health insurance company<input maxLength={100} value={form.insuranceProvider} onChange={set('insuranceProvider')} /></label>
             <label>Insurance policy number<input maxLength={50} value={form.insurancePolicyNumber} onChange={set('insurancePolicyNumber')} /></label>
             <label>Anything else in an emergency<textarea rows={2} maxLength={500} placeholder="e.g. hard of hearing, uses a pacemaker" value={form.notes} onChange={set('notes')} /></label>

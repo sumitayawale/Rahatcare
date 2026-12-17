@@ -30,7 +30,7 @@ public class CarePlanTests : IDisposable
         _nurse = _db.Services.Single(s => s.Name == "Nurse Home Visit (vitals & medicines)");
         _companion = _db.Services.Single(s => s.Name == "Companion Walk & Chat");
         _other = _db.Services.First(s => s.Id != _nurse.Id && s.Id != _companion.Id);
-        _familyUser = new User { FullName = "Omar", Email = "f@x.com", Phone = "+971 50 000 0004", Role = UserRole.Family, Country = Country.UAE };
+        _familyUser = new User { FullName = "Omar", Email = "f@x.com", Phone = "+971500000004", Role = UserRole.Family, Country = Country.UAE };
         _otherFamily = new User { FullName = "Other", Email = "f2@x.com", Phone = "+971 50 000 0005", Role = UserRole.Family, Country = Country.UAE };
         _caregiver = new User { FullName = "C", Email = "c@x.com", Role = UserRole.Caregiver, Skills = "Bathing,Nursing,HelpingHand", IsVerified = true };
         _db.AddRange(_familyUser, _otherFamily, _caregiver);
@@ -42,8 +42,8 @@ public class CarePlanTests : IDisposable
 
     public void Dispose() { _db.Dispose(); _conn.Dispose(); }
 
-    private static UpsertManagedElderRequest PuneMother(string? emergency = null) =>
-        new("Shabana", "9000000005", Country.India, "Flat 3B, Rose Apts", "Kothrud", "Pune", "411038", emergency, "Uses a walking stick");
+    private static UpsertManagedElderRequest PuneMother(EmergencyContactRequest? emergency = null) =>
+        new("Shabana", "9000000005", Country.India, "Flat 3B, Rose Apts", "Kothrud", "Pune", "411038", null, "Uses a walking stick", emergency);
 
     private DateTime Day(int n) => _clock.Now.UtcDateTime.AddDays(n);
 
@@ -73,11 +73,18 @@ public class CarePlanTests : IDisposable
     {
         var elder = await _family.AddElderAsync(_familyUser.Id, PuneMother());
         Assert.Equal((UserRole.Elder, _familyUser.Id, "", ""), (elder.Role, elder.ManagedByUserId, elder.Email, elder.PasswordHash));
-        Assert.Equal("Omar (+971 50 000 0004)", elder.EmergencyContact);
+        // CR-038: the family member is the default contact (structured), and they agreed (they are the one adding the parent).
+        Assert.Equal(("Omar", EmergencyRelation.Family, "+971500000004", _familyUser.Id, ConsentTexts.Version),
+            (elder.EmergencyContactName, elder.EmergencyContactRelation, elder.EmergencyContactPhone, elder.EmergencyContactConsentByUserId, elder.EmergencyContactConsentVersion));
+        Assert.NotNull(elder.EmergencyContactConsentAt);
+        Assert.Equal("Omar (family) +971 50 000 0004", EmergencyContactRules.Display(elder));
+        Assert.Equal("+919000000005", elder.Phone);
         Assert.Equal("Uses a walking stick", elder.CareNotes);
 
-        var second = await _family.AddElderAsync(_familyUser.Id, PuneMother("Brother 9000000077") with { FullName = "Father" });
-        Assert.Equal("Brother 9000000077", second.EmergencyContact); // two managed elders, both with empty email: allowed
+        var second = await _family.AddElderAsync(_familyUser.Id, PuneMother(new EmergencyContactRequest("Arun", EmergencyRelation.Son, "90000 00077"))
+            with { FullName = "Father" });
+        Assert.Equal("Arun (son) +91 90000 00077", EmergencyContactRules.Display(second)); // two managed elders, both with empty email: allowed
+        Assert.Null(second.EmergencyContactConsentAt); // not ticked: "not confirmed yet"
 
         Assert.Equal(2, (await _family.ListEldersAsync(_familyUser.Id)).Count);
         Assert.Empty(await _family.ListEldersAsync(_otherFamily.Id));
@@ -228,7 +235,7 @@ public class CarePlanTests : IDisposable
 
         // Family sees the elder's contact details like the elder would.
         var dto = b.ToDto(_familyUser.Id, UserRole.Family);
-        Assert.Equal("9000000005", dto.ElderPhone);
+        Assert.Equal("+919000000005", dto.ElderPhone);
         Assert.Equal("", b.ToDto(_otherFamily.Id, UserRole.Family).ElderPhone);
 
         Assert.Equal(403, (await Assert.ThrowsAsync<BookingException>(() => _bookings.CancelAsync(b.Id, _otherFamily.Id, UserRole.Family))).StatusCode);
@@ -259,7 +266,7 @@ public class CarePlanTests : IDisposable
     {
         var elder = await _family.AddElderAsync(_familyUser.Id, PuneMother());
         var sos = (await _family.RaiseSosAsync(_familyUser.Id, elder.Id, null)).ToDto();
-        Assert.Equal((elder.Id, "Shabana", "Omar", "+971 50 000 0004"), (sos.ElderId, sos.ElderName, sos.RaisedByName, sos.RaisedByPhone));
+        Assert.Equal((elder.Id, "Shabana", "Omar", "+971500000004"), (sos.ElderId, sos.ElderName, sos.RaisedByName, sos.RaisedByPhone));
         Assert.Contains("Kothrud, Pune 411038", sos.Address);
         Assert.Equal("India", sos.ElderCountry); // CR-024: admin shows the alert time in the elder's zone
     }
@@ -333,7 +340,7 @@ public class CarePlanTests : IDisposable
         var elder = await _family.AddElderAsync(_familyUser.Id, PuneMother());
         await _plans.RequestAsync(_familyUser.Id, elder.Id, _plan.Id);
         var pending = Assert.Single(await _plans.ListAsync(SubscriptionStatus.Pending)).ToDto();
-        Assert.Equal(("Omar", "+971 50 000 0004", "Shabana", "Pune", new MoneyDto(499m, "AED")),
+        Assert.Equal(("Omar", "+971500000004", "Shabana", "Pune", new MoneyDto(499m, "AED")),
             (pending.FamilyName, pending.FamilyPhone, pending.ElderName, pending.ElderCity, pending.Price));
         Assert.Equal("India", pending.ElderCountry); // CR-024: admin shows plan dates in the parent's zone
         Assert.Empty(await _plans.ListAsync(SubscriptionStatus.Active));

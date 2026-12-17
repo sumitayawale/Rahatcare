@@ -802,6 +802,30 @@ namespace ElderCare.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("EmergencyContactConsentAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("EmergencyContactConsentByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("EmergencyContactConsentVersion")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EmergencyContactName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EmergencyContactPhone")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EmergencyContactRelation")
+                        .HasMaxLength(12)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("FullName")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -821,6 +845,13 @@ namespace ElderCare.Api.Data.Migrations
 
                     b.Property<int?>("ManagedByUserId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("MessagesConsentAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MessagesConsentVersion")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()

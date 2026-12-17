@@ -32,33 +32,41 @@ public static class SeedData
         if (string.IsNullOrWhiteSpace(adminPassword))
             logger.LogWarning("Demo mode is on but Demo:AdminPassword is not set, so no demo admin account was created.");
         else
-            db.Users.Add(new User { FullName = "Platform Admin", Email = "admin@rahatcare.demo", Phone = "9000000001",
+            db.Users.Add(new User { FullName = "Platform Admin", Email = "admin@rahatcare.demo", Phone = "+919000000001",
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(adminPassword), Role = UserRole.Admin, Country = Country.India });
         db.Users.AddRange(
             // India (Pune)
-            new User { FullName = "Kamala Devi", Email = "elder@rahatcare.demo", Phone = "9000000002", PasswordHash = hash, Role = UserRole.Elder, Country = Country.India,
-                AddressLine = "12 MG Road", Locality = "Camp", City = "Pune", Pincode = "411001", EmergencyContact = "Ravi (son) 9000000099",
+            new User { FullName = "Kamala Devi", Email = "elder@rahatcare.demo", Phone = "+919000000002", PasswordHash = hash, Role = UserRole.Elder, Country = Country.India,
+                AddressLine = "12 MG Road", Locality = "Camp", City = "Pune", Pincode = "411001",
+                // CR-038: structured emergency contact, confirmed by the elder (made-up demo data)
+                EmergencyContactName = "Ravi", EmergencyContactRelation = EmergencyRelation.Son, EmergencyContactPhone = "+919000000099",
+                EmergencyContactConsentAt = DateTime.UtcNow, EmergencyContactConsentVersion = ConsentTexts.Version,
                 CheckInEnabled = true, CheckInEnabledAt = DateTime.UtcNow }, // CR-027
-            new User { FullName = "Anita Nurse", Email = "caregiver@rahatcare.demo", Phone = "9000000003", PasswordHash = hash, Role = UserRole.Caregiver, Country = Country.India,
+            new User { FullName = "Anita Nurse", Email = "caregiver@rahatcare.demo", Phone = "+919000000003", PasswordHash = hash, Role = UserRole.Caregiver, Country = Country.India,
                 Skills = allSkills, Bio = "Registered nurse, 8 years of elder care experience in Pune.", IsVerified = true,
                 Gender = CaregiverGender.Female }, // CR-032
             // CR-033: a physiotherapist, so the demo shows that only physio-skilled caregivers get physiotherapy jobs.
-            new User { FullName = "Rahul Deshpande", Email = "physio@rahatcare.demo", Phone = "9000000004", PasswordHash = hash, Role = UserRole.Caregiver,
+            new User { FullName = "Rahul Deshpande", Email = "physio@rahatcare.demo", Phone = "+919000000004", PasswordHash = hash, Role = UserRole.Caregiver,
                 Country = Country.India, Skills = nameof(ServiceCategory.Physiotherapy), IsVerified = true, Gender = CaregiverGender.Male,
                 Bio = "Physiotherapist (BPT), 5 years of home rehabilitation for elders in Pune." },
             // UAE (Dubai)
-            new User { FullName = "Mariam Ahmed", Email = "elder.dubai@rahatcare.demo", Phone = "+971 50 000 0002", PasswordHash = hash, Role = UserRole.Elder, Country = Country.UAE,
-                AddressLine = "Villa 14, Street 7", Locality = "Al Barsha 2", City = "Dubai", EmergencyContact = "Omar (son) +971 50 000 0099" },
-            new User { FullName = "Joseph Thomas", Email = "caregiver.dubai@rahatcare.demo", Phone = "+971 50 000 0003", PasswordHash = hash, Role = UserRole.Caregiver, Country = Country.UAE,
+            new User { FullName = "Mariam Ahmed", Email = "elder.dubai@rahatcare.demo", Phone = "+971500000002", PasswordHash = hash, Role = UserRole.Elder, Country = Country.UAE,
+                AddressLine = "Villa 14, Street 7", Locality = "Al Barsha 2", City = "Dubai",
+                EmergencyContactName = "Omar", EmergencyContactRelation = EmergencyRelation.Son, EmergencyContactPhone = "+971500000099",
+                EmergencyContactConsentAt = DateTime.UtcNow, EmergencyContactConsentVersion = ConsentTexts.Version },
+            new User { FullName = "Joseph Thomas", Email = "caregiver.dubai@rahatcare.demo", Phone = "+971500000003", PasswordHash = hash, Role = UserRole.Caregiver, Country = Country.UAE,
                 Skills = allSkills, Bio = "DHA-licensed nurse, 6 years of home care experience in Dubai.", IsVerified = true,
                 Gender = CaregiverGender.Male } // CR-032
         );
         db.SaveChanges();
+        // CR-038: the demo elders ticked the consent box themselves.
+        foreach (var e in db.Users.Where(u => u.Role == UserRole.Elder && u.EmergencyContactConsentAt != null && u.EmergencyContactConsentByUserId == null))
+            e.EmergencyContactConsentByUserId = e.Id;
         // CR-029: a sample Medical ID (made-up demo data).
         var kamala = db.Users.Single(u => u.Email == "elder@rahatcare.demo");
         db.MedicalInfos.Add(new MedicalInfo { ElderId = kamala.Id, BloodGroup = BloodGroup.BPositive, Allergies = "Penicillin",
             Conditions = "Type 2 diabetes, high blood pressure", Medicines = "Metformin 500 mg — morning and night\nAmlodipine 5 mg — morning",
-            DoctorName = "Dr. Mehta", DoctorPhone = "9000000088", InsuranceProvider = "Demo Health Insurance", InsurancePolicyNumber = "DEMO-12345",
+            DoctorName = "Dr. Mehta", DoctorPhone = "+919000000088", InsuranceProvider = "Demo Health Insurance", InsurancePolicyNumber = "DEMO-12345",
             UpdatedAt = DateTime.UtcNow });
         db.SaveChanges();
         AddDemoMedicines(db, kamala.Id, ("Metformin", "1 tablet 500 mg", "08:00,20:00", WithFood.AfterFood), ("Amlodipine", "1 tablet 5 mg", "08:00", WithFood.Any));
@@ -71,19 +79,20 @@ public static class SeedData
     /// </summary>
     private static void SeedFamily(AppDbContext db, string hash)
     {
-        var family = new User { FullName = "Omar Sheikh", Email = FamilyDemoEmail, Phone = "+971 50 000 0004", PasswordHash = hash,
+        var family = new User { FullName = "Omar Sheikh", Email = FamilyDemoEmail, Phone = "+971500000004", PasswordHash = hash,
             Role = UserRole.Family, Country = Country.UAE };
         db.Users.Add(family);
         db.SaveChanges();
-        var mother = new User { FullName = "Shabana Sheikh", Email = "", PasswordHash = "", Phone = "9000000005", Role = UserRole.Elder,
+        var mother = new User { FullName = "Shabana Sheikh", Email = "", PasswordHash = "", Phone = "+919000000005", Role = UserRole.Elder,
             Country = Country.India, ManagedByUserId = family.Id, AddressLine = "Flat 3B, Rose Apartments", Locality = "Kothrud",
-            City = "Pune", Pincode = "411038", EmergencyContact = $"{family.FullName} ({family.Phone})",
+            City = "Pune", Pincode = "411038",
             CareNotes = "Uses a walking stick. Diabetic - please check sugar before walks.", CheckInEnabled = true, CheckInEnabledAt = DateTime.UtcNow }; // CR-027
+        EmergencyContactRules.DefaultToFamily(mother, family, DateTime.UtcNow); // CR-038: the family member is the contact
         db.Users.Add(mother);
         db.SaveChanges();
         db.MedicalInfos.Add(new MedicalInfo { ElderId = mother.Id, BloodGroup = BloodGroup.OPositive, Allergies = "None known", // CR-029, demo data
             Conditions = "Diabetes, knee arthritis", Medicines = "Insulin — before breakfast and dinner", DoctorName = "Dr. Kulkarni",
-            DoctorPhone = "9000000077", UpdatedAt = DateTime.UtcNow });
+            DoctorPhone = "+919000000077", UpdatedAt = DateTime.UtcNow });
         db.SaveChanges();
         AddDemoMedicines(db, mother.Id, ("Insulin", "10 units", "08:00,20:00", WithFood.BeforeFood));
 

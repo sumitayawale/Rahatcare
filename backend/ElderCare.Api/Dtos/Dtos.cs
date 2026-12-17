@@ -7,7 +7,8 @@ namespace ElderCare.Api.Dtos;
 public record RegisterRequest(
     [Required, StringLength(100, MinimumLength = 2)] string FullName,
     [Required, EmailAddress] string Email,
-    [Required, Phone] string Phone,
+    // CR-038: checked and stored in international form by PhoneRules (by the account's country).
+    [Required, StringLength(PhoneRules.MaxInputLength)] string Phone,
     // CR-007: at least 8 characters with at least one letter and one digit.
     [Required, StringLength(100, MinimumLength = 8, ErrorMessage = "Password must be at least 8 characters"),
      RegularExpression(@"^(?=.*[A-Za-z])(?=.*\d).+$", ErrorMessage = "Password must include at least one letter and one number")]
@@ -19,10 +20,28 @@ public record RegisterRequest(
     [StringLength(AddressRules.PartMax)] string? Locality,
     [StringLength(AddressRules.PartMax)] string? City,
     [RegularExpression(AddressRules.PincodePattern, ErrorMessage = AddressRules.PincodeMessage)] string? Pincode,
-    string? EmergencyContact,
+    string? EmergencyContact, // legacy free text — no longer used (CR-038: EmergencyContactDetails)
     List<ServiceCategory>? Skills,
     string? Bio,
-    CaregiverGender? Gender = null); // CR-032: required for caregivers
+    CaregiverGender? Gender = null, // CR-032: required for caregivers
+    EmergencyContactRequest? EmergencyContactDetails = null, // CR-038: required for elders, with the consent tick
+    bool MessagesConsent = false); // CR-038: family sign-up — "I agree to receive messages about my parent's care"
+
+/// <summary>CR-038: a structured emergency contact. Phone in any accepted format; stored as E.164.</summary>
+public record EmergencyContactRequest(
+    [StringLength(100)] string? Name,
+    EmergencyRelation? Relation,
+    [StringLength(PhoneRules.MaxInputLength)] string? Phone,
+    bool Consent = false);
+
+/// <summary>CR-038: the stored contact. ConsentBy = "Elder" or "Family"; null ConsentAt = "not confirmed yet".</summary>
+public record EmergencyContactDto(string Name, string? Relation, string Phone, DateTime? ConsentAt, string? ConsentBy, string? ConsentVersion);
+
+/// <summary>CR-038: one stored number that is not in international form (admin list).</summary>
+public record PhoneToFixDto(int UserId, string Name, string Role, string Field, string Value);
+
+/// <summary>CR-038: GET/PUT emergency contact. Display = what other screens show (the old free text if nothing structured yet).</summary>
+public record EmergencyContactResponse(EmergencyContactDto? Details, string Display);
 
 public record LoginRequest([Required, EmailAddress] string Email, [Required] string Password);
 
@@ -30,7 +49,9 @@ public record UserDto(int Id, string FullName, string Email, string Phone, strin
     string AddressLine, string Locality, string City, string Pincode, string Address,
     string EmergencyContact, List<string> Skills, string Bio, bool IsVerified,
     string? Gender = null, // CR-032: caregivers only (their own profile, and admins)
-    bool PrefersWomenCaregivers = false); // CR-032: elders
+    bool PrefersWomenCaregivers = false, // CR-032: elders
+    EmergencyContactDto? EmergencyContactDetails = null, // CR-038: elders (EmergencyContact stays as a display string)
+    bool PhoneNeedsFixing = false); // CR-038: the stored phone is not in international form (old data)
 
 /// <summary>CR-018: every amount carries its currency.</summary>
 public record MoneyDto(decimal Amount, string Currency);
@@ -89,7 +110,8 @@ public record SosRequest([StringLength(300)] string? Message);
 public record SosDto(int Id, int ElderId, string ElderName, string ElderPhone, string Address, string EmergencyContact,
     string Message, bool Resolved, DateTime CreatedAt, string? RaisedByName, string? RaisedByPhone,
     string ElderCountry, // CR-024: the elder's country, for showing the time in their zone
-    MedicalIdDto? MedicalId = null); // CR-029: admin SOS list only
+    MedicalIdDto? MedicalId = null, // CR-029: admin SOS list only
+    EmergencyContactDto? EmergencyContactDetails = null); // CR-038: for the admin's "Call emergency contact" button
 
 /// <summary>CR-004: verify/revoke result. InProgressBookings need manual follow-up by operations.</summary>
 public record CaregiverVerificationDto(UserDto User, int ReturnedToOpenBookings, int InProgressBookings);
@@ -105,24 +127,29 @@ public record CaregiverEarningsDto(int SharePercent, List<MoneyDto> Earned);
 
 /// <summary>CR-020: public, non-sensitive settings the frontend needs.</summary>
 /// <summary>CR-020 demo flag; CR-028 support contact settings (WhatsApp numbers per country, E.164 digits).</summary>
-public record AppConfigDto(bool DemoMode, string CallbackPromise, Dictionary<string, string> WhatsApp);
+public record AppConfigDto(bool DemoMode, string CallbackPromise, Dictionary<string, string> WhatsApp, ConsentTextsDto? Consent = null);
+
+/// <summary>CR-038: the consent sentences the forms show, with their version id.</summary>
+public record ConsentTextsDto(string Version, string EmergencyContact, string FamilyMessages);
 
 // ---------- CR-019: family accounts, managed elders, care plans ----------
 
 /// <summary>An elder managed by a family member (no login). CareNotes are sensitive: family and admin only.</summary>
 public record ManagedElderDto(int Id, string FullName, string Phone, string Country, string Currency,
-    string AddressLine, string Locality, string City, string Pincode, string Address, string EmergencyContact, string CareNotes);
+    string AddressLine, string Locality, string City, string Pincode, string Address, string EmergencyContact, string CareNotes,
+    EmergencyContactDto? EmergencyContactDetails = null); // CR-038
 
 public record UpsertManagedElderRequest(
     [Required, StringLength(100, MinimumLength = 2)] string FullName,
-    [Required, Phone] string Phone,
+    [Required, StringLength(PhoneRules.MaxInputLength)] string Phone, // CR-038: by the parent's country
     [Required] Country? Country,
     [Required, StringLength(AddressRules.LineMax)] string AddressLine,
     [Required, StringLength(AddressRules.PartMax)] string Locality,
     [Required, StringLength(AddressRules.PartMax)] string City,
     [RegularExpression(AddressRules.PincodePattern, ErrorMessage = AddressRules.PincodeMessage)] string? Pincode,
-    [StringLength(200)] string? EmergencyContact,
-    [StringLength(500)] string? CareNotes);
+    [StringLength(200)] string? EmergencyContact, // legacy free text — no longer used (CR-038)
+    [StringLength(500)] string? CareNotes,
+    EmergencyContactRequest? EmergencyContactDetails = null); // CR-038: optional; empty = the family member
 
 public record CarePlanItemDto(int ServiceId, string ServiceName, int VisitsPerMonth);
 
@@ -160,7 +187,8 @@ public record CheckInSettingsRequest(
 
 /// <summary>Admin list: an elder who missed today's check-in (contact details to phone them).</summary>
 public record MissedCheckInDto(int ElderId, string ElderName, string ElderPhone, string Address, string EmergencyContact,
-    string Country, string LocalDate, string Deadline, DateTime DeadlineUtc, string? FamilyName, string? FamilyPhone);
+    string Country, string LocalDate, string Deadline, DateTime DeadlineUtc, string? FamilyName, string? FamilyPhone,
+    EmergencyContactDto? EmergencyContactDetails = null); // CR-038
 
 // ---------- CR-028: "Please call me" ----------
 
@@ -184,7 +212,7 @@ public record UpsertMedicalIdRequest(
     [StringLength(MedicalLimits.Text)] string? Conditions,
     [StringLength(MedicalLimits.Medicines)] string? Medicines,
     [StringLength(MedicalLimits.Name)] string? DoctorName,
-    [StringLength(MedicalLimits.Phone), Phone] string? DoctorPhone,
+    [StringLength(PhoneRules.MaxInputLength)] string? DoctorPhone, // CR-038: stored in international form (landlines allowed)
     [StringLength(MedicalLimits.Name)] string? InsuranceProvider,
     [StringLength(MedicalLimits.Policy)] string? InsurancePolicyNumber,
     [StringLength(MedicalLimits.Text)] string? Notes);

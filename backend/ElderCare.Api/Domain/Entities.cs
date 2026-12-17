@@ -8,6 +8,9 @@ public enum ServiceCategory { Bathing, Nursing, HelpingHand, Physiotherapy } // 
 /// <summary>CR-032: a caregiver's gender, asked at sign-up; used only to match "women caregivers only" visits.</summary>
 public enum CaregiverGender { PreferNotToSay, Female, Male }
 
+/// <summary>CR-038: who the emergency contact is to the elder. Family = the managing family member (filled in for them).</summary>
+public enum EmergencyRelation { Son, Daughter, Spouse, Sibling, Friend, Neighbour, Other, Family }
+
 /// <summary>CR-018: launch markets.</summary>
 public enum Country { India, UAE }
 
@@ -27,7 +30,22 @@ public class User
     public string Locality { get; set; } = "";
     public string City { get; set; } = "";
     public string Pincode { get; set; } = "";
+    /// <summary>Legacy free text (before CR-038). Kept; the API shows it only when no structured contact exists.</summary>
     public string EmergencyContact { get; set; } = "";
+    // CR-038: structured emergency contact (elders), with the contact's consent to be messaged about the elder's care.
+    public string EmergencyContactName { get; set; } = "";
+    public EmergencyRelation? EmergencyContactRelation { get; set; }
+    /// <summary>E.164, e.g. "+919000000099" (see PhoneRules).</summary>
+    public string EmergencyContactPhone { get; set; } = "";
+    /// <summary>When the consent box was ticked for exactly this contact (cleared when the contact changes).</summary>
+    public DateTime? EmergencyContactConsentAt { get; set; }
+    /// <summary>Who ticked it: the elder themselves, or the managing family member.</summary>
+    public int? EmergencyContactConsentByUserId { get; set; }
+    /// <summary>Which consent sentence was shown (e.g. "v1-2026-12"), so a reviewed v2 can be rolled out later.</summary>
+    public string? EmergencyContactConsentVersion { get; set; }
+    /// <summary>CR-038: the account holder's own agreement to receive messages about care (family sign-up).</summary>
+    public DateTime? MessagesConsentAt { get; set; }
+    public string? MessagesConsentVersion { get; set; }
     // Caregiver-only fields
     public string Skills { get; set; } = "";          // comma separated ServiceCategory names
     public string Bio { get; set; } = "";

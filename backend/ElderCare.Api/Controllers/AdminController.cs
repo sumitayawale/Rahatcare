@@ -51,6 +51,25 @@ public class AdminController(AppDbContext db, BookingService bookings, CarePlanS
             .Select(u => u.ToDto());
 
     /// <summary>
+    /// CR-038: numbers the data step could not put into international form (old data), so the team can ask for a
+    /// correct one. Doctors' numbers and old free-text emergency contacts that could not be read are listed too.
+    /// </summary>
+    [HttpGet("phones-to-fix")]
+    public async Task<IEnumerable<PhoneToFixDto>> PhonesToFix()
+    {
+        var users = await db.Users.AsNoTracking().ToListAsync();
+        var doctors = await db.MedicalInfos.AsNoTracking().Where(m => m.DoctorPhone != "").Select(m => new { m.ElderId, m.DoctorPhone }).ToListAsync();
+        var byId = users.ToDictionary(u => u.Id);
+        return users.Where(u => u.Phone.Length > 0 && !PhoneRules.IsE164(u.Phone))
+                .Select(u => new PhoneToFixDto(u.Id, u.FullName, u.Role.ToString(), "Phone", u.Phone))
+            .Concat(users.Where(u => u.Role == UserRole.Elder && !EmergencyContactRules.HasStructured(u) && u.EmergencyContact.Trim() != "")
+                .Select(u => new PhoneToFixDto(u.Id, u.FullName, u.Role.ToString(), "Emergency contact", u.EmergencyContact)))
+            .Concat(doctors.Where(d => !PhoneRules.IsE164(d.DoctorPhone) && byId.ContainsKey(d.ElderId))
+                .Select(d => new PhoneToFixDto(d.ElderId, byId[d.ElderId].FullName, nameof(UserRole.Elder), "Doctor's phone", d.DoctorPhone)))
+            .OrderBy(x => x.Name).ToList();
+    }
+
+    /// <summary>
     /// Verify (verified=true) or revoke (verified=false) a caregiver. CR-004: revoking returns their Accepted
     /// bookings to the open pool; InProgress visits are reported so operations can follow up.
     /// </summary>

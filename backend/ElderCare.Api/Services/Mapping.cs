@@ -8,8 +8,9 @@ public static class Mapping
     public static UserDto ToDto(this User u) => new(u.Id, u.FullName, u.Email, u.Phone, u.Role.ToString(),
         u.Country.ToString(), Money.CurrencyFor(u.Country),
         u.AddressLine, u.Locality, u.City, u.Pincode, AddressRules.Format(u.AddressLine, u.Locality, u.City, u.Pincode),
-        u.EmergencyContact, u.SkillList.Select(s => s.ToString()).ToList(), u.Bio, u.IsVerified,
-        u.Role == UserRole.Caregiver ? u.Gender.ToString() : null, u.PrefersWomenCaregivers);
+        EmergencyContactRules.Display(u), u.SkillList.Select(s => s.ToString()).ToList(), u.Bio, u.IsVerified,
+        u.Role == UserRole.Caregiver ? u.Gender.ToString() : null, u.PrefersWomenCaregivers,
+        u.Role == UserRole.Elder ? EmergencyContactRules.ToDto(u) : null, !PhoneRules.IsE164(u.Phone));
 
     public static ServiceDto ToDto(this ServiceOffering s) =>
         new(s.Id, s.Category.ToString(), s.Name, s.Description, s.DurationMinutes,
@@ -61,14 +62,16 @@ public static class Mapping
 
     public static SosDto ToDto(this SosAlert a) => new(a.Id, a.ElderId, a.Elder?.FullName ?? "", a.Elder?.Phone ?? "",
         a.Elder is null ? "" : AddressRules.Format(a.Elder.AddressLine, a.Elder.Locality, a.Elder.City, a.Elder.Pincode),
-        a.Elder?.EmergencyContact ?? "", a.Message, a.Resolved, a.CreatedAt, a.RaisedBy?.FullName, a.RaisedBy?.Phone,
-        a.Elder?.Country.ToString() ?? ""); // CR-024: so the admin sees the alert time in the elder's zone
+        a.Elder is null ? "" : EmergencyContactRules.Display(a.Elder), a.Message, a.Resolved, a.CreatedAt, a.RaisedBy?.FullName, a.RaisedBy?.Phone,
+        a.Elder?.Country.ToString() ?? "", // CR-024: so the admin sees the alert time in the elder's zone
+        EmergencyContactDetails: a.Elder is null ? null : EmergencyContactRules.ToDto(a.Elder)); // CR-038
 
     // ---------- CR-019 ----------
 
     public static ManagedElderDto ToManagedDto(this User u) => new(u.Id, u.FullName, u.Phone, u.Country.ToString(),
         Money.CurrencyFor(u.Country), u.AddressLine, u.Locality, u.City, u.Pincode,
-        AddressRules.Format(u.AddressLine, u.Locality, u.City, u.Pincode), u.EmergencyContact, u.CareNotes);
+        AddressRules.Format(u.AddressLine, u.Locality, u.City, u.Pincode), EmergencyContactRules.Display(u), u.CareNotes,
+        EmergencyContactRules.ToDto(u));
 
     public static CarePlanDto ToDto(this CarePlan p) => new(p.Id, p.Name, p.Description, p.ElderCountry.ToString(),
         new MoneyDto(p.Price, p.Currency),

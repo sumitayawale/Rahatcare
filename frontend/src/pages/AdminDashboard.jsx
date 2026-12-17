@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, CALLBACK_REASONS, CATEGORY_LABEL, GENDERS, dayLabel, formatDate, timeOnly, money, paidUntil, parseUtc, phoneIn, priceText } from '../api'
+import { formatPhone } from '../phone'
+import { RELATION_WORD } from '../components/EmergencyContactFields'
 import Alert from '../components/Alert'
 import StatusBadge from '../components/StatusBadge'
 import MedicalIdView from '../components/MedicalIdView'
@@ -18,7 +20,20 @@ const lower = s => (s ?? '').toLowerCase()
 /** A call button for a phone number (nothing if there is none). */
 function CallButton({ phone, label, tone = '' }) {
   if (!phone) return null
-  return <a className={`btn btn-lg ${tone}`} href={`tel:${phone}`}><Icon name="phone" />{label}<span className="sr-only">, {phone}</span></a>
+  return <a className={`btn btn-lg ${tone}`} href={`tel:${phone}`}><Icon name="phone" />{label}<span className="sr-only">, {formatPhone(phone)}</span></a>
+}
+
+/**
+ * CR-038: "Call emergency contact (Ravi, son)" from the structured contact; for old free-text contacts, the number
+ * found in the text (as before). Not shown again when the contact is the family member who already has a Call button.
+ */
+function EmergencyCallButton({ details, legacy, familyShown }) {
+  if (details?.phone) {
+    if (familyShown && details.relation === 'Family') return null
+    return <CallButton phone={details.phone} tone="btn-ghost"
+      label={`Call emergency contact (${details.name}${RELATION_WORD[details.relation] ? `, ${RELATION_WORD[details.relation]}` : ''})`} />
+  }
+  return <CallButton phone={phoneIn(legacy)} label="Call emergency contact" tone="btn-ghost" />
 }
 
 /** Same card shape for every alert: icon, title, meta line, body, actions. */
@@ -56,6 +71,7 @@ export default function AdminDashboard() {
   const [missed, setMissed] = useState([])       // CR-027
   const [callbacks, setCallbacks] = useState([]) // CR-028
   const [missedDoses, setMissedDoses] = useState([]) // CR-030
+  const [phonesToFix, setPhonesToFix] = useState([]) // CR-038
   const [subFilter, setSubFilter] = useState('Pending') // CR-019: plan requests waiting for payment come first
   const [cgQuery, setCgQuery] = useState(''), [cgFilter, setCgFilter] = useState(''), [cgSkill, setCgSkill] = useState('')
   const [bkQuery, setBkQuery] = useState(''), [bkStatus, setBkStatus] = useState(''), [bkCountry, setBkCountry] = useState('')
@@ -69,8 +85,8 @@ export default function AdminDashboard() {
       const status = subFilter === 'PaymentDue' ? 'Active' : subFilter // payment due = active plans whose paid period ended
       const [s, a, c, b, p] = await Promise.all([api('/admin/stats'), api('/sos'), api('/admin/users?role=Caregiver'), api('/bookings/mine'),
         api(`/admin/subscriptions${status ? `?status=${status}` : ''}`)])
-      const [m, cb, md] = await Promise.all([api('/admin/checkins/missed'), api('/admin/callbacks'), api('/admin/medicines/missed')])
-      setStats(s); setSos(a); setCaregivers(c); setBookings(b); setSubs(p); setMissed(m); setCallbacks(cb); setMissedDoses(md)
+      const [m, cb, md, pf] = await Promise.all([api('/admin/checkins/missed'), api('/admin/callbacks'), api('/admin/medicines/missed'), api('/admin/phones-to-fix')])
+      setStats(s); setSos(a); setCaregivers(c); setBookings(b); setSubs(p); setMissed(m); setCallbacks(cb); setMissedDoses(md); setPhonesToFix(pf)
       setUpdatedAt(new Date()); setNow(Date.now())
     } catch (e) { setError(e.message) }
   }, [subFilter])
@@ -172,7 +188,6 @@ export default function AdminDashboard() {
           <SectionTitle icon="sos" tone="sos" title="SOS alerts" count={sos.length} />
           <div className="list">
             {sos.map(a => {
-              const ec = phoneIn(a.emergencyContact)
               return (
                 <AlertCard key={a.id} tone="danger" icon="sos" title={a.elderName}
                   meta={<><b className="elapsed">{elapsed(a.createdAt, now)}</b> · {formatDate(a.createdAt, a.elderCountry)}{a.raisedByName && <> · raised by family: <b>{a.raisedByName}</b></>}</>}
@@ -183,7 +198,7 @@ export default function AdminDashboard() {
                   <div className="call-row">
                     <CallButton phone={a.elderPhone} label={`Call ${a.elderName}`} tone="btn-sos" />
                     <CallButton phone={a.raisedByPhone} label={`Call ${a.raisedByName} (family)`} />
-                    <CallButton phone={ec} label="Call emergency contact" tone="btn-ghost" />
+                    <EmergencyCallButton details={a.emergencyContactDetails} legacy={a.emergencyContact} familyShown={!!a.raisedByPhone} />
                   </div>
                   <p className="job-line"><Icon name="location" size={22} /><span>{a.address || 'No address'}</span></p>
                   <p className="job-line"><Icon name="family" size={22} /><span>Emergency contact: {a.emergencyContact || '—'}</span></p>
@@ -207,6 +222,7 @@ export default function AdminDashboard() {
                 <div className="call-row">
                   <CallButton phone={m.elderPhone} label={`Call ${m.elderName}`} />
                   <CallButton phone={m.familyPhone} label={`Call ${m.familyName} (family)`} tone="btn-ghost" />
+                  <EmergencyCallButton details={m.emergencyContactDetails} legacy={m.emergencyContact} familyShown={!!m.familyPhone} />
                 </div>
                 <p className="job-line"><Icon name="family" size={22} /><span>Emergency contact: {m.emergencyContact || '—'}</span></p>
                 <ul className="day-list">
@@ -321,8 +337,9 @@ export default function AdminDashboard() {
             <article key={c.id} className="card cg-card" aria-labelledby={`cg-${c.id}`}>
               <div className="alert-card-head">
                 <Avatar name={c.fullName} tone="teal" />
-                <div style={{ flex: 1, minWidth: 0 }}><h3 id={`cg-${c.id}`}>{c.fullName}</h3><p className="muted small" style={{ margin: 0, overflowWrap: 'anywhere' }}>{c.email} · {c.phone}</p></div>
+                <div style={{ flex: 1, minWidth: 0 }}><h3 id={`cg-${c.id}`}>{c.fullName}</h3><p className="muted small" style={{ margin: 0, overflowWrap: 'anywhere' }}>{c.email} · {formatPhone(c.phone)}</p></div>
                 {c.isVerified ? <Chip tone="ok" icon="badge">Verified</Chip> : <Chip tone="warn" icon="clock">Not verified</Chip>}
+                {c.phoneNeedsFixing && <Chip tone="danger" icon="phone">Phone number to fix</Chip>}
               </div>
               <div className="chips">{c.skills.map(s => <Chip key={s} tone="primary">{CATEGORY_LABEL[s] ?? s}</Chip>)}</div>
               {c.bio && <p className="muted" style={{ margin: 0 }}>{c.bio}</p>}
@@ -406,6 +423,15 @@ export default function AdminDashboard() {
             <OverviewCard icon="shield" title="Care plans" rows={[['Active', stats.activePlans], ['Waiting for payment', stats.pendingPlans, stats.pendingPlans > 0],
               ['Payment due', stats.paymentDuePlans, stats.paymentDuePlans > 0], ['Plan revenue / month', money(stats.planRevenuePerMonth)]]} />
             <OverviewCard icon="sos" tone="sos" title="Safety" rows={[['Active SOS', stats.activeSos, stats.activeSos > 0]]} />
+            {/* CR-038: numbers the upgrade could not put into international form — ask the person for a correct one */}
+            <section className="card" aria-label="Phone numbers to fix">
+              <div className="card-head"><IconTile name="phone" tone={phonesToFix.length ? 'sos' : 'ok'} /><h3>Phone numbers to fix</h3></div>
+              {phonesToFix.length === 0 ? <p className="muted" style={{ margin: 0 }}>All numbers are in international form ✓</p> : (
+                <ul className="fix-list">
+                  {phonesToFix.map(x => <li key={`${x.userId}-${x.field}`}><b>{x.name}</b> <span className="muted">({x.role.toLowerCase()}) · {x.field}:</span> {x.value}</li>)}
+                </ul>
+              )}
+            </section>
           </div>
         )}
       </section>}

@@ -55,19 +55,36 @@ public class FamilyService(AppDbContext db, TimeProvider clock)
         return await GetElderAsync(familyUserId, elderId);
     }
 
-    private static void Apply(User elder, UpsertManagedElderRequest req, User family)
+    private void Apply(User elder, UpsertManagedElderRequest req, User family)
     {
         var country = req.Country ?? throw new BookingException("Please choose India or UAE");
         if (!Enum.IsDefined(country)) throw new BookingException("Please choose India or UAE");
         var address = AddressRules.Normalize(country, req.AddressLine, req.Locality, req.City, req.Pincode);
         elder.FullName = req.FullName.Trim();
-        elder.Phone = req.Phone.Trim();
+        elder.Phone = PhoneRules.TryNormalize(req.Phone, country, out var phone)
+            ? phone : throw new BookingException("Their phone: " + PhoneRules.MessageFor(country)); // CR-038
         elder.Country = country;
         (elder.AddressLine, elder.Locality, elder.City, elder.Pincode) = (address.AddressLine, address.Locality, address.City, address.Pincode);
-        // The family member is the default emergency contact.
-        elder.EmergencyContact = string.IsNullOrWhiteSpace(req.EmergencyContact)
-            ? $"{family.FullName} ({family.Phone})" : req.EmergencyContact.Trim();
+        // CR-038: optional structured contact; empty = the family member themselves (the default, as before).
+        SetEmergencyContact(elder, req.EmergencyContactDetails, family);
         elder.CareNotes = req.CareNotes?.Trim() ?? "";
+    }
+
+    private void SetEmergencyContact(User elder, EmergencyContactRequest? contact, User family)
+    {
+        if (EmergencyContactRules.IsEmpty(contact)) EmergencyContactRules.DefaultToFamily(elder, family, Now);
+        else EmergencyContactRules.Apply(elder, contact, family.Id, Now);
+    }
+
+    /// <summary>CR-038: the parent's emergency contact (family member who manages them only).</summary>
+    public async Task<User> SetEmergencyContactAsync(int familyUserId, int elderId, EmergencyContactRequest req)
+    {
+        var family = await FamilyAsync(familyUserId);
+        var elder = await db.Users.FirstOrDefaultAsync(u => u.Id == elderId && u.Role == UserRole.Elder && u.ManagedByUserId == familyUserId)
+                    ?? throw new BookingException("Elder not found", 404);
+        SetEmergencyContact(elder, req, family);
+        await db.SaveChangesAsync();
+        return elder;
     }
 
     /// <summary>SOS on behalf of a managed elder (they can't log in to press the button themselves).</summary>

@@ -133,6 +133,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<ArrivalPhoto>().HasIndex(x => x.CreatedAt);
         // CR-032
         b.Entity<User>().Property(u => u.Gender).HasConversion<string>().HasMaxLength(16);
+        // CR-038: structured emergency contact; the consent is kept with the contact it was given for.
+        b.Entity<User>().Property(u => u.EmergencyContactName).HasMaxLength(100);
+        b.Entity<User>().Property(u => u.EmergencyContactRelation).HasConversion<string>().HasMaxLength(12);
+        b.Entity<User>().Property(u => u.EmergencyContactPhone).HasMaxLength(16);
+        b.Entity<User>().Property(u => u.EmergencyContactConsentVersion).HasMaxLength(20);
+        b.Entity<User>().Property(u => u.MessagesConsentVersion).HasMaxLength(20);
         b.Entity<Booking>().HasOne(x => x.PreferredCaregiver).WithMany().HasForeignKey(x => x.PreferredCaregiverId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<FavouriteCaregiver>().HasIndex(x => new { x.ElderId, x.CaregiverId }).IsUnique();
         b.Entity<FavouriteCaregiver>().HasOne<User>().WithMany().HasForeignKey(x => x.ElderId).OnDelete(DeleteBehavior.Cascade);

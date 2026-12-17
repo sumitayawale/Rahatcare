@@ -12,7 +12,8 @@ namespace ElderCare.Api.Controllers;
 /// Every user id comes from the JWT.
 /// </summary>
 [Authorize, Route("api")]
-public class SafetyController(CheckInService checkIns, CallbackService callbacks, MedicalIdService medical, BookingService bookings)
+public class SafetyController(CheckInService checkIns, CallbackService callbacks, MedicalIdService medical, BookingService bookings,
+    EmergencyContactService contacts)
     : ApiControllerBase
 {
     // ---------- CR-027 ----------
@@ -37,6 +38,14 @@ public class SafetyController(CheckInService checkIns, CallbackService callbacks
 
     [Authorize(Roles = "Elder,Family"), HttpGet("callbacks/mine")]
     public async Task<IActionResult> MyCallback() => Ok(await callbacks.OpenForAsync(CurrentUserId));
+
+    // ---------- CR-038: the elder's own emergency contact (never cached) ----------
+
+    [Authorize(Roles = "Elder"), HttpGet("emergency-contact"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> MyEmergencyContact() => Run(() => contacts.GetAsync(CurrentUserId));
+
+    [Authorize(Roles = "Elder"), HttpPut("emergency-contact"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> UpdateMyEmergencyContact(EmergencyContactRequest req) => Run(() => contacts.SetForSelfAsync(CurrentUserId, req));
 
     // ---------- CR-029 (responses are never cached) ----------
 

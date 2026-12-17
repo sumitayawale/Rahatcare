@@ -134,7 +134,7 @@ public class FamilyApiTests : IClassFixture<FamilyApiFactory>
         var b = Parse(await res.Content.ReadAsStringAsync());
         Assert.Equal("INR", b.GetProperty("price").GetProperty("currency").GetString());
         Assert.False(b.GetProperty("coveredByPlan").GetBoolean());
-        Assert.Equal("9000000005", b.GetProperty("elderPhone").GetString()); // the family sees what the elder would
+        Assert.Equal("+919000000005", b.GetProperty("elderPhone").GetString()); // the family sees what the elder would
 
         // CR-002 unchanged: a verified caregiver in India sees only the reduced open-job view.
         var (cg, cgId) = await Register("Caregiver");
@@ -173,7 +173,7 @@ public class FamilyApiTests : IClassFixture<FamilyApiFactory>
         var admin = await Admin();
         var pending = Parse(await admin.GetStringAsync("/api/admin/subscriptions?status=Pending")).EnumerateArray()
             .Single(s => s.GetProperty("id").GetInt32() == subId);
-        Assert.Equal("+971 50 000 0004", pending.GetProperty("familyPhone").GetString());
+        Assert.Equal("+971500000004", pending.GetProperty("familyPhone").GetString()); // CR-038: stored in international form
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/admin/subscriptions/{subId}/activate", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/admin/subscriptions/{subId}/activate", null)).StatusCode);
 
@@ -214,7 +214,7 @@ public class FamilyApiTests : IClassFixture<FamilyApiFactory>
 
         var admin = await Admin();
         var sos = Parse(await admin.GetStringAsync("/api/sos")).EnumerateArray().Single(s => s.GetProperty("id").GetInt32() == sosId);
-        Assert.Equal(("Shabana Sheikh", "Omar Family", "+971 50 000 0004"), (sos.GetProperty("elderName").GetString(),
+        Assert.Equal(("Shabana Sheikh", "Omar Family", "+971500000004"), (sos.GetProperty("elderName").GetString(),
             sos.GetProperty("raisedByName").GetString(), sos.GetProperty("raisedByPhone").GetString()));
         Assert.Contains("Kothrud, Pune 411038", sos.GetProperty("address").GetString());
     }

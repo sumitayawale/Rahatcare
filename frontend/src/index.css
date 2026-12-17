@@ -289,7 +289,7 @@ textarea { min-height: 112px; }
 input:hover, textarea:hover, select:hover { border-color: var(--ink-soft); }
 input:focus, textarea:focus, select:focus { border-color: var(--primary); }
 input[type="checkbox"], input[type="radio"] { width: 28px; height: 28px; min-height: 0; accent-color: var(--primary); flex: none; margin: 0; }
-fieldset { border: 2px solid var(--line); border-radius: var(--radius); padding: var(--sp-3) var(--sp-4) var(--sp-4); margin: 0; }
+fieldset { min-width: 0; border: 2px solid var(--line); border-radius: var(--radius); padding: var(--sp-3) var(--sp-4) var(--sp-4); margin: 0; }
 legend { font-weight: 800; padding: 0 var(--sp-2); }
 .form fieldset { display: grid; gap: var(--sp-3); }
 .form label.check, label.check { display: flex; gap: var(--sp-3); align-items: center; font-weight: 600; min-height: var(--tap); padding: var(--sp-1) 0; cursor: pointer; }
@@ -581,7 +581,7 @@ details.medical summary { cursor: pointer; font-weight: 800; min-height: var(--t
 .pick { font: inherit; font-weight: 700; min-height: var(--tap-lg); min-width: 0; padding: .45rem .5rem; overflow-wrap: anywhere; border-radius: var(--radius-sm); border: 2px solid var(--line-strong);
   background: var(--surface); color: var(--ink); cursor: pointer; }
 .pick:hover { border-color: var(--primary); background: var(--primary-soft); }
-.pick[aria-pressed="true"] { background: var(--grad-primary); border-color: var(--primary); color: #fff; box-shadow: 0 0 0 3px var(--gold-soft), 0 0 0 4px var(--gold); }
+.pick[aria-pressed="true"], .pick[aria-checked="true"] { background: var(--grad-primary); border-color: var(--primary); color: #fff; box-shadow: 0 0 0 3px var(--gold-soft), 0 0 0 4px var(--gold); }
 .pick[aria-disabled="true"] { opacity: .5; cursor: not-allowed; text-decoration: line-through; background: var(--surface-2); }
 .time-group { display: grid; gap: var(--sp-1); }
 .time-group-label { font-size: var(--fs-sm); font-weight: 800; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .05em; }
@@ -712,3 +712,32 @@ label.btn:focus-within { outline: 3px solid var(--focus); outline-offset: 3px; b
 .visit-head .badge { max-width: 100%; }
 .next-step > * { min-width: 0; }
 .next-step .btn { overflow-wrap: anywhere; }
+
+/* =====================================================================================================================
+   CR-038 — phone fields and emergency contacts
+   ===================================================================================================================== */
+.phone-field { display: grid; gap: var(--sp-1); }
+.phone-field > label { font-weight: 700; }
+.phone-input { display: flex; align-items: stretch; border: 2px solid var(--line-strong); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.phone-input:focus-within { border-color: var(--primary); outline: 3px solid var(--focus); outline-offset: 3px; box-shadow: 0 0 0 6px var(--focus-halo); }
+.phone-input input { border: 0; border-radius: 0; font-size: var(--fs-xl); letter-spacing: .04em; font-variant-numeric: tabular-nums; min-width: 0; flex: 1; }
+.phone-input input:focus, .phone-input input:focus-visible { outline: none; box-shadow: none; }
+.phone-prefix { display: grid; place-items: center; padding: 0 var(--sp-3); background: var(--gold-soft); color: var(--bronze); font-weight: 800;
+  font-size: var(--fs-lg); border-right: 1px solid var(--gold-line); font-variant-numeric: tabular-nums; }
+.phone-status { min-height: 0; }
+.phone-ok, .phone-bad { display: flex; gap: var(--sp-2); align-items: flex-start; font-weight: 700; }
+.phone-ok { color: var(--ok); }
+.phone-bad { color: var(--danger-strong); }
+.phone-ok svg, .phone-bad svg { flex: none; margin-top: 2px; }
+.phone-switch { justify-self: start; padding-inline: var(--sp-2); }
+.contact-fields { display: grid; gap: var(--sp-3); }
+.contact-fields > .field > .field-label { font-weight: 700; }
+.relation-grid { display: grid; gap: var(--sp-2); grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr)); }
+.relation-grid .pick { min-height: var(--tap-lg); }
+.toggle.consent { align-items: flex-start; font-weight: 600; padding: var(--sp-3); border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); }
+.toggle.consent input { margin-top: 2px; }
+.consent-state { display: inline-flex; gap: var(--sp-2); align-items: center; font-weight: 700; }
+.contact-summary { display: grid; gap: var(--sp-2); }
+.contact-summary .big { font-size: var(--fs-lg); font-weight: 700; margin: 0; overflow-wrap: anywhere; }
+.fix-list { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--sp-2); }
+.fix-list li { padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }

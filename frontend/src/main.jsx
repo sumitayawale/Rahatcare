@@ -6,6 +6,7 @@ import { PrefsProvider } from './prefs'
 import { ConfirmProvider } from './components/Dialog'
 import App from './App'
 import './index.css'
+import './pages/public/public.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

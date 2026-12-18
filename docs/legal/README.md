@@ -12,9 +12,5 @@ Prepared by the Project Manager agent for Sumit's lawyer. **Nothing here is revi
 Placeholders in `[SQUARE BRACKETS]` need Sumit's input (company legal name, address, grievance officer, contact details, service hours).
 Consent sentences already in the app are in `backend/ElderCare.Api/Services/ConsentTexts.cs` (version `v1-2026-12`); a reviewed v2 replaces them and the version id is stored with every consent record.
 
-## Statements the Reviewer must check against the code before publishing
-- What a caregiver can see about an elder (privacy policy "Who sees it": address, care needed, any health notes?).
-- Arrival photo visibility (family, admin, elder, not caregiver) and 30-day deletion.
-- Cookies: login cookies only, no analytics.
-- Caregiver share 75%; emergency numbers; SOS hours (CR-047).
-- Hosting region (CR-042 / CR-043).
+## Verification (18 Dec 2026)
+The brief and drafts were checked against the code by the reviewer. Corrected: no elder age/gender is stored; caregivers see the full Medical ID, address, phone and notes after accepting; arrival GPS and insurance data are stored; no delete/export exists; no messages are sent yet; Azure hosts the data. Still open: backup retention (CR-045), hosting region (CR-042/043), SOS hours (CR-047), policy gaps listed in `LAWYER_BRIEF.md` ("Known gaps today").

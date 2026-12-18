@@ -24,7 +24,7 @@ public class MultiTabRefreshTests : IDisposable
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
-    private readonly SqliteConnection _conn = new("Data Source=:memory:");
+    private readonly TestConnection _conn = TestDb.InMemory(); // CR-043: SQLite in memory, or a fresh PostgreSQL database
     private readonly AppDbContext _db;
     private readonly FakeClock _clock = new(new DateTimeOffset(2026, 12, 11, 6, 0, 0, TimeSpan.Zero));
     private readonly AuthSessionService _sessions;
@@ -33,7 +33,7 @@ public class MultiTabRefreshTests : IDisposable
     public MultiTabRefreshTests()
     {
         _conn.Open();
-        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_conn).Options);
+        _db = _conn.NewContext();
         _db.Database.Migrate();
         _user = new User { FullName = "C", Email = "c@x.com", Role = UserRole.Caregiver, Skills = "Bathing", IsVerified = true };
         _db.Add(_user);

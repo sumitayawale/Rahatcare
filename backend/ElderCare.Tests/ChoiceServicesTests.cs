@@ -10,7 +10,7 @@ namespace ElderCare.Tests;
 /// <summary>CR-032 (women-only, "ask first" hold, favourites) and CR-033 (physiotherapy skill) matching rules.</summary>
 public class ChoiceServicesTests : IDisposable
 {
-    private readonly SqliteConnection _conn = new("Data Source=:memory:");
+    private readonly TestConnection _conn = TestDb.InMemory(); // CR-043: SQLite in memory, or a fresh PostgreSQL database
     private readonly AppDbContext _db;
     private static readonly DateTimeOffset Start = new(2026, 12, 10, 4, 0, 0, TimeSpan.Zero); // 09:30 IST
     private readonly FakeClock _clock = new(Start);
@@ -22,7 +22,7 @@ public class ChoiceServicesTests : IDisposable
     public ChoiceServicesTests()
     {
         _conn.Open();
-        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_conn).Options);
+        _db = _conn.NewContext();
         _db.Database.Migrate();
         _bath = new ServiceOffering { Category = ServiceCategory.Bathing, Name = "Bath", Description = "d", DurationMinutes = 60, PriceInr = 500, PriceAed = 129 };
         _physioSession = _db.Services.Single(s => s.Name == "Physiotherapy Session at Home");

@@ -35,9 +35,8 @@ builder.Services.AddHostedService<ArrivalPhotoCleanupService>(); // CR-031: 30-d
 builder.Services.AddSingleton(SupportSettings.From(builder.Configuration)); // CR-028: validated at startup
 builder.Services.AddSingleton(PayoutSettings.From(builder.Configuration)); // CR-019 review: caregiver share
 
-builder.Services.AddDbContext<AppDbContext>(o =>
-    o.UseSqlite(builder.Configuration.GetConnectionString("Default") ?? "Data Source=eldercare.db")
-     .AddInterceptors(new SqliteBusyTimeoutInterceptor())); // CR-040: wait for a lock instead of failing at once
+// CR-043: SQLite (tests, demo, Codespaces) or PostgreSQL (production), chosen by Database:Provider.
+builder.Services.AddAppDatabase(builder.Configuration);
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {

@@ -15,8 +15,9 @@ namespace ElderCare.Tests;
 /// </summary>
 public class MedicalIdRaceTests : IDisposable
 {
-    private readonly string _path = Path.Combine(Path.GetTempPath(), $"eldercare-medical-race-{Guid.NewGuid():N}.db");
-    private string Cs => $"Data Source={_path};Pooling=False;Default Timeout=30";
+    // CR-043: an SQLite file, or a fresh PostgreSQL database (ELDERCARE_TEST_DB=postgres)
+    private readonly TestDb.SharedDatabase _shared = new(";Pooling=False;Default Timeout=30");
+
 
     private sealed class SaveFromOtherContextAfterLookup(Func<Task> otherSave) : DbCommandInterceptor
     {
@@ -39,20 +40,16 @@ public class MedicalIdRaceTests : IDisposable
         }
     }
 
-    public void Dispose()
-    {
-        foreach (var f in new[] { _path, _path + "-wal", _path + "-shm" })
-            if (File.Exists(f)) File.Delete(f);
-    }
+    public void Dispose() => _shared.Dispose();
 
     [Fact]
     public async Task ConcurrentFirstSaves_SecondBecomesAnUpdate()
     {
         int elderId;
-        using (var setup = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(Cs).Options))
+        using (var setup = _shared.NewContext())
         {
             setup.Database.Migrate();
-            setup.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
+            if (!TestDb.IsPostgres) setup.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
             var elder = new User { FullName = "Kamala", Email = "k@x.com", Role = UserRole.Elder, AddressLine = "1 Road", Locality = "Camp", City = "Pune", Pincode = "411001" };
             setup.Add(elder);
             setup.SaveChanges();
@@ -60,15 +57,15 @@ public class MedicalIdRaceTests : IDisposable
         }
         static UpsertMedicalIdRequest Req(string allergies) => new(BloodGroup.OPositive, allergies, null, null, null, null, null, null, null);
 
-        using var other = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(Cs).Options);
+        using var other = _shared.NewContext();
         var interceptor = new SaveFromOtherContextAfterLookup(() => new MedicalIdService(other, TimeProvider.System).UpsertAsync(elderId, Req("from family")));
-        using var first = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(Cs).AddInterceptors(interceptor).Options);
+        using var first = _shared.NewContext(interceptor);
 
         var result = await new MedicalIdService(first, TimeProvider.System).UpsertAsync(elderId, Req("from elder"));
 
         Assert.True(interceptor.OtherSaved); // the family's save really happened in between
         Assert.Equal("from elder", result.Allergies); // last save wins, as for any edit
-        using var check = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(Cs).Options);
+        using var check = _shared.NewContext();
         var rows = await check.MedicalInfos.AsNoTracking().Where(m => m.ElderId == elderId).ToListAsync();
         Assert.Single(rows);
         Assert.Equal("from elder", rows[0].Allergies);

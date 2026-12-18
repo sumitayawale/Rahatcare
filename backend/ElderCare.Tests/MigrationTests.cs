@@ -14,13 +14,13 @@ namespace ElderCare.Tests;
 /// <summary>CR-010: migrations create the schema, match the model, and old EnsureCreated databases are detected.</summary>
 public class MigrationTests : IDisposable
 {
-    private readonly SqliteConnection _conn = new("Data Source=:memory:");
+    private readonly TestConnection _conn = TestDb.InMemory(); // CR-043: SQLite in memory, or a fresh PostgreSQL database
     private readonly AppDbContext _db;
 
     public MigrationTests()
     {
         _conn.Open();
-        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_conn).Options);
+        _db = _conn.NewContext();
     }
 
     public void Dispose() { _db.Dispose(); _conn.Dispose(); }
@@ -75,7 +75,7 @@ public class MigrationTests : IDisposable
         Assert.Equal(5, b.Rating);
     }
 
-    [Fact]
+    [SqliteOnlyFact]
     public void LegacyEnsureCreatedDatabase_IsDetected_WithClearMessage()
     {
         _db.Database.EnsureCreated(); // what versions before CR-010 did
@@ -111,7 +111,7 @@ public class MigrationTests : IDisposable
     }
 
     /// <summary>CR-032: users that existed before the migration get Gender "Prefer not to say" (and can be read back).</summary>
-    [Fact]
+    [SqliteOnlyFact]
     public async Task ExistingCaregivers_GetPreferNotToSay()
     {
         var migrator = _db.GetService<IMigrator>();
@@ -134,11 +134,11 @@ public class MigrationTests : IDisposable
         Assert.Equal((ServiceCategory.Physiotherapy, 45, 799m, 249m), (physio.Category, physio.DurationMinutes, physio.PriceInr, physio.PriceAed));
         var meals = await _db.Services.AsNoTracking().SingleAsync(s => s.Name == "Home-Cooked Meals (cook visits, 2 hours)");
         Assert.Equal((ServiceCategory.HelpingHand, 120, 499m, 119m), (meals.Category, meals.DurationMinutes, meals.PriceInr, meals.PriceAed));
-        foreach (var sql in ElderCare.Api.Data.CatalogueAdditions.InsertSql()) _db.Database.ExecuteSqlRaw(sql); // running again adds nothing
+        foreach (var sql in TestDb.IsPostgres ? ElderCare.Api.Data.CatalogueSeedSql.Postgres() : ElderCare.Api.Data.CatalogueAdditions.InsertSql()) _db.Database.ExecuteSqlRaw(sql); // running again adds nothing
         Assert.Equal(11, await _db.Services.CountAsync());
     }
 
-    [Fact]
+    [SqliteOnlyFact]
     public async Task Migrate_ExistingServices_GetApprovedAedPrices_AndNoDuplicates()
     {
         // A database that stopped at CountriesAndPrices with the old MVP catalogue (AED defaulted to 0).
@@ -163,7 +163,7 @@ public class MigrationTests : IDisposable
     }
 
     /// <summary>CR-019 review: the plan is never created without one of its services; the migration stops with a clear message.</summary>
-    [Fact]
+    [SqliteOnlyFact]
     public async Task FamilyCarePlans_FailsClearly_WhenAPlanServiceIsMissing_ThenSucceedsOnceRestored()
     {
         var migrator = _db.GetService<IMigrator>();

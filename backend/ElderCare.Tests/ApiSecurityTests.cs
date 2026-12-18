@@ -19,6 +19,7 @@ namespace ElderCare.Tests;
 public class ApiFactory : WebApplicationFactory<Program>
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"eldercare-test-{Guid.NewGuid():N}.db");
+    private string? _pgConnection;
 
     /// <summary>Requests per minute allowed on login/register. High by default so other tests are not throttled.</summary>
     protected virtual int AuthPermitLimit => 10_000;
@@ -35,7 +36,14 @@ public class ApiFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
-        builder.UseSetting("ConnectionStrings:Default", $"Data Source={_dbPath};Pooling=False");
+        // CR-043: SQLite file by default; a fresh PostgreSQL database when ELDERCARE_TEST_DB=postgres.
+        if (TestDb.IsPostgres)
+        {
+            _pgConnection ??= TestDb.CreatePostgresDatabase();
+            builder.UseSetting("Database:Provider", "PostgreSQL");
+            builder.UseSetting("ConnectionStrings:Default", _pgConnection);
+        }
+        else builder.UseSetting("ConnectionStrings:Default", $"Data Source={_dbPath};Pooling=False");
         builder.UseSetting("Jwt:Key", "test-only-jwt-key-0123456789abcdef-0123456789");
         builder.UseSetting("Demo:Enabled", DemoEnabled ? "true" : "false");
         if (DemoAdminPassword is not null) builder.UseSetting("Demo:AdminPassword", DemoAdminPassword);
@@ -56,6 +64,7 @@ public class ApiFactory : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
+        if (_pgConnection is not null) { TestDb.DropPostgresDatabase(_pgConnection); _pgConnection = null; }
         foreach (var f in new[] { _dbPath, _dbPath + "-shm", _dbPath + "-wal" })
             if (File.Exists(f)) File.Delete(f);
     }

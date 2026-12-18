@@ -9,7 +9,7 @@ namespace ElderCare.Tests;
 
 public class BookingServiceTests : IDisposable
 {
-    private readonly SqliteConnection _conn = new("Data Source=:memory:");
+    private readonly TestConnection _conn = TestDb.InMemory(); // CR-043: SQLite in memory, or a fresh PostgreSQL database
     private readonly AppDbContext _db;
     private readonly BookingService _svc;
     private readonly FakeClock _clock = new(new DateTimeOffset(2026, 12, 10, 6, 0, 0, TimeSpan.Zero));
@@ -19,7 +19,7 @@ public class BookingServiceTests : IDisposable
     public BookingServiceTests()
     {
         _conn.Open();
-        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_conn).Options);
+        _db = _conn.NewContext();
         _db.Database.Migrate(); // CR-010: tests run on the real migrations
         _bath = new ServiceOffering { Category = ServiceCategory.Bathing, Name = "Bath", Description = "d", DurationMinutes = 60, PriceInr = 500, PriceAed = 129 };
         _elder = new User { FullName = "E", Email = "e@x.com", Role = UserRole.Elder, AddressLine = "Home", Locality = "Kothrud", City = "Pune", Pincode = "411038", Phone = "9000000002" };
@@ -425,7 +425,7 @@ public class BookingServiceTests : IDisposable
         await _svc.CompleteAsync(b.Id, _caregiver.Id);
 
         // Fresh context: nothing cached, everything comes from SQLite.
-        using var fresh = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_conn).Options);
+        using var fresh = _conn.NewContext();
         var row = await fresh.Bookings.AsNoTracking().SingleAsync(x => x.Id == b.Id);
         Assert.Equal(DateTimeKind.Utc, row.ScheduledAt.Kind);
         Assert.Equal(DateTimeKind.Utc, row.CreatedAt.Kind);

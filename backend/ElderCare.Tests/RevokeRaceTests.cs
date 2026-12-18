@@ -27,14 +27,14 @@ public class RevokeRaceTests : IDisposable
                 RevokeCaregiverId = null; // once
                 using var revoke = command.Connection!.CreateCommand();
                 revoke.Transaction = command.Transaction;
-                revoke.CommandText = $"UPDATE \"Users\" SET \"IsVerified\" = 0 WHERE \"Id\" = {id}";
+                revoke.CommandText = $"UPDATE \"Users\" SET \"IsVerified\" = FALSE WHERE \"Id\" = {id}";
                 revoke.ExecuteNonQuery();
             }
             return ValueTask.FromResult(result);
         }
     }
 
-    private readonly SqliteConnection _conn = new("Data Source=:memory:");
+    private readonly TestConnection _conn = TestDb.InMemory(); // CR-043: SQLite in memory, or a fresh PostgreSQL database
     private readonly RevokeBeforeBookingUpdate _interceptor = new();
     private readonly AppDbContext _db;
     private readonly BookingService _svc;
@@ -44,7 +44,7 @@ public class RevokeRaceTests : IDisposable
     public RevokeRaceTests()
     {
         _conn.Open();
-        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_conn).AddInterceptors(_interceptor).Options);
+        _db = _conn.NewContext(_interceptor);
         _db.Database.Migrate();
         _bath = new ServiceOffering { Category = ServiceCategory.Bathing, Name = "Bath", Description = "d", DurationMinutes = 60, PriceInr = 1, PriceAed = 129 };
         _elder = new User { FullName = "E", Email = "e@x.com", Role = UserRole.Elder, AddressLine = "1 Road", Locality = "Camp", City = "Pune", Pincode = "411001" };

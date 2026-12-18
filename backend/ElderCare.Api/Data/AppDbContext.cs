@@ -5,8 +5,13 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace ElderCare.Api.Data;
 
-public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+public class AppDbContext : DbContext
 {
+    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+
+    /// <summary>CR-043: for <see cref="PostgresDbContext"/> (its own migrations, same model).</summary>
+    protected AppDbContext(DbContextOptions options) : base(options) { }
+
     public DbSet<User> Users => Set<User>();
     public DbSet<ServiceOffering> Services => Set<ServiceOffering>();
     public DbSet<Booking> Bookings => Set<Booking>();
@@ -160,3 +165,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<Booking>().HasOne(x => x.Service).WithMany().HasForeignKey(x => x.ServiceOfferingId);
     }
 }
+
+/// <summary>
+/// CR-043: the same model on PostgreSQL. A separate context type only so that EF keeps a separate set of migrations
+/// (Data/Migrations/Postgres) — SQLite migrations can't be reused (different column types). Services keep asking for
+/// <see cref="AppDbContext"/>; Program registers this type behind it when Database:Provider is PostgreSQL.
+/// </summary>
+public class PostgresDbContext(DbContextOptions<PostgresDbContext> options) : AppDbContext(options);

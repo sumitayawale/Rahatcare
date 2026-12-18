@@ -9,16 +9,12 @@ namespace ElderCare.Tests;
 /// <summary>CR-003: separate DbContexts / connections on one SQLite file race to accept the same booking.</summary>
 public class ConcurrencyTests : IDisposable
 {
-    private readonly string _path = Path.Combine(Path.GetTempPath(), $"eldercare-race-{Guid.NewGuid():N}.db");
-    private string Cs => $"Data Source={_path};Pooling=False;Default Timeout=30";
+    // CR-043: an SQLite file, or a fresh PostgreSQL database (ELDERCARE_TEST_DB=postgres)
+    private readonly TestDb.SharedDatabase _shared = new(";Pooling=False;Default Timeout=30");
 
-    private AppDbContext NewDb() => new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(Cs).Options);
+    private AppDbContext NewDb() => _shared.NewContext();
 
-    public void Dispose()
-    {
-        foreach (var f in new[] { _path, _path + "-wal", _path + "-shm", _path + "-journal" })
-            if (File.Exists(f)) File.Delete(f);
-    }
+    public void Dispose() => _shared.Dispose();
 
     [Fact]
     public async Task TwoCaregiversAcceptSameBooking_ExactlyOneWins_OthersGet409()

@@ -33,7 +33,7 @@ public class WomenOnlyRaceTests : IDisposable
         }
     }
 
-    private readonly SqliteConnection _conn = new("Data Source=:memory:");
+    private readonly TestConnection _conn = TestDb.InMemory(); // CR-043: SQLite in memory, or a fresh PostgreSQL database
     private readonly ChangeGenderBeforeBookingUpdate _interceptor = new();
     private readonly AppDbContext _db;
     private readonly BookingService _svc;
@@ -43,7 +43,7 @@ public class WomenOnlyRaceTests : IDisposable
     public WomenOnlyRaceTests()
     {
         _conn.Open();
-        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_conn).AddInterceptors(_interceptor).Options);
+        _db = _conn.NewContext(_interceptor);
         _db.Database.Migrate();
         _bath = new ServiceOffering { Category = ServiceCategory.Bathing, Name = "Bath", Description = "d", DurationMinutes = 60, PriceInr = 1, PriceAed = 1 };
         _elder = new User { FullName = "E", Email = "e@x.com", Role = UserRole.Elder, AddressLine = "1 Road", Locality = "Camp", City = "Pune", Pincode = "411001" };

@@ -10,7 +10,7 @@ namespace ElderCare.Tests;
 /// <summary>CR-030 medicine schedules / doses / adherence and CR-031 arrival rules, at service level (fixed clock).</summary>
 public class CareTrackingServiceTests : IDisposable
 {
-    private readonly SqliteConnection _conn = new("Data Source=:memory:");
+    private readonly TestConnection _conn = TestDb.InMemory(); // CR-043: SQLite in memory, or a fresh PostgreSQL database
     private readonly AppDbContext _db;
     // 10 Dec 2026 04:00 UTC = 09:30 IST = 08:00 GST
     private readonly FakeClock _clock = new(new DateTimeOffset(2026, 12, 10, 4, 0, 0, TimeSpan.Zero));
@@ -25,7 +25,7 @@ public class CareTrackingServiceTests : IDisposable
     public CareTrackingServiceTests()
     {
         _conn.Open();
-        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_conn).Options);
+        _db = _conn.NewContext();
         _db.Database.Migrate();
         _bath = new ServiceOffering { Category = ServiceCategory.Bathing, Name = "Bath", Description = "d", DurationMinutes = 60, PriceInr = 500, PriceAed = 129 };
         _pune = new User { FullName = "Kamala", Email = "k@x.com", Phone = "9000000002", Role = UserRole.Elder, Country = Country.India,

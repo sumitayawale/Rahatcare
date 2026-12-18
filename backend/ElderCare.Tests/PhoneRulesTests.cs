@@ -179,13 +179,13 @@ public class EmergencyContactRulesTests
 /// <summary>CR-038: the data step converts old numbers by country and reads old free-text contacts; unclear values stay.</summary>
 public class PhoneDataUpgradeTests : IDisposable
 {
-    private readonly SqliteConnection _conn = new("Data Source=:memory:");
+    private readonly TestConnection _conn = TestDb.InMemory(); // CR-043: SQLite in memory, or a fresh PostgreSQL database
     private readonly AppDbContext _db;
 
     public PhoneDataUpgradeTests()
     {
         _conn.Open();
-        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_conn).Options);
+        _db = _conn.NewContext();
         _db.Database.Migrate();
     }
 
@@ -289,14 +289,14 @@ public class PhoneDataUpgradeQueryTests : IDisposable
         public override InterceptionResult<int> NonQueryExecuting(DbCommand c, CommandEventData e, InterceptionResult<int> r) { Note(c); return r; }
     }
 
-    private readonly SqliteConnection _conn = new("Data Source=:memory:");
+    private readonly TestConnection _conn = TestDb.InMemory(); // CR-043: SQLite in memory, or a fresh PostgreSQL database
     private readonly Recorder _rec = new();
     private readonly AppDbContext _db;
 
     public PhoneDataUpgradeQueryTests()
     {
         _conn.Open();
-        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_conn).AddInterceptors(_rec).Options);
+        _db = _conn.NewContext(_rec);
         _db.Database.Migrate();
         SeedData.Seed(_db, "Admin@12345", NullLogger.Instance); // demo data: already in the new form
     }

@@ -317,3 +317,46 @@ Sumit reviewed the phase 1 before/after page and asked for changes in these area
 ### CR-041 — Go-live plan for 1 January 2027 (document only)
 - Status: **Approved by Sumit on 18 Dec 2026** ("Plan for this date for go live") → Pull request opened · Risk: None (no code) · Effort: S
 - Scope: `docs/GO_LIVE_PLAN_1_JAN_2027.md` — honest feasibility, what "go live on 1 Jan" can mean, launch blockers, day-by-day plan, decisions needed from Sumit, go/no-go gates, fallback dates, risks and indicative costs. Nothing is built or deployed by this document; each item becomes its own change request that Sumit approves.
+
+## Go-live build for the private beta (1 Jan 2027) — CR-042 to CR-047
+Approved by Sumit on 18 Dec 2026 ("Approve all six"), as proposed in `docs/GO_LIVE_PLAN_1_JAN_2027.md` §4–6. Each CR gets its own branch and pull request. Only for the invite-only beta (≤ 15 families, "beta" wording, payments by hand).
+
+### CR-042 — Hosting and automatic deploy (Azure)
+- Status: **Approved by Sumit on 18 Dec 2026** → Waiting for Azure account, domain and access · Risk: Medium · Effort: M (2–3 d)
+- Scope: Azure resource group, staging and production, custom domain + HTTPS, GitHub Actions build/test/deploy (deploys to production only on a manual approval by Sumit), secrets in Key Vault, Docker image built and run for the first time. No deploy to production without Sumit's separate release approval.
+
+### CR-043 — Production database: PostgreSQL
+- Status: **Approved by Sumit on 18 Dec 2026** → In progress · Risk: High (riskiest item) · Effort: L (4–6 d)
+- Scope: PostgreSQL support in the data layer (SQLite stays for tests/demo), regenerated migrations, fix SQLite-only code (raw SQL, booking/plan locking), all tests green on both databases. Decision point Tue 22 Dec; if not green by Thu 24 Dec, fall back to one VM with SQLite + WAL + nightly backup (beta only, ≤ 15 families).
+
+### CR-044 — Production configuration, first admin, security headers
+- Status: **Approved by Sumit on 18 Dec 2026** → Queued · Risk: Medium · Effort: M (2 d)
+- Scope: demo mode off and no demo users in production; one-time secure first-admin creation (secret from environment, not in git); forwarded headers (CR-012) configured; security headers (HSTS, CSP, no sniffing/framing); CORS locked to the domain; friendly error pages; logs without personal data.
+
+### CR-045 — Backups and monitoring
+- Status: **Approved by Sumit on 18 Dec 2026** → Queued · Risk: Low · Effort: S–M (1–2 d)
+- Scope: nightly backup to separate storage, a restore drill, uptime check on `/api/health`, alert on errors (email/WhatsApp), log retention.
+
+### CR-046 — Legal pages and consent
+- Status: **Approved by Sumit on 18 Dec 2026** → PM drafting; lawyer review before real users · Risk: Low (legal risk if unreviewed) · Effort: S
+- Scope: Privacy Policy, Terms of Use, caregiver agreement, consent wording (v1 → lawyer-reviewed), linked from footer and sign-up. India DPDP Act and UAE PDPL points; health data.
+
+### CR-047 — SOS service hours text
+- Status: **Approved by Sumit on 18 Dec 2026** → Waiting for service hours · Risk: Low · Effort: XS
+- Scope: show when the SOS desk is staffed, on the SOS screen and the plan page, so no family expects a response outside those hours.
+
+### CR-048 — Terms/Privacy acceptance and caregiver selfie consent
+- Status: **Approved by Sumit on 18 Dec 2026** ("Approve all four") → Waiting for lawyer-reviewed wording and for CR-043 (schema change) · Risk: Low–Medium · Effort: S–M (1–2 d)
+- Scope: tick box at sign-up for Terms and Privacy Policy (version and time recorded); caregiver consent to arrival selfie and GPS (version recorded); note for family members that the parent has agreed. Found by the code check of the legal drafts.
+
+### CR-049 — "Close my account and delete my data" request
+- Status: **Approved by Sumit on 18 Dec 2026** → Queued after CR-043 (schema change) · Risk: Low · Effort: S (1 d)
+- Scope: a button that creates a deletion request with a due date for the team (admin list); the team deletes by hand in this beta. Self-service delete and export come after the beta.
+
+### CR-050 — Limit what a caregiver sees of the Medical ID
+- Status: **Approved by Sumit on 18 Dec 2026** → In progress · Risk: Low · Effort: S
+- Scope: after accepting, the caregiver no longer sees insurance provider/policy number or the doctor's phone; the rest of the Medical ID and medicine schedule only on the visit day (booking day, local time). Tests for every caregiver-facing endpoint. Privacy draft and brief updated to match.
+
+### CR-051 — Honest consent wording and a stale comment
+- Status: **Approved by Sumit on 18 Dec 2026** → In progress · Risk: Low · Effort: XS
+- Scope: reword the emergency-contact and family consent sentences so they do not promise automatic messages the app does not send yet (new consent version `v2-2026-12`; old records keep their version); fix the comment in `CareTrackingController.cs` that says the caregiver can see the arrival selfie.

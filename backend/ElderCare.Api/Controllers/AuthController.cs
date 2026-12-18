@@ -33,23 +33,44 @@ public class AuthController(AppDbContext db, AuthSessionService sessions) : ApiC
             try { address = AddressRules.Normalize(country, req.AddressLine, req.Locality, req.City, req.Pincode); }
             catch (BookingException ex) { return Problem(detail: ex.Message, statusCode: 400); }
         }
+        // CR-038: every phone is stored in international form (E.164), by the account's country. Caregivers too (decision 4).
+        if (!PhoneRules.TryNormalize(req.Phone, country, out var phone))
+            return Problem(detail: PhoneRules.MessageFor(country), statusCode: 400);
         var email = req.Email.Trim().ToLowerInvariant();
         if (await db.Users.AnyAsync(u => u.Email == email))
             return Problem(detail: "An account with this email already exists", statusCode: 409);
 
         var user = new User
         {
-            FullName = req.FullName.Trim(), Email = email, Phone = req.Phone.Trim(), Role = req.Role, Country = country,
+            FullName = req.FullName.Trim(), Email = email, Phone = phone, Role = req.Role, Country = country,
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.Password),
             AddressLine = address.AddressLine, Locality = address.Locality, City = address.City, Pincode = address.Pincode,
-            EmergencyContact = req.EmergencyContact?.Trim() ?? "",
             Skills = req.Role == UserRole.Caregiver ? string.Join(',', req.Skills?.Distinct() ?? []) : "",
             Bio = req.Bio?.Trim() ?? "",
             IsVerified = false, // caregivers must be verified by an admin before taking jobs
             Gender = req.Role == UserRole.Caregiver ? req.Gender!.Value : CaregiverGender.PreferNotToSay,
         };
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
+        var now = DateTime.UtcNow;
+        // CR-038 (decision 3): an elder signing up for themselves must give an emergency contact and confirm the contact agrees.
+        if (req.Role == UserRole.Elder)
+        {
+            try { EmergencyContactRules.Apply(user, req.EmergencyContactDetails, byUserId: 0, now, requireConsent: true); }
+            catch (BookingException ex) { return Problem(detail: ex.Message, statusCode: 400); }
+        }
+        // CR-038: the family member's own "I agree to receive messages about my parent's care" (optional, never pre-ticked).
+        if (req.Role == UserRole.Family && req.MessagesConsent) (user.MessagesConsentAt, user.MessagesConsentVersion) = (now, ConsentTexts.Version);
+        // CR-038 review: one transaction, so a consent record is never stored without "who agreed" (the new user's id).
+        await using (var tx = await db.Database.BeginTransactionAsync())
+        {
+            db.Users.Add(user);
+            await db.SaveChangesAsync();
+            if (user.EmergencyContactConsentAt is not null)
+            {
+                user.EmergencyContactConsentByUserId = user.Id; // ticked by the elder themselves
+                await db.SaveChangesAsync();
+            }
+            await tx.CommitAsync();
+        }
         // CR-009: tokens go in httpOnly cookies only; the body carries just the profile.
         await sessions.SignInAsync(user, HttpContext);
         return Ok(user.ToDto());

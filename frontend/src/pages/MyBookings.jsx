@@ -1,3 +1,4 @@
+import { formatPhone } from '../phone'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { api, formatDate, priceText } from '../api'
@@ -87,7 +88,7 @@ export default function MyBookings() {
       <VisitTimeline b={b} />
       {b.caregiverName && (
         <div className="person"><Avatar name={b.caregiverName} />
-          <div className="who"><b>{b.caregiverName}</b><span className="muted">Caregiver{b.caregiverPhone ? ` · ${b.caregiverPhone}` : ''}</span></div>
+          <div className="who"><b>{b.caregiverName}</b><span className="muted">Caregiver{b.caregiverPhone ? ` · ${formatPhone(b.caregiverPhone)}` : ''}</span></div>
           {b.caregiverPhone && <a className="btn btn-lg" href={`tel:${b.caregiverPhone}`}><Icon name="phone" />Call</a>}
         </div>
       )}

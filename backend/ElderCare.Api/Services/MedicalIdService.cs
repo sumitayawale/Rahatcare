@@ -39,8 +39,13 @@ public class MedicalIdService(AppDbContext db, TimeProvider clock)
 
     public async Task<MedicalIdDto> UpsertAsync(int elderId, UpsertMedicalIdRequest req)
     {
-        if (!await db.Users.AnyAsync(u => u.Id == elderId && u.Role == UserRole.Elder)) throw new BookingException("Elder not found", 404);
+        var country = await db.Users.Where(u => u.Id == elderId && u.Role == UserRole.Elder).Select(u => (Country?)u.Country).FirstOrDefaultAsync()
+                      ?? throw new BookingException("Elder not found", 404);
         if (req.BloodGroup is { } bg && !Enum.IsDefined(bg)) throw new BookingException("Please choose a blood group from the list");
+        // CR-038: the doctor's number in international form, by the elder's country; landlines allowed (clinics).
+        if (!string.IsNullOrWhiteSpace(req.DoctorPhone))
+            req = req with { DoctorPhone = PhoneRules.TryNormalize(req.DoctorPhone, country, out var doc, PhoneKind.Any)
+                ? doc : throw new BookingException("Doctor's phone: " + PhoneRules.MessageFor(country, PhoneKind.Any)) };
         var m = await db.MedicalInfos.FirstOrDefaultAsync(x => x.ElderId == elderId);
         if (m is null)
         {

@@ -39,6 +39,15 @@ public class FamilyController(FamilyService family, BookingService bookings, Car
     public Task<IActionResult> UpdateMedicalId(int id, UpsertMedicalIdRequest req) =>
         Run(async () => await medical.UpsertAsync((await family.GetElderAsync(CurrentUserId, id)).Id, req));
 
+    // CR-038: the parent's emergency contact — only the family member who manages them (others get 404).
+    [HttpGet("elders/{id:int}/emergency-contact"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> EmergencyContact(int id) =>
+        Run(async () => EmergencyContactService.ToResponse(await family.GetElderAsync(CurrentUserId, id)));
+
+    [HttpPut("elders/{id:int}/emergency-contact"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> UpdateEmergencyContact(int id, EmergencyContactRequest req) =>
+        Run(async () => EmergencyContactService.ToResponse(await family.SetEmergencyContactAsync(CurrentUserId, id, req)));
+
     [HttpGet("elders")]
     public Task<IActionResult> Elders() =>
         Run(async () => (await family.ListEldersAsync(CurrentUserId)).Select(e => e.ToManagedDto()).ToList());

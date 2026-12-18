@@ -137,9 +137,9 @@ public class CheckInService(AppDbContext db, TimeProvider clock)
             .Where(u => u.Role == UserRole.Elder && u.CheckInEnabled).ToListAsync();
         return (await OpenMissesAsync(elders, Now)).OrderBy(x => x.DeadlineUtc)
             .Select(x => new MissedCheckInDto(x.Elder.Id, x.Elder.FullName, x.Elder.Phone,
-                AddressRules.Format(x.Elder.AddressLine, x.Elder.Locality, x.Elder.City, x.Elder.Pincode), x.Elder.EmergencyContact,
+                AddressRules.Format(x.Elder.AddressLine, x.Elder.Locality, x.Elder.City, x.Elder.Pincode), EmergencyContactRules.Display(x.Elder),
                 x.Elder.Country.ToString(), x.Day, FormatMinutes(x.Elder.CheckInDeadlineMinutes), x.DeadlineUtc,
-                x.Elder.ManagedBy?.FullName, x.Elder.ManagedBy?.Phone))
+                x.Elder.ManagedBy?.FullName, x.Elder.ManagedBy?.Phone, EmergencyContactRules.ToDto(x.Elder)))
             .ToList();
     }
 

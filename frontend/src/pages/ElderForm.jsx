@@ -1,15 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, COUNTRIES } from '../api'
+import { useAuth } from '../auth'
 import Alert from '../components/Alert'
+import PhoneField, { phoneForEditing } from '../components/PhoneField'
+import EmergencyContactFields, { EMPTY_CONTACT, contactBody } from '../components/EmergencyContactFields'
+import { formatPhone } from '../phone'
 
-const EMPTY = { fullName: '', phone: '', country: 'India', addressLine: '', locality: '', city: '', pincode: '', emergencyContact: '', careNotes: '' }
+const EMPTY = { fullName: '', phone: '', country: 'India', addressLine: '', locality: '', city: '', pincode: '', careNotes: '' }
 
 /** CR-019: add or edit a parent the family member manages. The parent does not get a login. */
 export default function ElderForm() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { user } = useAuth()
   const [form, setForm] = useState(EMPTY)
+  // CR-038: by default the family member is the parent's emergency contact (they agree by adding the parent).
+  const [useMe, setUseMe] = useState(true)
+  const [contact, setContact] = useState(EMPTY_CONTACT)
   const [loaded, setLoaded] = useState(!id)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -19,17 +27,27 @@ export default function ElderForm() {
   useEffect(() => {
     if (!id) return
     api(`/family/elders/${id}`)
-      .then(e => { setForm(Object.fromEntries(Object.keys(EMPTY).map(k => [k, e[k] ?? '']))); setLoaded(true) })
+      .then(e => {
+        setForm({ ...Object.fromEntries(Object.keys(EMPTY).map(k => [k, e[k] ?? ''])), phone: phoneForEditing(e.phone, e.country) })
+        const d = e.emergencyContactDetails
+        setUseMe(!d || d.relation === 'Family')
+        if (d && d.relation !== 'Family')
+          setContact({ name: d.name, relation: d.relation ?? '', phone: phoneForEditing(d.phone, e.country), consent: !!d.consentAt })
+        setLoaded(true)
+      })
       .catch(e => setError(e.message))
   }, [id])
 
   const sending = useRef(false) // synchronous double-submit guard: one parent is added, not two
   const submit = async e => {
     e.preventDefault()
+    if (!useMe && !contact.relation) return setError('Please choose how the emergency contact is related to your parent.')
     if (sending.current) return
     sending.current = true
     setBusy(true); setError('')
-    const body = { ...form, pincode: isIndia ? form.pincode : '' }
+    // CR-038: empty contact = the family member themselves (the server fills in their name and phone)
+    // CR-038 review: "Me" is sent as an explicit choice; otherwise the details entered (no details = unchanged)
+    const body = { ...form, pincode: isIndia ? form.pincode : '', useFamilyAsContact: useMe, emergencyContactDetails: useMe ? null : contactBody(contact) }
     try {
       await api(id ? `/family/elders/${id}` : '/family/elders', { method: id ? 'PUT' : 'POST', body })
       navigate('/family')
@@ -43,8 +61,7 @@ export default function ElderForm() {
       {loaded && (
         <form onSubmit={submit} className="form">
           <label>Full name<input required minLength={2} maxLength={100} value={form.fullName} onChange={set('fullName')} /></label>
-          <label>Their phone<input type="tel" required value={form.phone} onChange={set('phone')}
-            placeholder={isIndia ? 'e.g. 98765 43210' : 'e.g. +971 50 123 4567'} /></label>
+          <PhoneField label="Their phone" required value={form.phone} onChange={phone => setForm({ ...form, phone })} country={form.country} />
           <fieldset>
             <legend>Where do they live?</legend>
             <div className="segmented" role="radiogroup" aria-label="Country">
@@ -65,9 +82,15 @@ export default function ElderForm() {
               value={form.pincode} onChange={set('pincode')} /></label>}
             <p className="muted">Caregivers see only the area and city until they accept a visit.</p>
           </fieldset>
-          <label>Emergency contact (name & phone)<input maxLength={200} value={form.emergencyContact} onChange={set('emergencyContact')}
-            aria-describedby="ec-hint" /></label>
-          <p className="muted" id="ec-hint">Leave empty to use your own name and phone.</p>
+          <fieldset>
+            <legend>Emergency contact</legend>
+            <p className="muted" style={{ marginTop: 0 }}>Who we call if your parent presses SOS or misses their daily “I'm OK”.</p>
+            <label className="toggle"><input type="checkbox" checked={useMe} onChange={e => setUseMe(e.target.checked)} />
+              <span>Me — {user.fullName}, {formatPhone(user.phone)}</span></label>
+            {!useMe && <EmergencyContactFields value={contact} onChange={setContact} country={form.country} required legend="Someone else">
+              <p className="muted" style={{ margin: 0 }}>For example a relative or neighbour who lives nearby. Please ask them first.</p>
+            </EmergencyContactFields>}
+          </fieldset>
           <label>Health and mobility notes for caregivers (optional)<textarea rows={3} maxLength={500}
             placeholder="e.g. diabetic, uses a walking stick, hard of hearing" value={form.careNotes} onChange={set('careNotes')} /></label>
           <div className="row">

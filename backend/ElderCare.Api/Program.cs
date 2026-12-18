@@ -26,6 +26,7 @@ builder.Services.AddScoped<CarePlanService>();   // CR-019
 builder.Services.AddScoped<CheckInService>();    // CR-027
 builder.Services.AddScoped<CallbackService>();   // CR-028
 builder.Services.AddScoped<MedicalIdService>();  // CR-029
+builder.Services.AddScoped<EmergencyContactService>(); // CR-038
 builder.Services.AddScoped<MedicineService>();   // CR-030
 builder.Services.AddSingleton(MedicineSettings.From(builder.Configuration));
 builder.Services.AddScoped<ArrivalService>();    // CR-031
@@ -145,6 +146,8 @@ using (var scope = app.Services.CreateScope())
     // CR-010: schema via EF Core migrations (auto-apply only where configured; see README).
     DatabaseStartup.Prepare(db, app.Configuration.GetValue("Database:MigrateOnStartup", false),
         scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DatabaseStartup"));
+    // CR-038: old phone numbers / free-text emergency contacts to the new form (idempotent; unclear values are left as they are).
+    PhoneDataUpgrade.Run(db, scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("PhoneDataUpgrade"));
     // CR-020: demo mode seeds demo data (and lets the frontend show demo-login buttons). Off by default.
     // The service catalogue comes from the LaunchCatalogue migration; only demo users depend on demo mode.
     if (app.Configuration.GetValue("Demo:Enabled", false))
@@ -188,7 +191,8 @@ app.UseStaticFiles();
 app.MapControllers();
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 app.MapGet("/api/config", (IConfiguration config, SupportSettings support) =>
-    new ElderCare.Api.Dtos.AppConfigDto(config.GetValue("Demo:Enabled", false), support.CallbackPromise, support.WhatsApp));
+    new ElderCare.Api.Dtos.AppConfigDto(config.GetValue("Demo:Enabled", false), support.CallbackPromise, support.WhatsApp,
+        new ElderCare.Api.Dtos.ConsentTextsDto(ConsentTexts.Version, ConsentTexts.EmergencyContact, ConsentTexts.FamilyMessages)));
 if (File.Exists(Path.Combine(app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot"), "index.html")))
     // "nonfile": requests for real files (/assets/*.js, /favicon.svg) are left to the static file middleware.
     app.MapFallbackToFile("{*path:regex(^(?!api(/|$)).*$):nonfile}", "index.html");

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Dialog } from '../components/Dialog'
 import { Link } from 'react-router-dom'
-import { api, firstName, formatDate, greetingFor, parseUtc, phoneIn, todayInWords, whatsAppLink } from '../api'
+import { api, firstName, formatDate, greetingFor, parseUtc, todayInWords, whatsAppLink } from '../api'
+import { formatPhone } from '../phone'
+import { RELATION_WORD } from '../components/EmergencyContactFields'
 import { useAuth } from '../auth'
 import Icon, { CategoryTile, IconTile } from '../components/Icon'
 import CheckInCard from '../components/CheckInCard'
@@ -57,7 +59,7 @@ function NextVisit() {
 }
 
 /** "Talk to us": ask our team to call back, WhatsApp (when set up for the country), or call my family (when we have their number). */
-function TalkToUs({ onClose, onCallMe, familyPhone, whatsApp }) {
+function TalkToUs({ onClose, onCallMe, contact, whatsApp }) {
   return (
     <Dialog title="Talk to us" icon="chat" tone="accent" onClose={onClose}
       actions={[<button key="close" className="btn btn-xl btn-ghost" onClick={onClose}>Close</button>]}>
@@ -68,8 +70,9 @@ function TalkToUs({ onClose, onCallMe, familyPhone, whatsApp }) {
         </button>
         {whatsApp && <a className="choice-card" href={whatsAppLink(whatsApp)} target="_blank" rel="noopener noreferrer">
           <Icon name="chat" size={32} /><span><b>Chat on WhatsApp</b><span className="hint">Opens WhatsApp</span></span></a>}
-        {familyPhone && <a className="choice-card" href={`tel:${familyPhone}`}>
-          <Icon name="family" size={32} /><span><b>Call my family</b><span className="hint">{familyPhone}</span></span></a>}
+        {contact?.phone && <a className="choice-card" href={`tel:${contact.phone}`}>
+          <Icon name="family" size={32} /><span><b>Call {contact.name}</b>
+            <span className="hint">{RELATION_WORD[contact.relation] ? `Your ${RELATION_WORD[contact.relation]} · ` : ''}{formatPhone(contact.phone)}</span></span></a>}
       </div>
     </Dialog>
   )
@@ -81,7 +84,8 @@ export default function ElderHome() {
   const sos = useSos()
   const callMe = useCallMe()
   const [talk, setTalk] = useState(false)
-  const familyPhone = phoneIn(user.emergencyContact)
+  // CR-038: the structured emergency contact (E.164), not a number guessed from free text
+  const contact = user.emergencyContactDetails
   const whatsApp = config?.whatsApp?.[user.country]
   return (
     <>
@@ -114,7 +118,7 @@ export default function ElderHome() {
         </section>
         <NextVisit />
       </div>
-      {talk && <TalkToUs onClose={() => setTalk(false)} onCallMe={() => { setTalk(false); callMe.open() }} familyPhone={familyPhone} whatsApp={whatsApp} />}
+      {talk && <TalkToUs onClose={() => setTalk(false)} onCallMe={() => { setTalk(false); callMe.open() }} contact={contact} whatsApp={whatsApp} />}
       {sos.dialog}
       {callMe.dialog}
     </>

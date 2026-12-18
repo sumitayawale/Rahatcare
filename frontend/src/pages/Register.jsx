@@ -5,6 +5,8 @@ import { CATEGORY_LABEL, COUNTRIES, GENDERS } from '../api'
 import Alert from '../components/Alert'
 import Icon, { IconTile } from '../components/Icon'
 import { PasswordInput } from './Login'
+import PhoneField from '../components/PhoneField'
+import EmergencyContactFields, { EMPTY_CONTACT, contactBody } from '../components/EmergencyContactFields'
 import { usePageMeta } from './public/usePublic'
 
 const ROLES = [
@@ -14,13 +16,14 @@ const ROLES = [
 ]
 
 export default function Register() {
-  const { register } = useAuth()
+  const { register, config } = useAuth()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const [form, setForm] = useState({
     role: ['Caregiver', 'Family'].includes(params.get('role')) ? params.get('role') : 'Elder',
     country: 'India',
-    fullName: '', email: '', phone: '', password: '', addressLine: '', locality: '', city: '', pincode: '', emergencyContact: '', skills: [], bio: '', gender: '',
+    fullName: '', email: '', phone: '', password: '', addressLine: '', locality: '', city: '', pincode: '', skills: [], bio: '', gender: '',
+    contact: EMPTY_CONTACT, messagesConsent: false, // CR-038
   })
   const [chosen, setChosen] = useState(['Caregiver', 'Family', 'Elder'].includes(params.get('role')))
   const [error, setError] = useState('')
@@ -36,12 +39,16 @@ export default function Register() {
     e.preventDefault()
     if (isCaregiver && form.skills.length === 0) return setError('Please pick at least one service you can provide.')
     if (isCaregiver && !form.gender) return setError('Please choose Female, Male or Prefer not to say.')
+    if (form.role === 'Elder' && !form.contact.relation) return setError('Please choose how your emergency contact is related to you.')
     setBusy(true); setError('')
     // CR-018: the UAE has no PIN codes, so none is sent for UAE addresses.
+    const { contact, ...fields } = form
     const body = isFamily
-      ? { ...form, addressLine: '', locality: '', city: '', pincode: '', emergencyContact: '' }
-      : { ...form, pincode: isIndia ? form.pincode : '' }
+      ? { ...fields, addressLine: '', locality: '', city: '', pincode: '' }
+      : { ...fields, pincode: isIndia ? form.pincode : '' }
     body.gender = isCaregiver ? form.gender : null // CR-032: caregivers only
+    body.emergencyContactDetails = form.role === 'Elder' ? contactBody(contact) : null // CR-038: required for elders
+    body.messagesConsent = isFamily && form.messagesConsent
     try { navigate(homeFor((await register(body)).role)) }
     catch (err) { setError(err.message) }
     finally { setBusy(false) }
@@ -86,13 +93,16 @@ export default function Register() {
             ))}
           </div>
         </fieldset>
-        <label>Phone<input type="tel" required value={form.phone} onChange={set('phone')} aria-describedby="phone-hint"
-          placeholder={isIndia ? 'e.g. 98765 43210' : 'e.g. +971 50 123 4567'} /></label>
-        <p className="muted" id="phone-hint">Mobile number. Include the country code (e.g. +91, +971, +44) if it is from another country.</p>
+        {/* CR-038: stored in international form (+91 / +971 / any country with +) */}
+        <PhoneField label="Your mobile number" required value={form.phone} onChange={phone => setForm({ ...form, phone })} country={form.country} autoComplete="tel" />
         <PasswordInput required minLength={8} pattern="(?=.*[A-Za-z])(?=.*\d).{8,}" aria-describedby="pw-hint" autoComplete="new-password"
           title="At least 8 characters, with a letter and a number" value={form.password} onChange={set('password')}
           hint="At least 8 characters, with at least one letter and one number." />
-        {isFamily && <p className="muted">After signing up you can add your parent's details and their home address.</p>}
+        {isFamily && <>
+          <p className="muted">After signing up you can add your parent's details and their home address.</p>
+          <label className="toggle consent"><input type="checkbox" checked={form.messagesConsent} onChange={e => setForm({ ...form, messagesConsent: e.target.checked })} />
+            <span>{config?.consent?.familyMessages ?? "I agree to receive messages about my parent's care."} <span className="hint">(optional)</span></span></label>
+        </>}
         {form.role === 'Elder' && <>
           {/* CR-013: structured address. Only the area and city are shown to caregivers before they accept a job. */}
           <fieldset>
@@ -106,7 +116,11 @@ export default function Register() {
               value={form.pincode} onChange={set('pincode')} /></label>}
             <p className="muted">Caregivers see only your area and city until they accept a visit.</p>
           </fieldset>
-          <label>Emergency contact (name & phone)<input value={form.emergencyContact} onChange={set('emergencyContact')} /></label>
+          {/* CR-038 (decision 3): required for elders who sign up themselves, with the contact's consent */}
+          <EmergencyContactFields value={form.contact} onChange={contact => setForm({ ...form, contact })} country={form.country} required consentRequired
+            legend="Who should we call in an emergency?">
+            <p className="muted" style={{ margin: 0 }}>We use this only if you press SOS or miss your daily “I'm OK”. Please ask them first.</p>
+          </EmergencyContactFields>
         </>}
         {isCaregiver && <>
           <fieldset>

@@ -75,8 +75,13 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
     internal static StringContent Json(string json) => new(json, Encoding.UTF8, "application/json");
 
     internal static string RegisterJson(string email, string roleJson, string line = "12 MG Road", string locality = "Camp",
-        string city = "Pune", string pincode = "411001", string country = "India", string gender = "PreferNotToSay") =>
-        $$"""{"fullName":"Test Person","email":"{{email}}","phone":"9000000123","password":"Secret@123","role":{{roleJson}},"country":"{{country}}","addressLine":"{{line}}","locality":"{{locality}}","city":"{{city}}","pincode":"{{pincode}}","skills":["Bathing"],"gender":"{{gender}}"}""";
+        string city = "Pune", string pincode = "411001", string country = "India", string gender = "PreferNotToSay")
+    {
+        // CR-038: phones valid for the country; elders must give a structured emergency contact with the consent tick.
+        var phone = country == "UAE" ? "050 123 4567" : "9000000123";
+        var contact = $$"""{"name":"Ravi","relation":"Son","phone":"{{(country == "UAE" ? "+971 50 000 0099" : "9000000099")}}","consent":true}""";
+        return $$"""{"fullName":"Test Person","email":"{{email}}","phone":"{{phone}}","password":"Secret@123","role":{{roleJson}},"country":"{{country}}","addressLine":"{{line}}","locality":"{{locality}}","city":"{{city}}","pincode":"{{pincode}}","skills":["Bathing"],"gender":"{{gender}}","emergencyContactDetails":{{contact}}}""";
+    }
 
     internal static string Unique(string prefix) => $"{prefix}-{Guid.NewGuid():N}@x.com";
 
@@ -228,7 +233,7 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
         Assert.DoesNotContain("411038", openJson);    // PIN code
         Assert.DoesNotContain("addressLine", openJson);
         Assert.DoesNotContain("pincode", openJson);
-        Assert.DoesNotContain("9000000123", openJson);
+        Assert.DoesNotContain("9000000123", openJson); // also not as +919000000123
         Assert.DoesNotContain("Diabetic", openJson);
 
         // Accept: assigned caregiver now sees contact details.
@@ -236,7 +241,7 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.OK, accept.StatusCode);
         var mine = await cg.GetStringAsync("/api/bookings/mine");
         var assigned = JsonDocument.Parse(mine).RootElement.EnumerateArray().Single();
-        Assert.Equal("9000000123", assigned.GetProperty("elderPhone").GetString());
+        Assert.Equal("+919000000123", assigned.GetProperty("elderPhone").GetString()); // CR-038: E.164
         Assert.Equal("Flat 4B, 12 MG Road, Kothrud, Pune 411038", assigned.GetProperty("address").GetString());
         Assert.Equal("411038", assigned.GetProperty("pincode").GetString());
 
@@ -315,20 +320,26 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
     }
 
-    /// <summary>Standard [Phone] check: international numbers (e.g. UK family members) must be able to register.</summary>
+    /// <summary>
+    /// CR-038: numbers are stored in international form by the account's country; international numbers typed with
+    /// "+" (e.g. UK family members) are always accepted; a UAE local number is not an Indian number.
+    /// </summary>
     [Theory]
-    [InlineData("9876543210", true)]
-    [InlineData("+91 98765 43210", true)]
-    [InlineData("+971 50 123 4567", true)]
-    [InlineData("050-123-4567", true)]
-    [InlineData("+44 7700 900123", true)]
-    [InlineData("+1 (415) 555-0100", true)]
-    [InlineData("call me", false)]
-    public async Task Register_PhoneFormats(string phone, bool ok)
+    [InlineData("India", "9876543210", "+919876543210")]
+    [InlineData("India", "+91 98765 43210", "+919876543210")]
+    [InlineData("India", "+971 50 123 4567", "+971501234567")]
+    [InlineData("UAE", "050-123-4567", "+971501234567")]
+    [InlineData("India", "+44 7700 900123", "+447700900123")]
+    [InlineData("UAE", "+1 (415) 555-0100", "+14155550100")]
+    [InlineData("India", "050-123-4567", null)]
+    [InlineData("India", "call me", null)]
+    public async Task Register_PhoneFormats(string country, string phone, string? expected)
     {
-        var json = RegisterJson(Unique("phone"), "\"Caregiver\"").Replace("\"phone\":\"9000000123\"", $"\"phone\":\"{phone}\"");
+        var json = RegisterJson(Unique("phone"), "\"Caregiver\"", country: country)
+            .Replace(country == "UAE" ? "\"phone\":\"050 123 4567\"" : "\"phone\":\"9000000123\"", $"\"phone\":\"{phone}\"");
         var res = await _client.PostAsync("/api/auth/register", Json(json));
-        Assert.Equal(ok ? HttpStatusCode.OK : HttpStatusCode.BadRequest, res.StatusCode);
+        Assert.Equal(expected is null ? HttpStatusCode.BadRequest : HttpStatusCode.OK, res.StatusCode);
+        if (expected is not null) Assert.Equal(expected, JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement.GetProperty("phone").GetString());
     }
 
     [Fact]

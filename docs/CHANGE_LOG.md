@@ -281,7 +281,7 @@ Sumit reviewed the phase 1 before/after page and asked for changes in these area
 - Process: Sumit sees before/after screenshots before the pull request.
 
 ### CR-036 — Make the intermittent refresh test diagnosable (and fix any real cause)
-- Status: **Approved by Sumit on 17 Dec 2026** → In progress · Risk: Low (tests; app code only if a real timing gap is found) · Effort: S
+- Status: **Approved by Sumit on 17 Dec 2026** → Diagnosis done: **real bug found** (see CR-040) · test now reports every request's status and body → Pull request opened · Risk: Low (tests; app code only if a real timing gap is found) · Effort: S
 - Why: `MultiTabRefreshApiTests.ConcurrentRefreshWithTheSameToken_BothSucceed` (CR-015) failed once in about 50 runs and could not be explained. A test that fails now and then with no explanation can hide a real problem.
 - Scope: record the status code and body of every parallel request when an assertion fails; reproduce under load; if the cause is a real race or lock timeout in the app, report it as a proposed fix (needs Sumit's approval) — do not change app behaviour without approval.
 

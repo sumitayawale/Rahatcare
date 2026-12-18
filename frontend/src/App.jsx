@@ -1,7 +1,12 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './auth'
 import Navbar from './components/Navbar'
-import Home from './pages/Home'
+import Home from './pages/public/Home'
+import Services from './pages/public/Services'
+import Families from './pages/public/Families'
+import PublicHeader from './pages/public/PublicHeader'
+import PublicFooter from './pages/public/PublicFooter'
+import { ScrollToTop } from './pages/public/usePublic'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import BookService from './pages/BookService'
@@ -32,14 +37,24 @@ function RequireRole({ role, children }) {
   return children
 }
 
+/** CR-039: the public front of the site (logged-out visitors) shares one header and footer. */
+const PUBLIC_PATHS = ['/', '/services', '/families', '/login', '/register']
+
 export default function App() {
+  const { user } = useAuth()
+  const { pathname } = useLocation()
+  const isPublic = PUBLIC_PATHS.includes(pathname)
+  const publicChrome = isPublic && !user
   return (
     <>
-      <Navbar />
+      {isPublic && <ScrollToTop />}
+      {publicChrome ? <PublicHeader /> : <Navbar />}
       <DemoBanner />
-      <main className="container" id="main" tabIndex={-1}>
+      <main className={isPublic ? 'pub pub-main' : 'container'} id="main" tabIndex={-1}>
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/services" element={<Services />} />
+          <Route path="/families" element={<Families />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/elder" element={<RequireRole role="Elder"><ElderHome /></RequireRole>} />
@@ -61,7 +76,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-      <footer className="footer">RahatCare · Care at home, with dignity · India &amp; UAE</footer>
+      {publicChrome ? <PublicFooter /> : <footer className="footer">RahatCare · Care at home, with dignity · India &amp; UAE</footer>}
     </>
   )
 }

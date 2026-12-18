@@ -38,7 +38,10 @@ public static class DatabaseStartup
         if (pending.Count > 0)
         {
             var msg = $"The database schema is out of date ({pending.Count} pending migration(s): {string.Join(", ", pending)}). " +
-                      "Apply them with the release script (see README, 'Database migrations') or set Database:MigrateOnStartup=true.";
+                      (db.Database.IsNpgsql()
+                          ? "Apply them with the idempotent PostgreSQL script (see docs/DEPLOY.md, 'PostgreSQL (production, CR-043)'). "
+                          : "Apply them with the release script (see README, 'Database migrations') or set Database:MigrateOnStartup=true. ") +
+                      "Never set Database:MigrateOnStartup=true (or run in Development) against a production database.";
             logger.LogCritical("{Message}", msg);
             throw new DatabaseSetupException(msg);
         }

@@ -1,11 +1,11 @@
+using ElderCare.Api.Data;
 using ElderCare.Api.Data.Migrations;
 
-namespace ElderCare.Api.Data;
+namespace ElderCare.Tests;
 
 /// <summary>
-/// CR-043: the catalogue data (services and the approved care plan) for a new PostgreSQL database — the same rows the
-/// SQLite migrations add step by step (LaunchCatalogue, FamilyCarePlans, ChoiceAndServices). Idempotent: rows are added
-/// only when a row with the same name is missing. PostgreSQL needs TRUE for booleans (SQLite used 1).
+/// CR-043 review: builds, from the current catalogue code, the SQL that the InitialPostgres migration has frozen as
+/// literals (services and the approved care plan, as the SQLite migrations add them). Used only by the drift test.
 /// </summary>
 public static class CatalogueSeedSql
 {

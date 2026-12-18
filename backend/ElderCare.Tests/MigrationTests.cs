@@ -89,6 +89,7 @@ public class MigrationTests : IDisposable
     {
         var ex = Assert.Throws<DatabaseSetupException>(() => DatabaseStartup.Prepare(_db, migrateOnStartup: false, NullLogger.Instance));
         Assert.Contains("pending migration", ex.Message);
+        Assert.Contains(TestDb.IsPostgres ? "docs/DEPLOY.md, 'PostgreSQL" : "README, 'Database migrations'", ex.Message); // CR-043 review
         _db.Database.Migrate();
         DatabaseStartup.Prepare(_db, migrateOnStartup: false, NullLogger.Instance); // up to date: fine
         Assert.False(DatabaseStartup.IsLegacyEnsureCreatedDatabase(_db));
@@ -134,7 +135,7 @@ public class MigrationTests : IDisposable
         Assert.Equal((ServiceCategory.Physiotherapy, 45, 799m, 249m), (physio.Category, physio.DurationMinutes, physio.PriceInr, physio.PriceAed));
         var meals = await _db.Services.AsNoTracking().SingleAsync(s => s.Name == "Home-Cooked Meals (cook visits, 2 hours)");
         Assert.Equal((ServiceCategory.HelpingHand, 120, 499m, 119m), (meals.Category, meals.DurationMinutes, meals.PriceInr, meals.PriceAed));
-        foreach (var sql in TestDb.IsPostgres ? ElderCare.Api.Data.CatalogueSeedSql.Postgres() : ElderCare.Api.Data.CatalogueAdditions.InsertSql()) _db.Database.ExecuteSqlRaw(sql); // running again adds nothing
+        foreach (var sql in TestDb.IsPostgres ? ElderCare.Api.Data.Migrations.Postgres.InitialPostgres.SeedSql : ElderCare.Api.Data.CatalogueAdditions.InsertSql()) _db.Database.ExecuteSqlRaw(sql); // running again adds nothing
         Assert.Equal(11, await _db.Services.CountAsync());
     }
 

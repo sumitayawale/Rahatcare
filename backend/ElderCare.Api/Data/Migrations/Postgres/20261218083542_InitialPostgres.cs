@@ -9,6 +9,88 @@ namespace ElderCare.Api.Data.Migrations.Postgres
     /// <inheritdoc />
     public partial class InitialPostgres : Migration
     {
+        /// <summary>
+        /// CR-043 review: the catalogue data this migration adds, frozen as literals (11 services, the approved care plan
+        /// and its 2 items — the same rows the SQLite migrations add). A migration must never change once released, so
+        /// it does not read the live catalogue code; later catalogue changes need a new migration (a test checks that
+        /// these literals still match the catalogue, so drift is noticed).
+        /// </summary>
+        public static readonly string[] SeedSql =
+        [
+            """
+            INSERT INTO "Services" ("Category", "Name", "Description", "DurationMinutes", "PriceInr", "PriceAed", "IsActive")
+            SELECT 'Bathing', 'Assisted Bath', 'Safe, dignified bathing support with a trained caregiver, including dressing afterwards.', 60, 599, 129, TRUE
+            WHERE NOT EXISTS (SELECT 1 FROM "Services" WHERE "Name" = 'Assisted Bath');
+            """,
+            """
+            INSERT INTO "Services" ("Category", "Name", "Description", "DurationMinutes", "PriceInr", "PriceAed", "IsActive")
+            SELECT 'Bathing', 'Bed Bath & Hygiene', 'Complete hygiene care for bed-ridden elders: sponge bath, oral care and changing linen.', 45, 699, 149, TRUE
+            WHERE NOT EXISTS (SELECT 1 FROM "Services" WHERE "Name" = 'Bed Bath & Hygiene');
+            """,
+            """
+            INSERT INTO "Services" ("Category", "Name", "Description", "DurationMinutes", "PriceInr", "PriceAed", "IsActive")
+            SELECT 'Nursing', 'Nurse Home Visit (vitals & medicines)', 'Qualified nurse checks vitals (BP, sugar, oxygen) and reviews medicines.', 30, 799, 199, TRUE
+            WHERE NOT EXISTS (SELECT 1 FROM "Services" WHERE "Name" = 'Nurse Home Visit (vitals & medicines)');
+            """,
+            """
+            INSERT INTO "Services" ("Category", "Name", "Description", "DurationMinutes", "PriceInr", "PriceAed", "IsActive")
+            SELECT 'Nursing', 'Wound Care & Injection', 'Dressing changes, injections and post-surgery care by a registered nurse.', 45, 999, 249, TRUE
+            WHERE NOT EXISTS (SELECT 1 FROM "Services" WHERE "Name" = 'Wound Care & Injection');
+            """,
+            """
+            INSERT INTO "Services" ("Category", "Name", "Description", "DurationMinutes", "PriceInr", "PriceAed", "IsActive")
+            SELECT 'HelpingHand', 'Attendant 12-Hour Shift', 'A trained attendant stays for 12 hours to help with meals, mobility, toileting and company. No medical care.', 720, 899, 450, TRUE
+            WHERE NOT EXISTS (SELECT 1 FROM "Services" WHERE "Name" = 'Attendant 12-Hour Shift');
+            """,
+            """
+            INSERT INTO "Services" ("Category", "Name", "Description", "DurationMinutes", "PriceInr", "PriceAed", "IsActive")
+            SELECT 'Nursing', '12-Hour Nursing Shift', 'A nurse stays for 12 hours for close monitoring and medication.', 720, 1499, 1200, TRUE
+            WHERE NOT EXISTS (SELECT 1 FROM "Services" WHERE "Name" = '12-Hour Nursing Shift');
+            """,
+            """
+            INSERT INTO "Services" ("Category", "Name", "Description", "DurationMinutes", "PriceInr", "PriceAed", "IsActive")
+            SELECT 'HelpingHand', 'Companion Walk & Chat', 'A friendly companion for a walk, conversation, reading or games.', 60, 349, 59, TRUE
+            WHERE NOT EXISTS (SELECT 1 FROM "Services" WHERE "Name" = 'Companion Walk & Chat');
+            """,
+            """
+            INSERT INTO "Services" ("Category", "Name", "Description", "DurationMinutes", "PriceInr", "PriceAed", "IsActive")
+            SELECT 'HelpingHand', 'Errands & Groceries', 'Groceries, pharmacy pick-ups, bill payments and small household tasks.', 90, 399, 79, TRUE
+            WHERE NOT EXISTS (SELECT 1 FROM "Services" WHERE "Name" = 'Errands & Groceries');
+            """,
+            """
+            INSERT INTO "Services" ("Category", "Name", "Description", "DurationMinutes", "PriceInr", "PriceAed", "IsActive")
+            SELECT 'HelpingHand', 'Doctor Visit Escort', 'Accompany the elder to a clinic or hospital and back home.', 180, 899, 199, TRUE
+            WHERE NOT EXISTS (SELECT 1 FROM "Services" WHERE "Name" = 'Doctor Visit Escort');
+            """,
+            """
+            INSERT INTO "Services" ("Category", "Name", "Description", "DurationMinutes", "PriceInr", "PriceAed", "IsActive")
+            SELECT 'Physiotherapy', 'Physiotherapy Session at Home', 'A qualified physiotherapist comes to your home for gentle exercises that ease pain, keep you moving and help prevent falls.', 45, 799, 249, TRUE
+            WHERE NOT EXISTS (SELECT 1 FROM "Services" WHERE "Name" = 'Physiotherapy Session at Home');
+            """,
+            """
+            INSERT INTO "Services" ("Category", "Name", "Description", "DurationMinutes", "PriceInr", "PriceAed", "IsActive")
+            SELECT 'HelpingHand', 'Home-Cooked Meals (cook visits, 2 hours)', 'A cook comes to your home and prepares the day''s fresh meals the way you like them, then tidies the kitchen.', 120, 499, 119, TRUE
+            WHERE NOT EXISTS (SELECT 1 FROM "Services" WHERE "Name" = 'Home-Cooked Meals (cook visits, 2 hours)');
+            """,
+            """
+            INSERT INTO "CarePlans" ("Name", "Description", "ElderCountry", "Price", "Currency", "IsActive")
+            SELECT 'Parents in India — Care Plan', 'For a parent living in India, arranged by family abroad. Every calendar month: 4 nurse home visits (vitals & medicines) and 8 companion visits (walk & chat), one-tap SOS for your parent, and a monthly visit summary for you. Extra visits are charged at normal prices.', 'India', 499, 'AED', TRUE
+            WHERE NOT EXISTS (SELECT 1 FROM "CarePlans" WHERE "Name" = 'Parents in India — Care Plan');
+            """,
+            """
+            INSERT INTO "CarePlanItems" ("CarePlanId", "ServiceOfferingId", "VisitsPerMonth")
+            SELECT p."Id", s."Id", 4 FROM "CarePlans" p, "Services" s
+            WHERE p."Name" = 'Parents in India — Care Plan' AND s."Name" = 'Nurse Home Visit (vitals & medicines)'
+            AND NOT EXISTS (SELECT 1 FROM "CarePlanItems" i WHERE i."CarePlanId" = p."Id" AND i."ServiceOfferingId" = s."Id");
+            """,
+            """
+            INSERT INTO "CarePlanItems" ("CarePlanId", "ServiceOfferingId", "VisitsPerMonth")
+            SELECT p."Id", s."Id", 8 FROM "CarePlans" p, "Services" s
+            WHERE p."Name" = 'Parents in India — Care Plan' AND s."Name" = 'Companion Walk & Chat'
+            AND NOT EXISTS (SELECT 1 FROM "CarePlanItems" i WHERE i."CarePlanId" = p."Id" AND i."ServiceOfferingId" = s."Id");
+            """
+        ];
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -755,8 +837,8 @@ namespace ElderCare.Api.Data.Migrations.Postgres
                 table: "Users",
                 column: "ManagedByUserId");
 
-            // CR-043: catalogue data (services, the approved care plan), as the SQLite migrations add it.
-            foreach (var sql in CatalogueSeedSql.Postgres()) migrationBuilder.Sql(sql);
+            // CR-043: catalogue data (services, the approved care plan), as the SQLite migrations add it — frozen above.
+            foreach (var sql in SeedSql) migrationBuilder.Sql(sql);
         }
 
         /// <inheritdoc />

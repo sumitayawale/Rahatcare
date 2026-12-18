@@ -205,6 +205,12 @@ Set `Database__Provider=PostgreSQL` and `ConnectionStrings__Default` (from the p
 - **Logs:** SQL is logged without parameter values (EF Core's sensitive-data logging stays off), so no personal data
   reaches the logs.
 - **Data from the SQLite demo is not copied** — the demo only ever holds demo data.
+- **Never run Development mode against a production database.** `appsettings.Development.json` sets
+  `Database:MigrateOnStartup=true` (and turns on demo mode), so a Development instance would change the production
+  schema on start and add demo accounts. Production runs with `ASPNETCORE_ENVIRONMENT=Production` (the image default)
+  and `Database__MigrateOnStartup=false`; migrations are only applied with the reviewed script above.
+- **The SQLite default in `appsettings.json` is never used for PostgreSQL**: with `Database__Provider=PostgreSQL` the app
+  refuses to start unless `ConnectionStrings__Default` is a real PostgreSQL connection string (it names a `Host=`).
 
 ## Migrations
 

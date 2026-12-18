@@ -25,26 +25,94 @@ public static class TestDb
     public static TestConnection InMemory() => new();
 
     /// <summary>Creates a new PostgreSQL database and returns its connection string.</summary>
+    private static readonly object CreateLock = new();
+
+    /// <remarks>
+    /// CR-043 review: CREATE DATABASE copies template1, and PostgreSQL refuses two copies at the same moment
+    /// (55006 "source database is being accessed by other users"). Test classes run in parallel, so creation is
+    /// serialised in this process and retried a few times if another process is copying at the same moment.
+    /// </remarks>
     public static string CreatePostgresDatabase(string prefix = "eldercare_test")
     {
-        var name = $"{prefix}_{Guid.NewGuid():N}";
-        using var admin = new NpgsqlConnection(PostgresServer);
-        admin.Open();
-        using var cmd = admin.CreateCommand();
-        cmd.CommandText = $"CREATE DATABASE \"{name}\"";
-        cmd.ExecuteNonQuery();
+        SweepOld();
+        var name = $"{prefix}_{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid():N}"; // ≤ 63 characters; the time is for the sweep
+        lock (CreateLock)
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    using var admin = new NpgsqlConnection(PostgresServer);
+                    admin.Open();
+                    using var cmd = admin.CreateCommand();
+                    cmd.CommandText = $"CREATE DATABASE \"{name}\"";
+                    cmd.ExecuteNonQuery();
+                    break;
+                }
+                catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ObjectInUse && attempt < 10)
+                {
+                    Thread.Sleep(100 * attempt);
+                }
+            }
+        }
         return new NpgsqlConnectionStringBuilder(PostgresServer) { Database = name }.ConnectionString;
     }
 
+    /// <remarks>
+    /// CR-043 review: WITH (FORCE) cannot end an autovacuum worker that happens to be on the database (42501 for a
+    /// non-superuser), and another drop/copy may be running (55006). Such a moment is retried; if it still fails, the
+    /// test is not failed for it — the database is left and removed by the next run's sweep (<see cref="SweepOld"/>).
+    /// </remarks>
     public static void DropPostgresDatabase(string connectionString)
     {
         var name = new NpgsqlConnectionStringBuilder(connectionString).Database;
         NpgsqlConnection.ClearAllPools();
-        using var admin = new NpgsqlConnection(PostgresServer);
-        admin.Open();
-        using var cmd = admin.CreateCommand();
-        cmd.CommandText = $"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)";
-        cmd.ExecuteNonQuery();
+        for (var attempt = 1; attempt <= 10; attempt++)
+        {
+            try
+            {
+                using var admin = new NpgsqlConnection(PostgresServer);
+                admin.Open();
+                using var cmd = admin.CreateCommand();
+                cmd.CommandText = $"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)";
+                cmd.ExecuteNonQuery();
+                return;
+            }
+            catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.InsufficientPrivilege or PostgresErrorCodes.ObjectInUse)
+            {
+                Thread.Sleep(200 * attempt);
+            }
+        }
+    }
+
+    private static int _swept;
+
+    /// <summary>Drops test databases older than an hour, left by an interrupted run (once per test process).</summary>
+    public static void SweepOld()
+    {
+        if (Interlocked.Exchange(ref _swept, 1) == 1) return;
+        try
+        {
+            using var admin = new NpgsqlConnection(PostgresServer);
+            admin.Open();
+            var old = new List<string>();
+            var cutoff = DateTime.UtcNow.AddHours(-1).ToString("yyyyMMddHHmmss");
+            using (var q = admin.CreateCommand())
+            {
+                q.CommandText = "SELECT datname FROM pg_database WHERE datname LIKE 'eldercare\\_test\\_%'";
+                using var r = q.ExecuteReader();
+                while (r.Read()) old.Add(r.GetString(0));
+            }
+            // names are eldercare_test_<yyyyMMddHHmmss>_<guid>: older than an hour = left by an interrupted run
+            old = old.Where(n => n.Split('_') is [_, _, var stamp, _] && stamp.Length == 14 && string.CompareOrdinal(stamp, cutoff) < 0).ToList();
+            foreach (var name in old)
+            {
+                using var drop = admin.CreateCommand();
+                drop.CommandText = $"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)";
+                try { drop.ExecuteNonQuery(); } catch (PostgresException) { /* still in use: next time */ }
+            }
+        }
+        catch (PostgresException) { /* the sweep is best effort */ }
     }
 
     /// <summary>A context on <paramref name="connectionString"/> for the provider under test (PostgresDbContext on PostgreSQL).</summary>

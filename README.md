@@ -102,6 +102,8 @@ pinned in `backend/.config/dotnet-tools.json` (no global install): run `cd backe
   applied when the API starts.
 - **Production / staging:** `Database:MigrateOnStartup` is `false` (default in `appsettings.json`). Migrations are a
   separate, approved release step. The API refuses to start (with a clear log message) if the database is behind.
+  On **PostgreSQL** (production, CR-043) apply the idempotent script from `docs/DEPLOY.md`, section
+  "PostgreSQL (production, CR-043)" — the SQLite bundle below is for SQLite only.
 - **Changing the model:** add a migration for **both** databases (CR-043: SQLite and PostgreSQL keep separate sets):
   ```bash
   cd backend

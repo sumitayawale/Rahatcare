@@ -281,7 +281,7 @@ Sumit reviewed the phase 1 before/after page and asked for changes in these area
 - Process: Sumit sees before/after screenshots before the pull request.
 
 ### CR-036 — Make the intermittent refresh test diagnosable (and fix any real cause)
-- Status: **Approved by Sumit on 17 Dec 2026** → In progress · Risk: Low (tests; app code only if a real timing gap is found) · Effort: S
+- Status: **Approved by Sumit on 17 Dec 2026** → Diagnosis done: **real bug found** (see CR-040) · test now reports every request's status and body → Pull request opened · Risk: Low (tests; app code only if a real timing gap is found) · Effort: S
 - Why: `MultiTabRefreshApiTests.ConcurrentRefreshWithTheSameToken_BothSucceed` (CR-015) failed once in about 50 runs and could not be explained. A test that fails now and then with no explanation can hide a real problem.
 - Scope: record the status code and body of every parallel request when an assertion fails; reproduce under load; if the cause is a real race or lock timeout in the app, report it as a proposed fix (needs Sumit's approval) — do not change app behaviour without approval.
 
@@ -289,6 +289,13 @@ Sumit reviewed the phase 1 before/after page and asked for changes in these area
 - Status: **Approved by Sumit on 17 Dec 2026** → Reviewer findings applied → Pull request opened · Risk: None (no code) · Effort: S
 - Why: Missed check-ins, missed medicines, SOS and "caregiver arrived" only show inside the app, so someone must watch the dashboard. Sumit asked for a plan for SMS / WhatsApp alerts.
 - Scope: `docs/NOTIFICATIONS_PLAN.md` — what to send to whom, channels, providers and indicative costs for India and the UAE, rules and consent, privacy (no health details in messages), architecture, rollout and decisions needed from Sumit. Nothing is built until Sumit approves a follow-up CR.
+
+### CR-040 — Concurrent login renewals can fail with "database is locked" and log users out
+- Status: Proposed (found by CR-036; reviewer confirmed the diagnosis and found a worse consequence) · Risk: Low · Effort: S
+- Finding: when several browser tabs renew the login at the same moment, one request can get HTTP 500 (`SQLite Error 5: database is locked`, while saving the new refresh token) and the frontend then logs the user out. Reproduced: 1 in 200 on a quiet machine; 9% of iterations (54 of 600) under load; 4.7% with production-like settings. With SQLite in WAL mode: 0 of 600. Not a test problem. Also possible on the demo deployment.
+- **Worse than one tab logging out (reviewer):** the rotation of the old token and the insert of the new one are not in one transaction. If the insert fails, the old token is already marked used with no successor and no new cookie is set. Every tab keeps the old token; after the 30-second grace, the next renewal presents it, which counts as token reuse and **ends every session of that user on every device**.
+- Proposed fix: (A) SQLite WAL mode at startup (one-time `PRAGMA journal_mode=WAL`) plus an explicit busy timeout; (B) the frontend retries a failed renewal once and logs the user out only on a real 401; (C) optional: avoid `RETURNING` on the refresh-token insert; **(D) run the rotation and the new-token insert in one transaction (or retry the insert on the server) so a failed insert never leaves the old token rotated; test that forces the insert to fail and checks the old token can still be renewed.**
+- WAL notes: fine on the local `/data` volume and Codespaces; **unsafe on network file systems** (Azure Files / App Service `/home` — `docs/DEPLOY.md` already warns); backups must include or checkpoint the `-wal` file; several instances still need PostgreSQL.
 
 ### CR-041 — Go-live plan for 1 January 2027 (document only)
 - Status: **Approved by Sumit on 18 Dec 2026** ("Plan for this date for go live") → Pull request opened · Risk: None (no code) · Effort: S

@@ -36,7 +36,7 @@ export default function Services() {
         </div>
       </section>
 
-      <div className="pub-wrap pub-svc-wrap">
+      <div className={`pub-wrap pub-svc-wrap${services === null ? ' is-loading' : ''}`}>
         {services === null && <div className="stack" role="status" aria-label="Loading services"><Skeleton height={180} /><Skeleton height={180} /></div>}
         {services === 'error' && (
           <div className="pub-error" role="alert">

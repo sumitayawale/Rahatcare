@@ -84,8 +84,11 @@
   .pub-header .btn { padding: 0 12px; }
   .pub-actions { gap: 4px; }
 }
-:root[data-text-size="3"] .pub-header .brand-word, :root[data-text-size="4"] .pub-header .brand-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-@media (max-width: 380px) { .pub-header .brand-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
+/* the wordmark always stays visible; on very narrow screens "Log in" moves into the Menu sheet instead */
+@media (max-width: 359px) { .pub-header .pub-mob .btn-quiet { display: none; } .pub-header .brand { font-size: 18px; } }
+.pub [id] { scroll-margin-top: calc(var(--topbar-h, 68px) + 16px); }
+.pub-svc-wrap.is-loading { min-height: 1500px; }
+@media (max-width: 560px) { .pub-hero-art .hero-float { display: none; } }
 
 /* the phone menu sheet */
 .pub-sheet-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(15, 30, 32, .55); animation: fade var(--ease); }
@@ -332,3 +335,4 @@
 }
 @media (max-width: 560px) { .pub-hero-links > span { display: none; } }
 .pub-sheet-prefs .textsize { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; } .pub-sheet-prefs .textsize button { font-size: 15px !important; padding: 0; }
+.pub-header .brand-word { font-size: inherit; }

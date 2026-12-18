@@ -36,14 +36,14 @@ export function HeroScene({ className = 'pub-hero-art' }) {
         <SceneBody g={g} />
       </g>
       {/* card 1: the daily check-in, as the family abroad sees it */}
-      <g transform="translate(396 22)" filter={url('sh')}>
+      <g className="hero-float" transform="translate(396 22)" filter={url('sh')}>
         <rect width="228" height="82" rx="18" fill="#ffffff" /><rect width="228" height="82" rx="18" fill="none" stroke="#eadfca" />
         <circle cx="40" cy="41" r="21" fill="#e8f2ea" /><path d="m30 41.5 7 7 14-14.5" fill="none" stroke="#1a6338" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
         <text x="73" y="36" fontFamily={SANS} fontSize="15" fontWeight="600" fill="#3a4a4d">Daily check-in</text>
         <text x="73" y="60" fontFamily={SANS} fontSize="17" fontWeight="800" fill="#14262a">Dad is OK today</text>
       </g>
       {/* card 2: the caregiver has arrived */}
-      <g transform="translate(6 396)" filter={url('sh')}>
+      <g className="hero-float" transform="translate(6 396)" filter={url('sh')}>
         <rect width="252" height="78" rx="18" fill="#ffffff" /><rect width="252" height="78" rx="18" fill="none" stroke="#eadfca" />
         <rect x="16" y="16" width="46" height="46" rx="14" fill={url('emerald')} />
         <circle cx="39" cy="32" r="6" fill="#e3cf9f" /><path d="M28 51c1-7 5-10 11-10s10 3 11 10" fill="#e3cf9f" />

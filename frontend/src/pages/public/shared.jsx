@@ -65,7 +65,7 @@ export function Steps({ items }) {
 
 /** The plan, as a calm card (families page) — price, what is included, how it is paid. */
 export function PlanCard({ plan }) {
-  if (!plan) return <div className="pub-plan pub-plan-loading skeleton" aria-busy="true" style={{ minHeight: 320 }} />
+  if (!plan) return <div id="plan" className="pub-plan pub-plan-loading skeleton" aria-busy="true" style={{ minHeight: 320 }} />
   return (
     <div className="pub-plan" id="plan">
       <p className="pub-eyebrow">The care plan</p>

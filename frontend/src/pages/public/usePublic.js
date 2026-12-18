@@ -32,12 +32,26 @@ export function useReveal() {
   }, [pathname])
 }
 
-/** Scroll to the top on each public page change (or to the #anchor, if there is one). */
+/**
+ * Scroll to the top on each public page change, or to the #anchor. Content above an anchor (e.g. the services list)
+ * loads after the first paint and pushes the target down, so the scroll is re-applied while the page height settles
+ * (up to 4 s), and stops as soon as the visitor scrolls, taps or presses a key themselves.
+ */
 export function ScrollToTop() {
   const { pathname, hash } = useLocation()
   useEffect(() => {
-    if (hash) { const el = document.getElementById(hash.slice(1)); if (el) { el.scrollIntoView(); return } }
-    window.scrollTo(0, 0)
+    if (!hash) { window.scrollTo(0, 0); return }
+    const id = decodeURIComponent(hash.slice(1))
+    let stopped = false
+    const go = () => { if (!stopped) document.getElementById(id)?.scrollIntoView() }
+    const stop = () => { stopped = true }
+    go()
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(go)
+    ro?.observe(document.body)
+    const timer = setTimeout(() => { stop(); ro?.disconnect() }, 4000)
+    const events = ['wheel', 'touchstart', 'keydown', 'mousedown']
+    events.forEach(e => window.addEventListener(e, stop, { passive: true, once: true }))
+    return () => { stop(); clearTimeout(timer); ro?.disconnect(); events.forEach(e => window.removeEventListener(e, stop)) }
   }, [pathname, hash])
   return null
 }

@@ -11,7 +11,7 @@ namespace ElderCare.Tests;
 /// <summary>CR-019: managed elders, care plan coverage, monthly allowance and plan administration (service level).</summary>
 public class CarePlanTests : IDisposable
 {
-    private readonly SqliteConnection _conn = new("Data Source=:memory:");
+    private readonly TestConnection _conn = TestDb.InMemory(); // CR-043: SQLite in memory, or a fresh PostgreSQL database
     private readonly AppDbContext _db;
     private readonly FakeClock _clock = new(new DateTimeOffset(2026, 12, 10, 6, 0, 0, TimeSpan.Zero));
     private readonly BookingService _bookings;
@@ -24,7 +24,7 @@ public class CarePlanTests : IDisposable
     public CarePlanTests()
     {
         _conn.Open();
-        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_conn).Options);
+        _db = _conn.NewContext();
         _db.Database.Migrate(); // the plan and the services come from the migrations
         _plan = _db.CarePlans.Include(p => p.Items).Single();
         _nurse = _db.Services.Single(s => s.Name == "Nurse Home Visit (vitals & medicines)");
@@ -375,15 +375,11 @@ public class CarePlanTests : IDisposable
 /// <summary>CR-019: two bookings made at the same moment must not both take the last included visit.</summary>
 public class CarePlanConcurrencyTests : IDisposable
 {
-    private readonly string _path = Path.Combine(Path.GetTempPath(), $"eldercare-plan-race-{Guid.NewGuid():N}.db");
-    private string Cs => $"Data Source={_path};Pooling=False;Default Timeout=30";
-    private AppDbContext NewDb() => new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(Cs).Options);
+    // CR-043: an SQLite file, or a fresh PostgreSQL database (ELDERCARE_TEST_DB=postgres)
+    private readonly TestDb.SharedDatabase _shared = new(";Pooling=False;Default Timeout=30");
+    private AppDbContext NewDb() => _shared.NewContext();
 
-    public void Dispose()
-    {
-        foreach (var f in new[] { _path, _path + "-wal", _path + "-shm", _path + "-journal" })
-            if (File.Exists(f)) File.Delete(f);
-    }
+    public void Dispose() => _shared.Dispose();
 
     [Fact]
     public async Task ConcurrentBookings_NeverExceedTheAllowance()

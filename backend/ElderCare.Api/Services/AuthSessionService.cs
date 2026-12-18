@@ -67,12 +67,12 @@ public class AuthSessionService(AppDbContext db, TokenService tokens, JwtOptions
         for (var attempt = 1; ; attempt++)
         {
             try { return await RotateAsync(current, stamp, http); }
-            catch (Exception ex) when (IsBusy(ex) && attempt < RotateAttempts)
+            catch (Exception ex) when (DbRetry.IsTransient(ex) && attempt < RotateAttempts)
             {
                 db.ChangeTracker.Clear();
                 await Task.Delay(TimeSpan.FromMilliseconds(50 * attempt));
             }
-            catch (Exception ex) when (ex is DbUpdateException or Microsoft.Data.Sqlite.SqliteException)
+            catch (Exception ex) when (DbRetry.IsDatabaseError(ex))
             {
                 db.ChangeTracker.Clear();
                 throw new SessionRenewalUnavailableException(ex);
@@ -81,9 +81,6 @@ public class AuthSessionService(AppDbContext db, TokenService tokens, JwtOptions
     }
 
     private const int RotateAttempts = 3;
-
-    private static bool IsBusy(Exception ex) =>
-        (ex as Microsoft.Data.Sqlite.SqliteException ?? ex.InnerException as Microsoft.Data.Sqlite.SqliteException) is { SqliteErrorCode: 5 or 6 }; // BUSY / LOCKED
 
     private async Task<User?> RotateAsync(RefreshToken current, string stamp, HttpContext http)
     {

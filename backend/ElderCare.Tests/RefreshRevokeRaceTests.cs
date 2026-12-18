@@ -32,7 +32,7 @@ public class RefreshRevokeRaceTests : IDisposable
                 revoke.Transaction = command.Transaction;
                 // What BookingService.SetCaregiverVerifiedAsync(verified: false) does to the user's sessions.
                 revoke.CommandText = $"""
-                    UPDATE "Users" SET "IsVerified" = 0, "SecurityStamp" = 'revoked-stamp' WHERE "Id" = {id};
+                    UPDATE "Users" SET "IsVerified" = FALSE, "SecurityStamp" = 'revoked-stamp' WHERE "Id" = {id};
                     UPDATE "RefreshTokens" SET "RevokedAt" = '2026-12-11 00:00:00' WHERE "UserId" = {id} AND "RevokedAt" IS NULL;
                     """;
                 revoke.ExecuteNonQuery();
@@ -51,7 +51,7 @@ public class RefreshRevokeRaceTests : IDisposable
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
-    private readonly SqliteConnection _conn = new("Data Source=:memory:");
+    private readonly TestConnection _conn = TestDb.InMemory(); // CR-043: SQLite in memory, or a fresh PostgreSQL database
     private readonly RevokeBeforeRefreshTokenInsert _interceptor = new();
     private readonly AppDbContext _db;
     private readonly AuthSessionService _sessions;
@@ -60,7 +60,7 @@ public class RefreshRevokeRaceTests : IDisposable
     public RefreshRevokeRaceTests()
     {
         _conn.Open();
-        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_conn).AddInterceptors(_interceptor).Options);
+        _db = _conn.NewContext(_interceptor);
         _db.Database.Migrate();
         _caregiver = new User { FullName = "C", Email = "c@x.com", Role = UserRole.Caregiver, Skills = "Bathing", IsVerified = true };
         _db.Add(_caregiver);

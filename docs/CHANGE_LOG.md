@@ -326,7 +326,7 @@ Approved by Sumit on 18 Dec 2026 ("Approve all six"), as proposed in `docs/GO_LI
 - Scope: Azure resource group, staging and production, custom domain + HTTPS, GitHub Actions build/test/deploy (deploys to production only on a manual approval by Sumit), secrets in Key Vault, Docker image built and run for the first time. No deploy to production without Sumit's separate release approval.
 
 ### CR-043 — Production database: PostgreSQL
-- Status: **Approved by Sumit on 18 Dec 2026** → In progress · Risk: High (riskiest item) · Effort: L (4–6 d)
+- Status: **Approved by Sumit on 18 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: High (riskiest item) · Effort: L (4–6 d)
 - Scope: PostgreSQL support in the data layer (SQLite stays for tests/demo), regenerated migrations, fix SQLite-only code (raw SQL, booking/plan locking), all tests green on both databases. Decision point Tue 22 Dec; if not green by Thu 24 Dec, fall back to one VM with SQLite + WAL + nightly backup (beta only, ≤ 15 families).
 
 ### CR-044 — Production configuration, first admin, security headers
@@ -362,3 +362,4 @@ Approved by Sumit on 18 Dec 2026 ("Approve all six"), as proposed in `docs/GO_LI
 - Scope: reword the emergency-contact and family consent sentences so they do not promise automatic messages the app does not send yet (new consent version `v2-2026-12`; old records keep their version); fix the comment in `CareTrackingController.cs` that says the caregiver can see the arrival selfie.
 - **CR-050/051 result (18 Dec):** reviewer APPROVE; 405/405 tests ×3; no schema change. Amendment **approved by Sumit on 18 Dec 2026**: a visit still In Progress at local midnight (overnight care) keeps the caregiver's Medical ID access (reduced view) until it is completed; Accepted-not-started stays visit-day only.
 - **Known limitations accepted for the beta (reviewer, 18 Dec):** a visit left In Progress keeps the caregiver's reduced Medical ID access until it is completed or cancelled (no auto-expiry; cheap fix if wanted: cap at 24 h or an admin sweep); after midnight an In Progress caregiver can mark the new day's doses as given (2-hour early limit applies; recorded as marked by Caregiver).
+- **CR-043 result (18 Dec):** reviewer APPROVE after one round of changes (PostgreSQL connection-string check, migration pointers, test DB cleanup, frozen seed). SQLite 417/417 ×3; PostgreSQL 16: 410 passed + 7 SQLite-only skipped ×3 (developer ×5); no pending model changes for either context. Not yet tried on Azure's managed PostgreSQL (TLS, firewall, migration role: check during CR-042/044). Two migration sets from now on: every model change needs a migration for both.

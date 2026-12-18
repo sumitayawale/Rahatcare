@@ -46,7 +46,7 @@ public class RefreshInsertFailureTests : IDisposable
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
-    private readonly SqliteConnection _conn = new("Data Source=:memory:");
+    private readonly TestConnection _conn = TestDb.InMemory(); // CR-043: SQLite in memory, or a fresh PostgreSQL database
     private readonly FailRefreshTokenInsert _fail = new();
     private readonly AppDbContext _db;
     private readonly AuthSessionService _sessions;
@@ -55,7 +55,7 @@ public class RefreshInsertFailureTests : IDisposable
     public RefreshInsertFailureTests()
     {
         _conn.Open();
-        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_conn).AddInterceptors(_fail).Options);
+        _db = _conn.NewContext(_fail);
         _db.Database.Migrate();
         _user = new User { FullName = "E", Email = "e@x.com", Role = UserRole.Elder };
         _db.Add(_user);

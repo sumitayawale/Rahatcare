@@ -96,28 +96,34 @@ public class BookingService(AppDbContext db, TimeProvider clock, BookingSettings
             holdUntil = hold > Now ? hold : null;
         }
 
-        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-        var cover = await CarePlanService.FindCoverAsync(db, elder, service.Id, when);
-
-        var booking = new Booking
+        // CR-043: on PostgreSQL a SERIALIZABLE transaction that collides with another is refused (40001) and must run
+        // again — DbRetry does that, so the allowance check is re-done on fresh data. (SQLite simply serialises writers.)
+        var id = await DbRetry.RunAsync(db, async () =>
         {
-            ElderId = elderId, ServiceOfferingId = service.Id, ScheduledAt = when, BookedByUserId = bookedByUserId,
-            // CR-018: snapshot price and currency so later price changes don't alter this booking.
-            // CR-019 review: a plan visit keeps its normal value (what the caregiver's share is based on); CoveredByPlan
-            // tells the family it is "Included in plan" (no charge to them).
-            Country = elder.Country,
-            Price = Money.PriceFor(service, elder.Country),
-            Currency = Money.CurrencyFor(elder.Country),
-            CoveredByPlan = cover is not null, PlanSubscriptionId = cover?.Id,
-            AddressLine = address.AddressLine, Locality = address.Locality, City = address.City, Pincode = address.Pincode,
-            Notes = string.IsNullOrWhiteSpace(req.Notes) ? elder.CareNotes : req.Notes.Trim(), CreatedAt = Now,
-            WomenOnly = womenOnly, PreferredCaregiverId = req.PreferredCaregiverId, PreferredHoldUntil = holdUntil,
-        };
-        db.Bookings.Add(booking);
-        await db.SaveChangesAsync();
-        await tx.CommitAsync();
-        db.Entry(booking).State = EntityState.Detached;
-        return await GetAsync(booking.Id);
+            await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            var cover = await CarePlanService.FindCoverAsync(db, elder, service.Id, when);
+
+            var booking = new Booking
+            {
+                ElderId = elderId, ServiceOfferingId = service.Id, ScheduledAt = when, BookedByUserId = bookedByUserId,
+                // CR-018: snapshot price and currency so later price changes don't alter this booking.
+                // CR-019 review: a plan visit keeps its normal value (what the caregiver's share is based on); CoveredByPlan
+                // tells the family it is "Included in plan" (no charge to them).
+                Country = elder.Country,
+                Price = Money.PriceFor(service, elder.Country),
+                Currency = Money.CurrencyFor(elder.Country),
+                CoveredByPlan = cover is not null, PlanSubscriptionId = cover?.Id,
+                AddressLine = address.AddressLine, Locality = address.Locality, City = address.City, Pincode = address.Pincode,
+                Notes = string.IsNullOrWhiteSpace(req.Notes) ? elder.CareNotes : req.Notes.Trim(), CreatedAt = Now,
+                WomenOnly = womenOnly, PreferredCaregiverId = req.PreferredCaregiverId, PreferredHoldUntil = holdUntil,
+            };
+            db.Bookings.Add(booking);
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            db.Entry(booking).State = EntityState.Detached;
+            return booking.Id;
+        });
+        return await GetAsync(id);
     }
 
     public async Task<Booking> GetAsync(int id) =>

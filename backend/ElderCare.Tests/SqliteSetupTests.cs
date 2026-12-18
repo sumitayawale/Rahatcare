@@ -36,14 +36,14 @@ public class SqliteSetupTests
         return (mode, timeout);
     }
 
-    [Fact]
+    [SqliteOnlyFact]
     public async Task NonPooledConnections_UseWal_AndTheBusyTimeout()
     {
         using var factory = new ApiFactory(); // the test host uses Pooling=False
         Assert.Equal(("wal", (long)SqliteSetup.BusyTimeoutMs), await Pragmas(factory));
     }
 
-    [Fact]
+    [SqliteOnlyFact]
     public async Task PooledConnections_UseWal_AndTheBusyTimeout_EveryTime()
     {
         using var factory = new PooledFactory();
@@ -51,7 +51,7 @@ public class SqliteSetupTests
         Assert.Equal(("wal", (long)SqliteSetup.BusyTimeoutMs), await Pragmas(factory)); // a reused pooled connection too
     }
 
-    [Fact]
+    [SqliteOnlyFact]
     public void InMemoryDatabases_AreLeftAlone()
     {
         using var conn = new SqliteConnection("Data Source=:memory:");

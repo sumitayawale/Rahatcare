@@ -45,6 +45,12 @@ cd frontend && npm install && npm run dev                          # app on http
 ```bash
 cd backend && dotnet test
 ```
+The same suite also runs on a real PostgreSQL (CR-043). The user needs `CREATEDB`; each test class gets its own
+database, dropped afterwards. The connection string stays in your shell, never in git:
+```bash
+cd backend && ELDERCARE_TEST_DB=postgres ELDERCARE_TEST_PG="Host=127.0.0.1;Username=<user>;Password=<password>;Database=postgres" dotnet test
+```
+A handful of SQLite-only tests (old migration history, WAL settings) are skipped in that run.
 
 > **Upgrading from a copy made before database migrations (CR-010)?** Delete `backend/ElderCare.Api/eldercare.db`
 > (and any `eldercare.db-shm` / `eldercare.db-wal`) once. Old databases can't be upgraded; the app stops with a clear
@@ -96,13 +102,18 @@ pinned in `backend/.config/dotnet-tools.json` (no global install): run `cd backe
   applied when the API starts.
 - **Production / staging:** `Database:MigrateOnStartup` is `false` (default in `appsettings.json`). Migrations are a
   separate, approved release step. The API refuses to start (with a clear log message) if the database is behind.
-- **Changing the model:**
+  On **PostgreSQL** (production, CR-043) apply the idempotent script from `docs/DEPLOY.md`, section
+  "PostgreSQL (production, CR-043)" — the SQLite bundle below is for SQLite only.
+- **Changing the model:** add a migration for **both** databases (CR-043: SQLite and PostgreSQL keep separate sets):
   ```bash
   cd backend
-  dotnet ef migrations add <Name> --project ElderCare.Api --output-dir Data/Migrations
-  dotnet ef migrations has-pending-model-changes --project ElderCare.Api   # should report no changes afterwards
+  dotnet ef migrations add <Name> --project ElderCare.Api --context AppDbContext --output-dir Data/Migrations
+  dotnet ef migrations add <Name> --project ElderCare.Api --context PostgresDbContext --output-dir Data/Migrations/Postgres
+  dotnet ef migrations has-pending-model-changes --project ElderCare.Api --context AppDbContext       # no changes
+  dotnet ef migrations has-pending-model-changes --project ElderCare.Api --context PostgresDbContext  # no changes
   ```
-  Commit the generated files. `dotnet test` also fails if the model and the latest migration don't match.
+  Commit the generated files. `dotnet test` also fails if the model and the latest migration of either set don't match.
+  Data steps written as raw SQL must work on both (e.g. `TRUE`/`FALSE` for booleans, double-quoted names).
 
 **Applying migrations in a release.** Take a backup of the database first. SQLite runs in WAL mode (CR-040), so copy it
 with `sqlite3 rahatcare.db "VACUUM INTO 'backup.db'"` (or `.backup`), not by copying the `.db` file alone — see

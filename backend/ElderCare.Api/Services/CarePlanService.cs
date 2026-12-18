@@ -91,29 +91,34 @@ public class CarePlanService(AppDbContext db, TimeProvider clock)
     /// <summary>Family requests a plan for one of their own managed elders.</summary>
     public async Task<PlanSubscription> RequestAsync(int familyUserId, int elderId, int carePlanId)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        var elder = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == elderId && u.Role == UserRole.Elder && u.ManagedByUserId == familyUserId)
-                    ?? throw new BookingException("Elder not found", 404);
-        var plan = await db.CarePlans.AsNoTracking().FirstOrDefaultAsync(p => p.Id == carePlanId && p.IsActive)
-                   ?? throw new BookingException("Plan not found", 404);
-        if (plan.ElderCountry != elder.Country)
-            throw new BookingException($"This plan is for parents living in {plan.ElderCountry}");
-        var open = await db.PlanSubscriptions.AsNoTracking()
-            .FirstOrDefaultAsync(s => s.ElderId == elderId && (s.Status == SubscriptionStatus.Pending || s.Status == SubscriptionStatus.Active));
-        if (open is { Status: SubscriptionStatus.Active, CurrentPeriodEnd: { } paidEnd })
-            throw new BookingException($"This parent already has an active plan, paid until {PaidUntilText(elder.Country, paidEnd)}", 409);
-        if (open is not null)
-            throw new BookingException("This parent already has a plan (requested or active)", 409);
-
-        var sub = new PlanSubscription
+        // CR-043: re-run on a PostgreSQL serialization failure (two requests at the same moment), see DbRetry.
+        var id = await DbRetry.RunAsync(db, async () =>
         {
-            FamilyUserId = familyUserId, ElderId = elderId, CarePlanId = plan.Id, Status = SubscriptionStatus.Pending,
-            Price = plan.Price, Currency = plan.Currency, CreatedAt = Now,
-        };
-        db.PlanSubscriptions.Add(sub);
-        await db.SaveChangesAsync();
-        await tx.CommitAsync();
-        return await GetAsync(sub.Id);
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            var elder = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == elderId && u.Role == UserRole.Elder && u.ManagedByUserId == familyUserId)
+                        ?? throw new BookingException("Elder not found", 404);
+            var plan = await db.CarePlans.AsNoTracking().FirstOrDefaultAsync(p => p.Id == carePlanId && p.IsActive)
+                       ?? throw new BookingException("Plan not found", 404);
+            if (plan.ElderCountry != elder.Country)
+                throw new BookingException($"This plan is for parents living in {plan.ElderCountry}");
+            var open = await db.PlanSubscriptions.AsNoTracking()
+                .FirstOrDefaultAsync(s => s.ElderId == elderId && (s.Status == SubscriptionStatus.Pending || s.Status == SubscriptionStatus.Active));
+            if (open is { Status: SubscriptionStatus.Active, CurrentPeriodEnd: { } paidEnd })
+                throw new BookingException($"This parent already has an active plan, paid until {PaidUntilText(elder.Country, paidEnd)}", 409);
+            if (open is not null)
+                throw new BookingException("This parent already has a plan (requested or active)", 409);
+
+            var sub = new PlanSubscription
+            {
+                FamilyUserId = familyUserId, ElderId = elderId, CarePlanId = plan.Id, Status = SubscriptionStatus.Pending,
+                Price = plan.Price, Currency = plan.Currency, CreatedAt = Now,
+            };
+            db.PlanSubscriptions.Add(sub);
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return sub.Id;
+        });
+        return await GetAsync(id);
     }
 
     /// <summary>CR-014: the last paid day (the stored period end is exclusive: midnight local time), e.g. "31 Dec 2026 (IST)".</summary>

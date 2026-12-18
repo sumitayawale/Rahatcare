@@ -13,7 +13,8 @@ from configuration.
 | Setting | Required | Example / default | Notes |
 |---|---|---|---|
 | `Jwt__Key` | **yes** | 32+ random characters | Secret. Generate with `openssl rand -base64 48`. Never commit it. |
-| `ConnectionStrings__Default` | no | `Data Source=/data/rahatcare.db` | SQLite file path (default in the image). |
+| `Database__Provider` | no | `Sqlite` (default) or `PostgreSQL` | CR-043: SQLite for the demo, Codespaces and tests; PostgreSQL for production. |
+| `ConnectionStrings__Default` | no (SQLite) / **yes** (PostgreSQL) | `Data Source=/data/rahatcare.db` · `Host=db.example;Database=rahatcare;Username=rahatcare_app;Password=…;SSL Mode=Require` | SQLite file path (default in the image), or the PostgreSQL connection string — **a secret**: set it in the environment / secret store, never in git. The app refuses to start on PostgreSQL without it. |
 | `Database__MigrateOnStartup` | no | `false` (image default) | `true` applies migrations at startup. OK for the demo; see "Migrations". |
 | `Demo__Enabled` | no | `false` | `true` seeds demo elder/caregiver accounts (India + UAE) and a Dubai family member with a mother in Pune on the care plan (all password `Demo@123`), and shows demo-login buttons and a "Demo version" banner. The approved service catalogue is always present (it comes from a migration). |
 | `Demo__AdminPassword` | no (secret) | strong random password | Demo mode only: creates `admin@rahatcare.demo` with this password. Not set → no demo admin is created (a warning is logged). There is no one-tap admin button. |
@@ -183,6 +184,34 @@ database — never delete only one of them while the app runs, and delete all th
 
 **Removing everything:** `az group delete -n rg-rahatcare-demo`.
 
+## PostgreSQL (production, CR-043)
+
+Set `Database__Provider=PostgreSQL` and `ConnectionStrings__Default` (from the platform's secret store, e.g. App Service
+"Connection strings" or Key Vault). Everything else is the same image.
+- **Database and user:** create an empty database and a login role that owns it (it needs to create tables when the
+  migrations run). Use TLS (`SSL Mode=Require`) to a managed server (e.g. Azure Database for PostgreSQL Flexible Server).
+- **Migrations:** PostgreSQL has its own migrations (`Data/Migrations/Postgres`, context `PostgresDbContext`). Apply them
+  as a release step, after a backup, with an idempotent script or a bundle:
+  ```bash
+  cd backend && dotnet tool restore
+  dotnet ef migrations script --idempotent --project ElderCare.Api --context PostgresDbContext -o migrate-postgres.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrate-postgres.sql
+  ```
+  A new database also gets the service catalogue and the care plan from these migrations (as with SQLite).
+- **Backups:** use the managed server's automatic backups (point-in-time restore) and, before each release, a
+  `pg_dump --format=custom "$DATABASE_URL" -f rahatcare-$(date +%F).dump`.
+- **Several instances:** PostgreSQL is what makes more than one app instance possible. Note that login rate limits
+  are still counted per instance (see "Rate limits are per instance").
+- **Logs:** SQL is logged without parameter values (EF Core's sensitive-data logging stays off), so no personal data
+  reaches the logs.
+- **Data from the SQLite demo is not copied** — the demo only ever holds demo data.
+- **Never run Development mode against a production database.** `appsettings.Development.json` sets
+  `Database:MigrateOnStartup=true` (and turns on demo mode), so a Development instance would change the production
+  schema on start and add demo accounts. Production runs with `ASPNETCORE_ENVIRONMENT=Production` (the image default)
+  and `Database__MigrateOnStartup=false`; migrations are only applied with the reviewed script above.
+- **The SQLite default in `appsettings.json` is never used for PostgreSQL**: with `Database__Provider=PostgreSQL` the app
+  refuses to start unless `ConnectionStrings__Default` is a real PostgreSQL connection string (it names a `Host=`).
+
 ## Migrations
 
 - **Demo:** `Database__MigrateOnStartup=true` applies pending migrations when the container starts. Acceptable because
@@ -195,7 +224,7 @@ database — never delete only one of them while the app runs, and delete all th
   dotnet ef migrations bundle --project ElderCare.Api -o efbundle --force
   ./efbundle --connection "Data Source=/path/to/rahatcare.db"
   ```
-  After moving to SQL Server / PostgreSQL, use `dotnet ef migrations script --idempotent` instead (see README).
+  On PostgreSQL use `dotnet ef migrations script --idempotent --context PostgresDbContext` instead (see "PostgreSQL" above).
 
 ## Checklist before sharing the link
 - [ ] Sumit approved this deployment.

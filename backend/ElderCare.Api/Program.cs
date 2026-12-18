@@ -166,10 +166,12 @@ using (var scope = app.Services.CreateScope())
     if (createAdmin)
     {
         // CR-044: create the first admin and exit; the website is not started and no demo data is added.
-        var result = FirstAdminSetup.Run(db, Environment.GetEnvironmentVariable);
+        var result = await FirstAdminSetup.RunAsync(db, Environment.GetEnvironmentVariable);
         (result.Created ? Console.Out : Console.Error).WriteLine(result.Message);
         return result.Created ? 0 : 1;
     }
+    // CR-044 review: outside Demo/Development/Testing, refuse a database that holds demo accounts (published password).
+    ProductionSafety.EnsureSafe(app.Environment, app.Configuration, db);
     // CR-038: old phone numbers / free-text emergency contacts to the new form (idempotent; unclear values are left as they are).
     PhoneDataUpgrade.Run(db, scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("PhoneDataUpgrade"));
     // CR-020: demo mode seeds demo data (and lets the frontend show demo-login buttons). Off by default.

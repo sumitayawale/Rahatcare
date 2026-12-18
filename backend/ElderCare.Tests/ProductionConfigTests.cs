@@ -161,7 +161,7 @@ public class ProductionConfigTests(ProductionApiFactory factory) : IClassFixture
         Assert.Contains("Cors:Origins", text);
     }
 
-    [Fact]
+    [SqliteOnlyFact] // a hosted demo runs on SQLite; Demo + PostgreSQL is refused (DemoMode_IsRefusedOnPostgreSql)
     public async Task DemoEnvironment_AllowsDemoMode_WithDemoUsers()
     {
         using var demo = new ConfiguredApiFactory("Demo", [], demo: true);
@@ -371,9 +371,9 @@ public class ProductionConfigTests(ProductionApiFactory factory) : IClassFixture
 /// <summary>CR-044 (2): the one-time first-admin command.</summary>
 public class FirstAdminTests(ProductionApiFactory factory) : IClassFixture<ProductionApiFactory>
 {
-    private const string StrongPassword = "Tulip-Harbour-73-Lantern";
+    internal const string StrongPassword = "Tulip-Harbour-73-Lantern";
 
-    private static Func<string, string?> Vars(string? email, string? password, bool allowAdditional = false, string? name = null) =>
+    internal static Func<string, string?> Vars(string? email, string? password, bool allowAdditional = false, string? name = null) =>
         v => v switch
         {
             FirstAdminSetup.EmailVariable => email,
@@ -386,7 +386,7 @@ public class FirstAdminTests(ProductionApiFactory factory) : IClassFixture<Produ
     private FirstAdminSetup.Result Run(Func<string, string?> vars)
     {
         using var scope = factory.Services.CreateScope();
-        return FirstAdminSetup.Run(scope.ServiceProvider.GetRequiredService<AppDbContext>(), vars);
+        return FirstAdminSetup.RunAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), vars).GetAwaiter().GetResult();
     }
 
     private int AdminCount()
@@ -514,5 +514,130 @@ public class FirstAdminTests(ProductionApiFactory factory) : IClassFixture<Produ
         {
             foreach (var f in new[] { db, db + "-shm", db + "-wal" }) if (File.Exists(f)) File.Delete(f);
         }
+    }
+}
+
+/// <summary>CR-044 review: demo data never reaches Production, demo mode never runs on PostgreSQL, one admin under concurrency.</summary>
+public class ProductionDemoDataTests
+{
+    private static ConfiguredApiFactory On(TestDb.SharedDatabase db, string env, bool demo = false) =>
+        new(env, new() { ["ConnectionStrings:Default"] = TestDb.IsPostgres ? db.ConnectionString : db.ConnectionString + ";Pooling=False" }, demo: demo);
+
+    /// <summary>A database that went through a demo start (demo users, incl. a demo admin).</summary>
+    private static TestDb.SharedDatabase DemoDatabase()
+    {
+        var db = new TestDb.SharedDatabase();
+        using (var demo = new ConfiguredApiFactory("Testing", new() { ["ConnectionStrings:Default"] = TestDb.IsPostgres ? db.ConnectionString : db.ConnectionString + ";Pooling=False" },
+                   demo: true))
+        {
+            demo.CreateClient();
+            using var scope = demo.Services.CreateScope();
+            Assert.True(scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.Any(u => u.Email == "elder@rahatcare.demo"));
+        }
+        return db;
+    }
+
+    [Fact]
+    public void Production_RefusesADatabaseWithDemoAccounts()
+    {
+        using var db = DemoDatabase();
+        var prod = On(db, "Production");
+        var ex = Record.Exception(() => prod.CreateClient());
+        prod.Dispose();
+        Assert.NotNull(ex);
+        Assert.Contains("demo accounts", ex.ToString());
+        Assert.Contains("fresh, empty database", ex.ToString());
+    }
+
+    [Fact]
+    public async Task DemoEnvironment_AcceptsItsOwnDemoAccounts()
+    {
+        using var db = DemoDatabase();
+        using var demo = On(db, "Demo", demo: !TestDb.IsPostgres); // demo mode is refused on PostgreSQL (see below)
+        Assert.Equal(HttpStatusCode.OK, (await demo.CreateClient().GetAsync("/api/health")).StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateAdmin_RefusesADatabaseWithDemoAccounts_EvenThoughOnlyADemoAdminExists()
+    {
+        using var db = DemoDatabase();
+        await using var ctx = db.NewContext();
+        Assert.False(ctx.Users.Any(u => u.Role == UserRole.Admin && !u.Email.EndsWith("@rahatcare.demo"))); // no demo admin password set → none
+        var result = await FirstAdminSetup.RunAsync(ctx, FirstAdminTests.Vars("founder@rahatcare.example", FirstAdminTests.StrongPassword));
+        Assert.False(result.Created);
+        Assert.Contains("demo accounts", result.Message);
+        Assert.Contains("fresh, empty database", result.Message);
+        Assert.DoesNotContain("admin account already exists", result.Message);
+        Assert.False(ctx.Users.Any(u => u.Email == "founder@rahatcare.example"));
+    }
+
+    [Fact]
+    public async Task CreateAdmin_IgnoresDemoAdmins_WhenCheckingForAnExistingAdmin()
+    {
+        // A demo admin alone (no other demo users) is still a demo account: refused for the demo data, not as "admin exists".
+        using var db = new TestDb.SharedDatabase();
+        using (var f = On(db, "Testing")) f.CreateClient(); // schema
+        await using var ctx = db.NewContext();
+        ctx.Users.Add(new User { FullName = "Platform Admin", Email = "admin@rahatcare.demo", Role = UserRole.Admin, PasswordHash = "x" });
+        await ctx.SaveChangesAsync();
+        var result = await FirstAdminSetup.RunAsync(ctx, FirstAdminTests.Vars("founder@rahatcare.example", FirstAdminTests.StrongPassword));
+        Assert.False(result.Created);
+        Assert.Contains("demo accounts", result.Message);
+    }
+
+    [Fact]
+    public void DemoMode_IsRefusedOnPostgreSql()
+    {
+        var f = new ConfiguredApiFactory("Demo", new()
+        {
+            ["Database:Provider"] = "PostgreSQL", ["ConnectionStrings:Default"] = "Host=127.0.0.1;Database=never_used;Username=x;Password=y",
+        }, demo: true);
+        var ex = Record.Exception(() => f.CreateClient());
+        f.Dispose();
+        Assert.NotNull(ex);
+        Assert.Contains("Database:Provider=PostgreSQL", ex.ToString());
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            { ["Demo:Enabled"] = "true", ["Database:Provider"] = "PostgreSQL", ["Jwt:Key"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)) }).Build();
+        Assert.Contains(ProductionSafety.Problems(new HostEnv("Demo"), config), p => p.Contains("PostgreSQL"));
+        Assert.DoesNotContain(ProductionSafety.Problems(new HostEnv("Demo"), new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Demo:Enabled"] = "true", ["Jwt:Key"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)) }).Build()),
+            p => p.Contains("PostgreSQL")); // SQLite demo is fine
+    }
+
+    /// <summary>Three runs at the same moment (different emails) create exactly one admin. Repeated on fresh databases.</summary>
+    [Fact]
+    public async Task CreateAdmin_ConcurrentRuns_CreateExactlyOneAdmin()
+    {
+        for (var round = 0; round < 4; round++)
+        {
+            using var db = new TestDb.SharedDatabase();
+            using var f = On(db, "Testing");
+            f.CreateClient(); // schema
+            var scopes = Enumerable.Range(0, 3).Select(_ => f.Services.CreateScope()).ToArray();
+            try
+            {
+                using var start = new Barrier(3);
+                var runs = scopes.Select((s, i) => Task.Run(async () =>
+                {
+                    var ctx = s.ServiceProvider.GetRequiredService<AppDbContext>();
+                    start.SignalAndWait();
+                    return await FirstAdminSetup.RunAsync(ctx, FirstAdminTests.Vars($"admin{i}@rahatcare.example", FirstAdminTests.StrongPassword));
+                })).ToArray();
+                var results = await Task.WhenAll(runs);
+                Assert.Equal(1, results.Count(r => r.Created));
+                Assert.All(results.Where(r => !r.Created), r => Assert.Contains("already exists", r.Message));
+                await using var check = db.NewContext();
+                Assert.Equal(1, check.Users.Count(u => u.Role == UserRole.Admin));
+            }
+            finally { foreach (var s in scopes) s.Dispose(); }
+        }
+    }
+
+    private sealed class HostEnv(string name) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = name;
+        public string ApplicationName { get; set; } = "ElderCare.Api";
+        public string ContentRootPath { get; set; } = "";
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 }

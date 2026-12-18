@@ -12,6 +12,8 @@ public static class SeedData
 {
     public const string DemoPassword = "Demo@123";
     public const string FamilyDemoEmail = "family.dubai@rahatcare.demo";
+    /// <summary>CR-044: every demo account uses this domain (so hosted Production can refuse a database that holds them).</summary>
+    public const string DemoEmailDomain = "@rahatcare.demo";
 
     /// <summary>
     /// Demo users only. The service catalogue is always present: it is inserted by the LaunchCatalogue migration.

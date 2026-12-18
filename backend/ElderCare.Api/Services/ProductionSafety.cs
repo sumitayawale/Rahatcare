@@ -1,3 +1,6 @@
+using ElderCare.Api.Data;
+using Microsoft.EntityFrameworkCore;
+
 namespace ElderCare.Api.Services;
 
 /// <summary>
@@ -5,7 +8,8 @@ namespace ElderCare.Api.Services;
 ///   Development, Testing — a laptop / Codespaces / the automated tests. Anything goes (dev key, demo mode).
 ///   Demo                 — a hosted demo (scripts/demo.sh, the Azure demo). Like Production, except demo mode is allowed.
 ///   Production (and any other name, e.g. Staging) — real users. Demo mode is refused.
-/// Every environment except Development / Testing also refuses a weak or known placeholder Jwt:Key and unsafe CORS origins.
+/// Every environment except Development / Testing also refuses a weak or known placeholder Jwt:Key, unsafe CORS origins,
+/// demo mode on PostgreSQL (the production database), and — outside Demo — a database that holds demo accounts.
 /// </summary>
 public static class ProductionSafety
 {
@@ -22,8 +26,11 @@ public static class ProductionSafety
     private static readonly string[] PlaceholderKeyParts =
         ["dev-only", "test-only", "change-me", "changeme", "not-for-prod", "placeholder", "your-key", "example"];
 
-    /// <summary>The reasons this configuration must not run in this environment (empty = fine).</summary>
-    public static IReadOnlyList<string> Problems(IHostEnvironment env, IConfiguration config)
+    /// <summary>
+    /// The reasons this configuration must not run in this environment (empty = fine). With <paramref name="db"/> (after
+    /// the schema check at startup), the database is checked too: outside Demo it must not hold any demo account.
+    /// </summary>
+    public static IReadOnlyList<string> Problems(IHostEnvironment env, IConfiguration config, AppDbContext? db = null)
     {
         var problems = new List<string>();
         if (IsLocal(env)) return problems;
@@ -32,6 +39,16 @@ public static class ProductionSafety
             problems.Add($"Demo:Enabled is true in the {env.EnvironmentName} environment. Demo mode creates demo accounts with a " +
                          "published password, so it is refused outside Development and Demo. Set Demo__Enabled=false, or " +
                          $"ASPNETCORE_ENVIRONMENT={DemoEnvironment} for a hosted demo with demo data only.");
+
+        if (config.GetValue("Demo:Enabled", false) && DatabaseConfig.ProviderFrom(config) == DatabaseProvider.PostgreSQL)
+            problems.Add("Demo:Enabled is true with Database:Provider=PostgreSQL. PostgreSQL is the production database, and demo " +
+                         "accounts (published password) must never be added to it. A hosted demo uses SQLite (the default); " +
+                         "for PostgreSQL set Demo__Enabled=false.");
+
+        if (db is not null && !DemoModeAllowed(env) && HasDemoAccounts(db))
+            problems.Add($"The database holds demo accounts (emails ending in {SeedData.DemoEmailDomain}), which have a published " +
+                         "password. A database that has held demo data must never be used for real users: start Production on a " +
+                         "fresh, empty database (see docs/DEPLOY.md, 'Production safety').");
 
         var key = config["Jwt:Key"] ?? "";
         if (key.Length >= 32)
@@ -49,10 +66,14 @@ public static class ProductionSafety
         return problems;
     }
 
+    /// <summary>Any account created by the demo seed (all use the demo email domain).</summary>
+    public static bool HasDemoAccounts(AppDbContext db) =>
+        db.Users.AsNoTracking().Any(u => u.Email.EndsWith(SeedData.DemoEmailDomain));
+
     /// <summary>Throws with every problem listed, so the operator can fix them all in one go.</summary>
-    public static void EnsureSafe(IHostEnvironment env, IConfiguration config)
+    public static void EnsureSafe(IHostEnvironment env, IConfiguration config, AppDbContext? db = null)
     {
-        var problems = Problems(env, config);
+        var problems = Problems(env, config, db);
         if (problems.Count > 0)
             throw new InvalidOperationException("Unsafe configuration, the app will not start:\n - " + string.Join("\n - ", problems));
     }

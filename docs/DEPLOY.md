@@ -228,9 +228,15 @@ environment is treated as a hosted site:
   next to real data;
 - `Jwt__Key` is shorter than 32 characters, is a placeholder (contains e.g. `dev-only`, `change-me`, `example`) or is too
   simple — generate one with `openssl rand -base64 48`;
-- a `Cors__Origins__*` entry is `*`, `http://…`, localhost or not a bare origin.
+- a `Cors__Origins__*` entry is `*`, `http://…`, localhost or not a bare origin;
+- `Demo__Enabled=true` with `Database__Provider=PostgreSQL` (in any hosted environment, Demo included): PostgreSQL is the
+  production database and never gets demo accounts. A hosted demo uses SQLite;
+- the database holds demo accounts (`@rahatcare.demo`) and the environment is not `Demo`.
 
-**No demo data in Production.** Demo users are only created in Development, Testing and Demo. A real database starts
+**No demo data in Production.** Demo users are only created in Development, Testing and Demo. **A database that has
+ever held demo data must never be reused for Production** — not even after deleting the demo accounts: always start
+Production on a fresh, empty database. The app refuses to start in Production on a database with demo accounts, and
+`--create-admin` refuses it too. A real database starts
 with no accounts at all (the service catalogue and care plan come from the migrations); the first admin is created as
 below, and staff/caregiver accounts from there.
 
@@ -255,7 +261,8 @@ unset FA_EMAIL FA_PASSWORD
   password. Exit code 1 with a plain message means nothing was changed.
 - **Refuses if an admin already exists**, so it can't be used later to slip in a second admin. To add another admin on
   purpose, set `FirstAdmin__AllowAdditional=true` for that one run. It also refuses an email that already has an
-  account, and demo (`@rahatcare.demo`) addresses.
+  account, demo (`@rahatcare.demo`) addresses, and any database that holds demo accounts (use a fresh database).
+  The check and the insert are one serializable transaction, so runs started at the same moment create exactly one admin.
 - **Password rule:** at least 14 characters (at most 72 bytes), at least three of lower-case / capitals / numbers /
   symbols, not containing the email name, "rahatcare" or "password". A password manager's generated password is ideal.
 - The database must be reachable from where you run it (e.g. allow your IP on the Azure PostgreSQL firewall for the

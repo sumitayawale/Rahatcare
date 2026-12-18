@@ -5,7 +5,8 @@
 #   bash scripts/demo.sh            # http://localhost:5080
 #   PORT=5199 bash scripts/demo.sh  # another port
 #
-# Runs in Production mode (no Swagger, no developer error pages) with every demo setting given explicitly below.
+# Runs in the Demo environment (CR-044: production-like — no Swagger, no developer error pages, security headers —
+# but demo mode allowed) with every demo setting given explicitly below.
 # Each start: fresh demo database, fresh random token-signing key, and a fresh admin password (or the Codespaces
 # secret DEMO_ADMIN_PASSWORD), printed in this terminal only. Demo only — never use it for real personal data.
 set -euo pipefail

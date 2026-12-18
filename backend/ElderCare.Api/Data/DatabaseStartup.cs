@@ -25,6 +25,9 @@ public static class DatabaseStartup
             throw new DatabaseSetupException(msg);
         }
 
+        // CR-040: WAL journal mode (stored in the file; a no-op once set, and for in-memory databases).
+        SqliteSetup.EnableWal(db, logger);
+
         if (migrateOnStartup)
         {
             db.Database.Migrate();

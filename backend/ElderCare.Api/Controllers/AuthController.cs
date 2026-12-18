@@ -72,7 +72,10 @@ public class AuthController(AppDbContext db, AuthSessionService sessions) : ApiC
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh()
     {
-        var user = await sessions.RefreshAsync(HttpContext);
+        User? user;
+        try { user = await sessions.RefreshAsync(HttpContext); }
+        // CR-040: a database hiccup is not a logged-out session — nothing changed, so the browser may simply retry.
+        catch (SessionRenewalUnavailableException) { return Problem(detail: "We couldn't renew your session just now. Please try again.", statusCode: 503); }
         return user is null
             ? Problem(detail: "Your session has ended. Please log in again.", statusCode: 401)
             : Ok(user.ToDto());

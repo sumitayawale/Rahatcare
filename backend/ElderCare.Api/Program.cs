@@ -35,7 +35,8 @@ builder.Services.AddSingleton(SupportSettings.From(builder.Configuration)); // C
 builder.Services.AddSingleton(PayoutSettings.From(builder.Configuration)); // CR-019 review: caregiver share
 
 builder.Services.AddDbContext<AppDbContext>(o =>
-    o.UseSqlite(builder.Configuration.GetConnectionString("Default") ?? "Data Source=eldercare.db"));
+    o.UseSqlite(builder.Configuration.GetConnectionString("Default") ?? "Data Source=eldercare.db")
+     .AddInterceptors(new SqliteBusyTimeoutInterceptor())); // CR-040: wait for a lock instead of failing at once
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {

@@ -159,6 +159,25 @@ Putting SQLite on App Service's shared `/home` storage would survive restarts, b
 SQLite file locking is unreliable and the non-root container user may not be able to write; don't use it. For real data,
 move to a managed database (e.g. Azure SQL / PostgreSQL) first — that needs its own CR.
 
+**SQLite runs in WAL mode (CR-040).** At startup the app switches the database to SQLite's write-ahead log
+(`PRAGMA journal_mode=WAL`, stored in the file) and gives every connection a 15-second busy timeout, so requests that
+write at the same moment (e.g. several browser tabs renewing the login) wait for each other instead of failing with
+"database is locked". Next to `rahatcare.db` you will see `rahatcare.db-wal` and `rahatcare.db-shm`; they belong to the
+database — never delete only one of them while the app runs, and delete all three together when resetting a demo
+(`scripts/demo.sh` does this).
+- **Local disks only.** WAL needs shared memory between connections and is fine on a local disk (the container's `/data`
+  volume, Codespaces, a laptop). It is **unsafe on network file systems** — Azure Files, App Service's `/home` share,
+  SMB/NFS mounts — which is one more reason never to put the SQLite file there.
+- **Backups must include the WAL.** Copying only `rahatcare.db` can miss the most recent changes, which may still be in
+  `rahatcare.db-wal`. Take a consistent copy while the app runs with either:
+  ```bash
+  sqlite3 /data/rahatcare.db "VACUUM INTO '/backup/rahatcare-$(date +%F).db'"   # a compact, self-contained copy
+  sqlite3 /data/rahatcare.db ".backup '/backup/rahatcare-$(date +%F).db'"       # SQLite's online backup API
+  ```
+  (or stop the app and copy all three files together).
+- **One instance only.** SQLite (WAL or not) is for a single app instance. Running several instances needs PostgreSQL
+  (planned, see `docs/PLAN.md`).
+
 **Updating the demo:** `az acr build -r rahatcaredemoacr -t rahatcare:demo .` then
 `az webapp restart -g rg-rahatcare-demo -n rahatcare-demo`.
 

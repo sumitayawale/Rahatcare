@@ -208,6 +208,13 @@ public record MedicalIdDto(string BloodGroup, string Allergies, string Condition
     string DoctorPhone, string InsuranceProvider, string InsurancePolicyNumber, string Notes, DateTime? UpdatedAt,
     List<MedicineDto>? Schedule = null); // CR-030: the structured, active medicines (shown next to the free text)
 
+/// <summary>
+/// CR-050: what a visiting caregiver sees of the Medical ID. The doctor's phone and the insurance provider / policy number
+/// are not part of this type at all, so they can never be sent to a caregiver.
+/// </summary>
+public record CaregiverMedicalIdDto(string BloodGroup, string Allergies, string Conditions, string Medicines, string DoctorName,
+    string Notes, DateTime? UpdatedAt, List<MedicineDto>? Schedule = null);
+
 public record UpsertMedicalIdRequest(
     BloodGroup? BloodGroup,
     [StringLength(MedicalLimits.Text)] string? Allergies,

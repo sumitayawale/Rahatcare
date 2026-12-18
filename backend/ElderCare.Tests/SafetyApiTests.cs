@@ -135,6 +135,132 @@ public class SafetyApiTests(SafetyApiFactory factory) : IClassFixture<SafetyApiF
         Assert.NotEqual(0, elderId);
     }
 
+    // ---------- CR-050: what a caregiver sees of the Medical ID ----------
+
+    private static readonly string[] Hidden = ["doctorPhone", "insuranceProvider", "insurancePolicyNumber"];
+
+    private static async Task AssertNoSensitiveLeak(HttpClient cg, params string[] urls)
+    {
+        foreach (var url in urls)
+        {
+            var res = await cg.GetAsync(url);
+            if (res.StatusCode != HttpStatusCode.OK) continue;
+            var body = await res.Content.ReadAsStringAsync();
+            foreach (var secret in new[] { "9000000088", "+919000000088", "Star", "P-1", "Penicillin" })
+                Assert.DoesNotContain(secret, body); // CR-050: never in the open-job / my-jobs views
+        }
+    }
+
+    private async Task<(HttpClient Elder, HttpClient Cg, int BookingId)> ElderWithMedicalId(int minutesAhead)
+    {
+        var (elder, _) = await Register("Elder");
+        Assert.Equal(HttpStatusCode.OK, await Status(elder.PutAsync("/api/medical-id", Json(MedicalBody))));
+        var id = await Book(elder, minutesAhead);
+        return (elder, await VerifiedCaregiver(), id);
+    }
+
+    [Fact]
+    public async Task CaregiverMedicalId_OnTheVisitDay_HidesDoctorPhoneAndInsurance_ElderFamilyAdminSeeAll()
+    {
+        var (elder, cg, id) = await ElderWithMedicalId(40);
+        var url = $"/api/bookings/{id}/medical-id";
+
+        // Before accepting: open jobs carry no health data, and the medical-id endpoint is closed.
+        await AssertNoSensitiveLeak(cg, "/api/bookings/open");
+        Assert.Equal(HttpStatusCode.Forbidden, await Status(cg.GetAsync(url)));
+        Assert.Equal(HttpStatusCode.Forbidden, await Status(cg.GetAsync($"/api/bookings/{id}/medicines/today")));
+
+        Assert.Equal(HttpStatusCode.OK, await Status(cg.PostAsync($"/api/bookings/{id}/accept", null)));
+        var res = await cg.GetAsync(url);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var raw = await res.Content.ReadAsStringAsync();
+        var seen = Parse(raw);
+        Assert.Equal(("Penicillin", "Diabetes", "Metformin 500 mg", "Dr. Mehta", "Hard of hearing", "BPositive"),
+            (seen.GetProperty("allergies").GetString(), seen.GetProperty("conditions").GetString(), seen.GetProperty("medicines").GetString(),
+             seen.GetProperty("doctorName").GetString(), seen.GetProperty("notes").GetString(), seen.GetProperty("bloodGroup").GetString()));
+        foreach (var field in Hidden) Assert.False(seen.TryGetProperty(field, out _), $"{field} must not be sent to a caregiver");
+        foreach (var secret in new[] { "9000000088", "Star", "P-1" }) Assert.DoesNotContain(secret, raw);
+        Assert.Equal(HttpStatusCode.OK, await Status(cg.GetAsync($"/api/bookings/{id}/medicines/today")));
+        await AssertNoSensitiveLeak(cg, "/api/bookings/mine", "/api/bookings/open");
+
+        // Elder and admin: unchanged, full Medical ID.
+        var admin = await Admin();
+        foreach (var viewer in new[] { elder, admin })
+        {
+            var full = Parse(await viewer.GetStringAsync(url));
+            Assert.Equal(("+919000000088", "Star", "P-1"), (full.GetProperty("doctorPhone").GetString(),
+                full.GetProperty("insuranceProvider").GetString(), full.GetProperty("insurancePolicyNumber").GetString()));
+        }
+
+        // In progress, same day: still the reduced view. Completed: closed.
+        factory.FakeClock.Advance(TimeSpan.FromMinutes(15));
+        Assert.Equal(HttpStatusCode.OK, await Status(cg.PostAsync($"/api/bookings/{id}/start", null)));
+        var inProgress = Parse(await cg.GetStringAsync(url));
+        Assert.False(inProgress.TryGetProperty("insurancePolicyNumber", out _));
+        Assert.Equal(HttpStatusCode.OK, await Status(cg.PostAsync($"/api/bookings/{id}/complete", null)));
+        Assert.Equal(HttpStatusCode.Forbidden, await Status(cg.GetAsync(url)));
+        Assert.Equal(HttpStatusCode.Forbidden, await Status(cg.GetAsync($"/api/bookings/{id}/medicines/today")));
+        await AssertNoSensitiveLeak(cg, "/api/bookings/mine");
+    }
+
+    [Fact]
+    public async Task CaregiverMedicalId_OnAnotherDay_IsClosedWithAFriendlyMessage_ButNotForElderOrAdmin()
+    {
+        var (elder, cg, id) = await ElderWithMedicalId(60 * 24 * 2); // two days ahead
+        var url = $"/api/bookings/{id}/medical-id";
+        Assert.Equal(HttpStatusCode.OK, await Status(cg.PostAsync($"/api/bookings/{id}/accept", null)));
+
+        var res = await cg.GetAsync(url);
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+        var body = await res.Content.ReadAsStringAsync();
+        Assert.Contains("only on the day of your visit", body);
+        Assert.DoesNotContain("Penicillin", body);
+        Assert.Equal(HttpStatusCode.Forbidden, await Status(cg.GetAsync($"/api/bookings/{id}/medicines/today")));
+        await AssertNoSensitiveLeak(cg, "/api/bookings/mine");
+
+        Assert.Equal(HttpStatusCode.OK, await Status(elder.GetAsync(url)));
+        Assert.Equal(HttpStatusCode.OK, await Status(((await Admin())).GetAsync(url)));
+    }
+
+    [Fact]
+    public async Task CaregiverMedicalId_LaterTheSameLocalDay_IsStillOpen_AndNextLocalDayIsClosed()
+    {
+        // The test clock is 06:00 UTC (11:30 in India): +4 h is the same local day, +24 h is not.
+        var (_, cg, same) = await ElderWithMedicalId(240);
+        Assert.Equal(HttpStatusCode.OK, await Status(cg.PostAsync($"/api/bookings/{same}/accept", null)));
+        Assert.Equal(HttpStatusCode.OK, await Status(cg.GetAsync($"/api/bookings/{same}/medical-id")));
+        var (_, cg2, next) = await ElderWithMedicalId(60 * 24);
+        Assert.Equal(HttpStatusCode.OK, await Status(cg2.PostAsync($"/api/bookings/{next}/accept", null)));
+        Assert.Equal(HttpStatusCode.Forbidden, await Status(cg2.GetAsync($"/api/bookings/{next}/medical-id")));
+    }
+
+    [Fact]
+    public async Task CaregiverMedicalId_ClosedAfterCancelAndAfterRelease()
+    {
+        var (elder, cg, cancelled) = await ElderWithMedicalId(40);
+        Assert.Equal(HttpStatusCode.OK, await Status(cg.PostAsync($"/api/bookings/{cancelled}/accept", null)));
+        Assert.Equal(HttpStatusCode.OK, await Status(elder.PostAsync($"/api/bookings/{cancelled}/cancel", null)));
+        Assert.Equal(HttpStatusCode.Forbidden, await Status(cg.GetAsync($"/api/bookings/{cancelled}/medical-id")));
+        Assert.Equal(HttpStatusCode.Forbidden, await Status(cg.GetAsync($"/api/bookings/{cancelled}/medicines/today")));
+
+        var released = await Book(elder, 50);
+        Assert.Equal(HttpStatusCode.OK, await Status(cg.PostAsync($"/api/bookings/{released}/accept", null)));
+        Assert.Equal(HttpStatusCode.OK, await Status(cg.GetAsync($"/api/bookings/{released}/medical-id")));
+        Assert.Equal(HttpStatusCode.OK, await Status(cg.PostAsync($"/api/bookings/{released}/release", null)));
+        Assert.Equal(HttpStatusCode.Forbidden, await Status(cg.GetAsync($"/api/bookings/{released}/medical-id")));
+        await AssertNoSensitiveLeak(cg, "/api/bookings/open", "/api/bookings/mine");
+    }
+
+    [Fact]
+    public async Task MedicalId_FamilyKeepsTheFullView_ForTheirParent()
+    {
+        var (family, _) = await Register("Family");
+        var parentId = await AddParent(family);
+        Assert.Equal(HttpStatusCode.OK, await Status(family.PutAsync($"/api/family/elders/{parentId}/medical-id", Json(MedicalBody))));
+        var full = Parse(await family.GetStringAsync($"/api/family/elders/{parentId}/medical-id"));
+        Assert.Equal(("+919000000088", "P-1"), (full.GetProperty("doctorPhone").GetString(), full.GetProperty("insurancePolicyNumber").GetString()));
+    }
+
     [Fact]
     public async Task MedicalId_FamilyEditsOnlyTheirOwnParent_AndInputIsValidated()
     {

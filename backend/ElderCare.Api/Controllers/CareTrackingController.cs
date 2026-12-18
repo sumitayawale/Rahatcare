@@ -93,7 +93,7 @@ public class CareTrackingController(MedicineService medicines, FamilyService fam
             return new { arrived = true };
         });
 
-    /// <summary>The arrival selfie: family member, admins, or the caregiver who took it. Never cached.</summary>
+    /// <summary>The arrival selfie: the elder, their managing family member, or admins. Caregivers (including the one who took it) get 403. Never cached.</summary>
     [HttpGet("bookings/{id:int}/arrival-photo")]
     public async Task<IActionResult> ArrivalPhoto(int id)
     {

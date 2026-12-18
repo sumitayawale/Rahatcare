@@ -41,7 +41,7 @@ public static class FirstAdminSetup
 
         if (email.Length == 0 || password.Length == 0)
             return new(false, $"Set the {EmailVariable} and {PasswordVariable} environment variables (not command-line arguments), then run again.");
-        if (email.Length > 200 || !new EmailAddressAttribute().IsValid(email) || email.EndsWith(SeedData.DemoEmailDomain, StringComparison.Ordinal))
+        if (email.Length > 200 || !new EmailAddressAttribute().IsValid(email) || SeedData.IsDemoEmail(email))
             return new(false, $"{EmailVariable} is not a valid email address for a real admin account.");
         if (name.Length > 100)
             return new(false, $"{NameVariable} must be 100 characters or fewer.");
@@ -56,7 +56,7 @@ public static class FirstAdminSetup
             return await DbRetry.RunAsync(db, async () =>
             {
                 await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-                if (await db.Users.AnyAsync(u => u.Email.EndsWith(SeedData.DemoEmailDomain)))
+                if (await db.Users.AnyAsync(u => SeedData.DemoEmails.Contains(u.Email)))
                     return new Result(false, $"This database holds demo accounts ({SeedData.DemoEmailDomain}), so nothing was changed. " +
                                              "A database that has held demo data must never be used for real users: use a fresh, empty database.");
                 // Demo admins never count (a database with demo accounts is refused above anyway).

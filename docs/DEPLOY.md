@@ -231,7 +231,9 @@ environment is treated as a hosted site:
 - a `Cors__Origins__*` entry is `*`, `http://…`, localhost or not a bare origin;
 - `Demo__Enabled=true` with `Database__Provider=PostgreSQL` (in any hosted environment, Demo included): PostgreSQL is the
   production database and never gets demo accounts. A hosted demo uses SQLite;
-- the database holds demo accounts (`@rahatcare.demo`) and the environment is not `Demo`.
+- the database holds the accounts the demo seed creates (`elder@rahatcare.demo` and the others) and the environment is
+  not `Demo`. Outside Development, Testing and Demo, sign-up refuses every `@rahatcare.demo` address ("That email
+  address is not allowed."), so visitors can't create look-alike accounts; the check looks only for the seeded accounts.
 
 **No demo data in Production.** Demo users are only created in Development, Testing and Demo. **A database that has
 ever held demo data must never be reused for Production** — not even after deleting the demo accounts: always start
@@ -262,7 +264,9 @@ unset FA_EMAIL FA_PASSWORD
 - **Refuses if an admin already exists**, so it can't be used later to slip in a second admin. To add another admin on
   purpose, set `FirstAdmin__AllowAdditional=true` for that one run. It also refuses an email that already has an
   account, demo (`@rahatcare.demo`) addresses, and any database that holds demo accounts (use a fresh database).
-  The check and the insert are one serializable transaction, so runs started at the same moment create exactly one admin.
+  The check and the insert are one serializable transaction, so runs started at the same moment create exactly one admin
+  (on PostgreSQL the others retry and then refuse; EF Core's error logging for those retried attempts is switched off
+  for this command, so its output is only its own result line).
 - **Password rule:** at least 14 characters (at most 72 bytes), at least three of lower-case / capitals / numbers /
   symbols, not containing the email name, "rahatcare" or "password". A password manager's generated password is ideal.
 - The database must be reachable from where you run it (e.g. allow your IP on the Azure PostgreSQL firewall for the

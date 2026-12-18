@@ -12,6 +12,15 @@ using Microsoft.OpenApi.Models;
 // CR-044: `--create-admin` creates the first admin account from environment variables and exits (see FirstAdminSetup).
 var createAdmin = args.Contains(FirstAdminSetup.CommandFlag);
 var builder = WebApplication.CreateBuilder(args.Where(a => a != FirstAdminSetup.CommandFlag).ToArray());
+if (createAdmin)
+{
+    // CR-044 review: runs at the same moment retry on a PostgreSQL serialization failure (DbRetry); EF Core would log each
+    // retried attempt as an error, which looks like a failure. The command prints its own result, and a real failure
+    // still ends it with an exception and exit code ≠ 0.
+    builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Critical);
+    builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Transaction", LogLevel.Critical);
+    builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Update", LogLevel.Critical);
+}
 
 // CR-044: a hosted instance (Production, Demo, …) refuses unsafe settings: demo mode outside Demo, a placeholder Jwt:Key,
 // unsafe CORS origins. Development and Testing are not checked.

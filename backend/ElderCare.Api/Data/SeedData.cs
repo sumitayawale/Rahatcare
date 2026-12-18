@@ -16,6 +16,20 @@ public static class SeedData
     public const string DemoEmailDomain = "@rahatcare.demo";
 
     /// <summary>
+    /// CR-044 review: the exact accounts the demo seed creates. Hosted Production refuses a database holding any of them
+    /// (a marker of demo data that a visitor can't fake: sign-up refuses demo-domain emails outside demo mode).
+    /// </summary>
+    public static readonly string[] DemoEmails =
+    [
+        "admin@rahatcare.demo", "elder@rahatcare.demo", "caregiver@rahatcare.demo", "physio@rahatcare.demo",
+        "elder.dubai@rahatcare.demo", "caregiver.dubai@rahatcare.demo", FamilyDemoEmail,
+    ];
+
+    /// <summary>An address in the demo domain (any case / surrounding spaces).</summary>
+    public static bool IsDemoEmail(string? email) =>
+        (email ?? "").Trim().EndsWith(DemoEmailDomain, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Demo users only. The service catalogue is always present: it is inserted by the LaunchCatalogue migration.
     /// The demo admin is created only when Demo:AdminPassword is configured (never a well-known password).
     /// </summary>

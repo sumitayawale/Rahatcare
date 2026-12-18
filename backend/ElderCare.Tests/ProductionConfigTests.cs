@@ -604,6 +604,44 @@ public class ProductionDemoDataTests
             p => p.Contains("PostgreSQL")); // SQLite demo is fine
     }
 
+    [Theory]
+    [InlineData("Mallory@RahatCare.DEMO")]
+    [InlineData("  elder@rahatcare.demo ")]
+    [InlineData("x@RAHATCARE.demo")]
+    public async Task Production_SignUpRefusesDemoDomainEmails_AndALookAlikeAccountCannotBlockStartup(string email)
+    {
+        using var db = new TestDb.SharedDatabase();
+        using (var prod = On(db, "Production"))
+        {
+            var res = await prod.Browser().PostAsync("/api/auth/register", Json(RegisterJson(email, "\"Elder\"")));
+            Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+            Assert.Equal("That email address is not allowed.",
+                JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement.GetProperty("detail").GetString());
+        }
+        await using (var ctx = db.NewContext())
+        {
+            Assert.False(ctx.Users.Any(u => u.Email.EndsWith("@rahatcare.demo")));
+            // An account a visitor made before this fix (a look-alike, not one of the seeded demo accounts).
+            ctx.Users.Add(new User { FullName = "Mallory", Email = "mallory@rahatcare.demo", Role = UserRole.Elder, PasswordHash = "x" });
+            await ctx.SaveChangesAsync();
+        }
+        using (var again = On(db, "Production")) // the next start is fine
+            Assert.Equal(HttpStatusCode.OK, (await again.Browser().GetAsync("/api/health")).StatusCode);
+        await using (var ctx = db.NewContext()) // and the first admin can still be created
+            Assert.True((await FirstAdminSetup.RunAsync(ctx, FirstAdminTests.Vars("founder@rahatcare.example", FirstAdminTests.StrongPassword))).Created);
+    }
+
+    [Theory]
+    [InlineData("Testing")]
+    [InlineData("Demo")]
+    public async Task DemoAndLocalEnvironments_StillAllowDemoDomainSignUp(string env)
+    {
+        using var db = new TestDb.SharedDatabase();
+        using var f = On(db, env);
+        var res = await f.Browser().PostAsync("/api/auth/register", Json(RegisterJson($"new-{Guid.NewGuid():N}@rahatcare.demo", "\"Elder\"")));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+    }
+
     /// <summary>Three runs at the same moment (different emails) create exactly one admin. Repeated on fresh databases.</summary>
     [Fact]
     public async Task CreateAdmin_ConcurrentRuns_CreateExactlyOneAdmin()

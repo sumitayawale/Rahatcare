@@ -46,7 +46,7 @@ public static class ProductionSafety
                          "for PostgreSQL set Demo__Enabled=false.");
 
         if (db is not null && !DemoModeAllowed(env) && HasDemoAccounts(db))
-            problems.Add($"The database holds demo accounts (emails ending in {SeedData.DemoEmailDomain}), which have a published " +
+            problems.Add($"The database holds the demo accounts created by demo mode (e.g. {SeedData.DemoEmails[1]}), which have a published " +
                          "password. A database that has held demo data must never be used for real users: start Production on a " +
                          "fresh, empty database (see docs/DEPLOY.md, 'Production safety').");
 
@@ -66,9 +66,12 @@ public static class ProductionSafety
         return problems;
     }
 
-    /// <summary>Any account created by the demo seed (all use the demo email domain).</summary>
+    /// <summary>
+    /// Any account created by the demo seed (its known emails, not just the domain, so that an account someone signed up
+    /// with a look-alike address can't stop Production from starting).
+    /// </summary>
     public static bool HasDemoAccounts(AppDbContext db) =>
-        db.Users.AsNoTracking().Any(u => u.Email.EndsWith(SeedData.DemoEmailDomain));
+        db.Users.AsNoTracking().Any(u => SeedData.DemoEmails.Contains(u.Email));
 
     /// <summary>Throws with every problem listed, so the operator can fix them all in one go.</summary>
     public static void EnsureSafe(IHostEnvironment env, IConfiguration config, AppDbContext? db = null)

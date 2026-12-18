@@ -26,17 +26,40 @@ function rememberRenewal() {
 }
 
 let refreshing = null
-/** One refresh at a time, shared by all requests (and tabs) that got a 401 together. */
+const RETRY_DELAY_MS = 400
+const wait = ms => new Promise(r => setTimeout(r, ms))
+/**
+ * One renewal attempt: 'ok', 'expired' (the server said the session is over: 401/403 — or another 4xx) or
+ * 'unavailable' (a server error or no network: the session may well still be fine).
+ */
+async function renewOnce() {
+  try {
+    const r = await fetch(`${BASE}/api/auth/refresh`, { method: 'POST', credentials: 'include', headers: CSRF_HEADER })
+    return r.ok ? 'ok' : r.status >= 500 ? 'unavailable' : 'expired'
+  } catch { return 'unavailable' }
+}
+/**
+ * One refresh at a time, shared by all requests (and tabs) that got a 401 together. Resolves to 'ok' | 'expired' |
+ * 'unavailable'. CR-040: a server error or network error is retried ONCE after a short pause (inside the same lock, so
+ * tabs don't stampede); only a real "session over" answer counts as logged out.
+ */
 function refreshSession() {
   refreshing ??= withRefreshLock(async () => {
-    if (Date.now() - lastRenewal() < RECENT_RENEWAL_MS) return true // another tab just renewed the shared cookies
-    const ok = await fetch(`${BASE}/api/auth/refresh`, { method: 'POST', credentials: 'include', headers: CSRF_HEADER })
-      .then(r => r.ok)
-      .catch(() => false)
-    if (ok) rememberRenewal()
-    return ok
-  }).catch(() => false).finally(() => { refreshing = null })
+    if (Date.now() - lastRenewal() < RECENT_RENEWAL_MS) return 'ok' // another tab just renewed the shared cookies
+    let result = await renewOnce()
+    if (result === 'unavailable') { await wait(RETRY_DELAY_MS); result = await renewOnce() }
+    if (result === 'ok') rememberRenewal()
+    return result
+  }).catch(() => 'unavailable').finally(() => { refreshing = null })
   return refreshing
+}
+
+/** CR-040: the renewal failed for a technical reason — keep the session, tell the person to try again. */
+function unavailableError() {
+  const err = new Error('Something went wrong, please try again.')
+  err.status = 503
+  err.unavailable = true
+  return err
 }
 
 function send(path, method, body) {
@@ -57,7 +80,9 @@ function send(path, method, body) {
 export async function api(path, { method = 'GET', body, quiet401 = false } = {}) {
   let res = await send(path, method, body)
   if (res.status === 401 && !NO_REFRESH.includes(path)) {
-    if (await refreshSession()) res = await send(path, method, body)
+    const renewal = await refreshSession()
+    if (renewal === 'unavailable') throw unavailableError() // CR-040: not logged out
+    if (renewal === 'ok') res = await send(path, method, body)
     if (res.status === 401 && !quiet401) onSessionExpired()
   }
   const text = await res.text()
@@ -80,7 +105,9 @@ export async function api(path, { method = 'GET', body, quiet401 = false } = {})
 export async function apiBlob(path) {
   let res = await send(path, 'GET')
   if (res.status === 401) {
-    if (await refreshSession()) res = await send(path, 'GET')
+    const renewal = await refreshSession()
+    if (renewal === 'unavailable') throw unavailableError() // CR-040: not logged out
+    if (renewal === 'ok') res = await send(path, 'GET')
     if (res.status === 401) onSessionExpired()
   }
   if (!res.ok) {

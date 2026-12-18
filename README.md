@@ -104,7 +104,9 @@ pinned in `backend/.config/dotnet-tools.json` (no global install): run `cd backe
   ```
   Commit the generated files. `dotnet test` also fails if the model and the latest migration don't match.
 
-**Applying migrations in a release.** Take a backup of the database first.
+**Applying migrations in a release.** Take a backup of the database first. SQLite runs in WAL mode (CR-040), so copy it
+with `sqlite3 rahatcare.db "VACUUM INTO 'backup.db'"` (or `.backup`), not by copying the `.db` file alone — see
+`docs/DEPLOY.md`.
 - *SQLite (today):* EF Core cannot generate idempotent SQL scripts for SQLite, so use a migrations bundle. It applies
   only the migrations that are not yet in `__EFMigrationsHistory` and is safe to run more than once:
   ```bash

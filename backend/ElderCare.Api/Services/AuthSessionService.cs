@@ -60,6 +60,34 @@ public class AuthSessionService(AppDbContext db, TokenService tokens, JwtOptions
             return null;
         }
 
+        // CR-040: rotation, the new token and the link between them are ONE transaction. Before, a failed insert (e.g.
+        // "database is locked") left the old token rotated with no successor, so its next use after the grace window
+        // looked like theft and ended every session of the user. Now a failure rolls everything back: the old token
+        // stays valid and the browser can simply try again. A busy database is retried a few times first.
+        for (var attempt = 1; ; attempt++)
+        {
+            try { return await RotateAsync(current, stamp, http); }
+            catch (Exception ex) when (IsBusy(ex) && attempt < RotateAttempts)
+            {
+                db.ChangeTracker.Clear();
+                await Task.Delay(TimeSpan.FromMilliseconds(50 * attempt));
+            }
+            catch (Exception ex) when (ex is DbUpdateException or Microsoft.Data.Sqlite.SqliteException)
+            {
+                db.ChangeTracker.Clear();
+                throw new SessionRenewalUnavailableException(ex);
+            }
+        }
+    }
+
+    private const int RotateAttempts = 3;
+
+    private static bool IsBusy(Exception ex) =>
+        (ex as Microsoft.Data.Sqlite.SqliteException ?? ex.InnerException as Microsoft.Data.Sqlite.SqliteException) is { SqliteErrorCode: 5 or 6 }; // BUSY / LOCKED
+
+    private async Task<User?> RotateAsync(RefreshToken current, string stamp, HttpContext http)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
         // Atomic: only one request can rotate a given token, and only while the user's stamp is unchanged.
         var now = Now;
         var rows = await db.RefreshTokens
@@ -67,6 +95,7 @@ public class AuthSessionService(AppDbContext db, TokenService tokens, JwtOptions
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now).SetProperty(t => t.RotatedAt, now));
         if (rows == 0)
         {
+            await tx.RollbackAsync(); // nothing was changed
             // CR-015: another tab won the race to rotate this same token.
             if (await GraceSessionAsync(current.Id, http) is { } sameSession) return sameSession;
             await RevokeAllForUserAsync(current.UserId);
@@ -79,11 +108,13 @@ public class AuthSessionService(AppDbContext db, TokenService tokens, JwtOptions
         if (!await db.Users.AnyAsync(u => u.Id == current.UserId && u.SecurityStamp == stamp))
         {
             await RevokeAllForUserAsync(current.UserId);
+            await tx.CommitAsync();
             ClearCookies(http);
             return null;
         }
         await db.RefreshTokens.Where(t => t.Id == current.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.ReplacedById, next.Id));
-        WriteCookies(http, tokens.Create(current.User), next.Raw);
+        await tx.CommitAsync();
+        WriteCookies(http, tokens.Create(current.User!), next.Raw);
         return current.User;
     }
 
@@ -204,3 +235,6 @@ public class AuthSessionService(AppDbContext db, TokenService tokens, JwtOptions
     private static string Base64UrlEncode(byte[] bytes) =>
         Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }
+
+/// <summary>CR-040: the session could not be renewed because of a database problem (nothing was changed; try again).</summary>
+public class SessionRenewalUnavailableException(Exception inner) : Exception("The session could not be renewed right now", inner);

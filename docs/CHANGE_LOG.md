@@ -344,3 +344,19 @@ Approved by Sumit on 18 Dec 2026 ("Approve all six"), as proposed in `docs/GO_LI
 ### CR-047 — SOS service hours text
 - Status: **Approved by Sumit on 18 Dec 2026** → Waiting for service hours · Risk: Low · Effort: XS
 - Scope: show when the SOS desk is staffed, on the SOS screen and the plan page, so no family expects a response outside those hours.
+
+### CR-048 — Terms/Privacy acceptance and caregiver selfie consent
+- Status: **Approved by Sumit on 18 Dec 2026** ("Approve all four") → Waiting for lawyer-reviewed wording and for CR-043 (schema change) · Risk: Low–Medium · Effort: S–M (1–2 d)
+- Scope: tick box at sign-up for Terms and Privacy Policy (version and time recorded); caregiver consent to arrival selfie and GPS (version recorded); note for family members that the parent has agreed. Found by the code check of the legal drafts.
+
+### CR-049 — "Close my account and delete my data" request
+- Status: **Approved by Sumit on 18 Dec 2026** → Queued after CR-043 (schema change) · Risk: Low · Effort: S (1 d)
+- Scope: a button that creates a deletion request with a due date for the team (admin list); the team deletes by hand in this beta. Self-service delete and export come after the beta.
+
+### CR-050 — Limit what a caregiver sees of the Medical ID
+- Status: **Approved by Sumit on 18 Dec 2026** → In progress · Risk: Low · Effort: S
+- Scope: after accepting, the caregiver no longer sees insurance provider/policy number or the doctor's phone; the rest of the Medical ID and medicine schedule only on the visit day (booking day, local time). Tests for every caregiver-facing endpoint. Privacy draft and brief updated to match.
+
+### CR-051 — Honest consent wording and a stale comment
+- Status: **Approved by Sumit on 18 Dec 2026** → In progress · Risk: Low · Effort: XS
+- Scope: reword the emergency-contact and family consent sentences so they do not promise automatic messages the app does not send yet (new consent version `v2-2026-12`; old records keep their version); fix the comment in `CareTrackingController.cs` that says the caregiver can see the arrival selfie.

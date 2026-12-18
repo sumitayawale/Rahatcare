@@ -291,7 +291,7 @@ Sumit reviewed the phase 1 before/after page and asked for changes in these area
 - Scope: `docs/NOTIFICATIONS_PLAN.md` — what to send to whom, channels, providers and indicative costs for India and the UAE, rules and consent, privacy (no health details in messages), architecture, rollout and decisions needed from Sumit. Nothing is built until Sumit approves a follow-up CR.
 
 ### CR-039 — Front pages redesign: three premium public pages, smaller type
-- Status: **Approved by Sumit on 17 Dec 2026** ("make 3 pages of the 1st intro page … premium looks for front pages … fonts also very big … use your best design") → In progress · Risk: Low (frontend only; public pages) · Effort: M
+- Status: **Approved by Sumit on 17 Dec 2026** ("make 3 pages of the 1st intro page … premium looks for front pages … fonts also very big … use your best design") → Reviewer APPROVE → Pull request opened · Risk: Low (frontend only; public pages) · Effort: M
 - Why: After watching the latest demo video, Sumit found the single long intro page "weird": a boxed hero with very large fonts, an illustration cut off at 1280×720, and everything on one page.
 - Scope (frontend only; no backend/API changes; no new dependencies; only true claims — no testimonials, ratings, counts, certifications or stock photos):
   1. **Three public pages:** Home (`/`), Services and prices (`/services`), For families abroad (`/families`), with a premium public header (Home · Services · For families · Log in · Sign up · Text size; phone menu) and footer.

@@ -26,11 +26,15 @@ public class MedicalIdService(AppDbContext db, TimeProvider clock)
 
     /// <summary>
     /// CR-050: the caregiver's view: only on the visit day (the booking's local calendar day, CR-024), and never the doctor's
-    /// phone or the insurance details. Callers have already checked that the caregiver is assigned and the booking is active.
+    /// phone or the insurance details. Amendment: a visit already InProgress stays open past local midnight. Callers have already checked that the caregiver is assigned and the booking is active.
     /// </summary>
+    public static bool CaregiverVisitOpen(Booking b, DateTime nowUtc) =>
+        b.Status == BookingStatus.InProgress
+        || CareCalendar.LocalDateKey(b.Country, b.ScheduledAt) == CareCalendar.LocalDateKey(b.Country, nowUtc);
+
     public async Task<CaregiverMedicalIdDto> GetForCaregiverAsync(Booking b)
     {
-        if (CareCalendar.LocalDateKey(b.Country, b.ScheduledAt) != CareCalendar.LocalDateKey(b.Country, clock.GetUtcNow().UtcDateTime))
+        if (!CaregiverVisitOpen(b, clock.GetUtcNow().UtcDateTime))
             throw new BookingException("You can see the Medical ID only on the day of your visit", 403);
         var m = await GetAsync(b.ElderId);
         return new(m.BloodGroup, m.Allergies, m.Conditions, m.Medicines, m.DoctorName, m.Notes, m.UpdatedAt, m.Schedule);

@@ -158,7 +158,7 @@ public class EmergencyContactApiTests(ApiFactory factory) : IClassFixture<ApiFac
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var stored = await db.Users.AsNoTracking().SingleAsync(u => u.Id == f.GetProperty("id").GetInt32());
-        Assert.Equal("v2-2026-12", stored.MessagesConsentVersion); // 
+        Assert.Equal("v2-2026-12", stored.MessagesConsentVersion);
         Assert.NotNull(stored.MessagesConsentAt);
     }
 

@@ -39,7 +39,8 @@ function JobMedicalId({ bookingId }) {
   const [error, setError] = useState('')
   const [closed, setClosed] = useState('') // CR-050: not the visit day — a plain note, not an error
   const load = e => {
-    if (!e.currentTarget.open || medical || closed) return
+    if (!e.currentTarget.open || medical) return
+    setClosed(''); setError('')
     api(`/bookings/${bookingId}/medical-id`).then(setMedical)
       .catch(err => err.status === 403 ? setClosed(err.message) : setError(err.message))
   }

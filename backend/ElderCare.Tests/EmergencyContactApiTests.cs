@@ -65,7 +65,7 @@ public class EmergencyContactApiTests(ApiFactory factory) : IClassFixture<ApiFac
         var (_, u) = await Post(ElderJson(Unique("e"), """{"name":"Sunil","relation":"Son","phone":"+44 7700 900123","consent":true}"""));
         Assert.Equal("+919876543210", u.GetProperty("phone").GetString());
         var d = u.GetProperty("emergencyContactDetails");
-        Assert.Equal(("Sunil", "Son", "+447700900123", "Elder", "v1-2026-12"), (d.GetProperty("name").GetString(), d.GetProperty("relation").GetString(),
+        Assert.Equal(("Sunil", "Son", "+447700900123", "Elder", "v2-2026-12"), (d.GetProperty("name").GetString(), d.GetProperty("relation").GetString(),
             d.GetProperty("phone").GetString(), d.GetProperty("consentBy").GetString(), d.GetProperty("consentVersion").GetString()));
         Assert.Equal("Sunil (son) +447700900123", u.GetProperty("emergencyContact").GetString()); // display string for older screens
         Assert.False(u.GetProperty("phoneNeedsFixing").GetBoolean());
@@ -158,7 +158,7 @@ public class EmergencyContactApiTests(ApiFactory factory) : IClassFixture<ApiFac
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var stored = await db.Users.AsNoTracking().SingleAsync(u => u.Id == f.GetProperty("id").GetInt32());
-        Assert.Equal("v1-2026-12", stored.MessagesConsentVersion); // "I agree to receive messages about my parent's care"
+        Assert.Equal("v2-2026-12", stored.MessagesConsentVersion);
         Assert.NotNull(stored.MessagesConsentAt);
     }
 
@@ -178,9 +178,9 @@ public class EmergencyContactApiTests(ApiFactory factory) : IClassFixture<ApiFac
     public async Task Config_ShowsTheConsentSentences_AdminSeesPhonesToFix_AndSosCarriesTheContact()
     {
         var config = Parse(await factory.Browser().GetStringAsync("/api/config")).GetProperty("consent");
-        Assert.Equal("v1-2026-12", config.GetProperty("version").GetString());
-        Assert.Contains("agrees to receive messages about my care", config.GetProperty("emergencyContact").GetString());
-        Assert.Equal("I agree to receive messages about my parent's care.", config.GetProperty("familyMessages").GetString());
+        Assert.Equal("v2-2026-12", config.GetProperty("version").GetString());
+        Assert.Contains("RahatCare or my family may phone or message them about my care", config.GetProperty("emergencyContact").GetString());
+        Assert.Equal("I agree that RahatCare may contact me about my parent's care.", config.GetProperty("familyMessages").GetString());
 
         var (elder, e) = await Post(ElderJson(Unique("e"), """{"name":"Sunil","relation":"Son","phone":"9876500000","consent":true}"""));
         Assert.Equal(HttpStatusCode.OK, (await elder.PostAsync("/api/sos", Body("""{"message":"help"}"""))).StatusCode);

@@ -8,7 +8,7 @@ export const RELATIONS = [['Son', 'Son'], ['Daughter', 'Daughter'], ['Spouse', '
 export const RELATION_WORD = { ...Object.fromEntries(RELATIONS.map(([v, t]) => [v, t.toLowerCase()])), Family: 'family member' }
 export const EMPTY_CONTACT = { name: '', relation: '', phone: '', consent: false }
 export const DEFAULT_CONSENT_TEXT =
-  "I confirm this person knows I've listed them and agrees to receive messages about my care (for example if I press SOS or miss a daily check-in)."
+  "I confirm this person knows I've listed them and agrees that RahatCare or my family may phone or message them about my care (for example if I press SOS or miss a daily check-in)."
 
 /** The request body the API expects (empty fields as nulls). */
 export const contactBody = c => ({ name: c.name.trim(), relation: c.relation || null, phone: c.phone.trim(), consent: !!c.consent })

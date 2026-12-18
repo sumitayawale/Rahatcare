@@ -251,7 +251,7 @@ public class MedicineService(AppDbContext db, TimeProvider clock, MedicineSettin
         var b = await db.Bookings.AsNoTracking().FirstOrDefaultAsync(x => x.Id == bookingId && x.CaregiverId == caregiverId
                     && (x.Status == BookingStatus.Accepted || x.Status == BookingStatus.InProgress))
                 ?? throw new BookingException("You can see medicines only for an elder you are visiting", 403);
-        if (CareCalendar.LocalDateKey(b.Country, b.ScheduledAt) != CareCalendar.LocalDateKey(b.Country, Now))
+        if (!MedicalIdService.CaregiverVisitOpen(b, Now))
             throw new BookingException("You can mark medicines only on the day of your visit", 403);
         return b.ElderId;
     }

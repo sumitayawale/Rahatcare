@@ -454,4 +454,39 @@ public class CareTrackingServiceTests : IDisposable
     [InlineData(new byte[] { 0xFF, 0xD8, 0xFF, 0xD0, 0xFF, 0xD9 })]                      // restart marker outside a scan
     public void Sanitizer_RejectsBrokenJpegStructure(byte[] data) =>
         Assert.Equal(400, Assert.Throws<BookingException>(() => PhotoSanitizer.Strip(data, "image/jpeg")).StatusCode);
+
+    // ---------- CR-050 amendment: a visit already InProgress stays open past local midnight ----------
+
+    [Theory]
+    [InlineData(Country.India, 18, 20)] // 23:50 IST; the clock then moves to 00:10 IST
+    [InlineData(Country.UAE, 19, 50)]   // 23:50 Gulf time
+    public async Task CaregiverMedicalIdAndMedicines_VisitStartedBeforeMidnight_StaysOpenWhileInProgress_ButNotWhenAcceptedOrCompleted(
+        Country country, int hourUtc, int minuteUtc)
+    {
+        var elder = country == Country.India ? _pune : _dubai;
+        var visit = new DateTime(2026, 12, 10, hourUtc, minuteUtc, 0, DateTimeKind.Utc);
+        var medical = new MedicalIdService(_db, _clock);
+        async Task<HttpStatusCodeLike> Access(Booking b)
+        {
+            var (id, med) = (0, 0);
+            try { await medical.GetForCaregiverAsync(b); } catch (BookingException ex) { id = ex.StatusCode; }
+            try { await _meds.ElderOfTodaysVisitAsync(b.Id, _caregiver.Id); } catch (BookingException ex) { med = ex.StatusCode; }
+            return new(id, med);
+        }
+        var b = new Booking { ElderId = elder.Id, ServiceOfferingId = _bath.Id, CaregiverId = _caregiver.Id, ScheduledAt = visit, Country = country,
+            Price = 1, Currency = "X", Status = BookingStatus.Accepted };
+        _db.Bookings.Add(b);
+        await _db.SaveChangesAsync();
+
+        _clock.Now = new DateTimeOffset(visit, TimeSpan.Zero);                    // 23:50 local: the visit day
+        Assert.Equal(new HttpStatusCodeLike(0, 0), await Access(b));
+        _clock.Now = new DateTimeOffset(visit.AddMinutes(20), TimeSpan.Zero);     // 00:10 local: the next day
+        Assert.Equal(new HttpStatusCodeLike(403, 403), await Access(b));          // Accepted, not started: closed
+        b.Status = BookingStatus.InProgress; await _db.SaveChangesAsync();
+        Assert.Equal(new HttpStatusCodeLike(0, 0), await Access(b));              // InProgress: still open
+        b.Status = BookingStatus.Completed; await _db.SaveChangesAsync();
+        Assert.Equal(new HttpStatusCodeLike(403, 403), await Access(b));          // Completed: closed (also by the booking rule)
+    }
+
+    private record HttpStatusCodeLike(int MedicalId, int Medicines);
 }

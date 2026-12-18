@@ -101,7 +101,7 @@ export default function Register() {
         {isFamily && <>
           <p className="muted">After signing up you can add your parent's details and their home address.</p>
           <label className="toggle consent"><input type="checkbox" checked={form.messagesConsent} onChange={e => setForm({ ...form, messagesConsent: e.target.checked })} />
-            <span>{config?.consent?.familyMessages ?? "I agree to receive messages about my parent's care."} <span className="hint">(optional)</span></span></label>
+            <span>{config?.consent?.familyMessages ?? "I agree that RahatCare may contact me about my parent's care."} <span className="hint">(optional)</span></span></label>
         </>}
         {form.role === 'Elder' && <>
           {/* CR-013: structured address. Only the area and city are shown to caregivers before they accept a job. */}

@@ -37,15 +37,20 @@ function JobMedicines({ bookingId }) {
 function JobMedicalId({ bookingId }) {
   const [medical, setMedical] = useState(null)
   const [error, setError] = useState('')
+  const [closed, setClosed] = useState('') // CR-050: not the visit day — a plain note, not an error
   const load = e => {
     if (!e.currentTarget.open || medical) return
-    api(`/bookings/${bookingId}/medical-id`).then(setMedical).catch(err => setError(err.message))
+    setClosed(''); setError('')
+    api(`/bookings/${bookingId}/medical-id`).then(setMedical)
+      .catch(err => err.status === 403 ? setClosed(err.message) : setError(err.message))
   }
   return (
     <details className="card fold" onToggle={load}>
       <summary><Icon name="heart" size={24} />Medical ID</summary>
       <div className="fold-body">
-        {medical ? <MedicalIdView medical={medical} /> : !error && <p className="muted" role="status">Loading…</p>}
+        {medical ? <MedicalIdView medical={medical} />
+          : closed ? <p className="note" role="status">{closed}. This keeps the elder's health details private.</p>
+          : !error && <p className="muted" role="status">Loading…</p>}
         <Alert>{error}</Alert>
       </div>
     </details>

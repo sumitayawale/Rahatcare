@@ -39,7 +39,7 @@ export default function EmergencyContactCard({ elderId, country, elderName }) {
     return once('save', async () => {
       setError('')
       try {
-        setData(await api(path, { method: 'PUT', body: useMe ? { name: '', relation: null, phone: '', consent: false } : contactBody(contact) }))
+        setData(await api(path, { method: 'PUT', body: useMe ? { useFamilyAsContact: true } : contactBody(contact) }))
         setEditing(false); setNotice('Emergency contact saved.')
       } catch (err) { setError(err.message) }
     })

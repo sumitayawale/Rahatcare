@@ -59,12 +59,17 @@ public class AuthController(AppDbContext db, AuthSessionService sessions) : ApiC
         }
         // CR-038: the family member's own "I agree to receive messages about my parent's care" (optional, never pre-ticked).
         if (req.Role == UserRole.Family && req.MessagesConsent) (user.MessagesConsentAt, user.MessagesConsentVersion) = (now, ConsentTexts.Version);
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
-        if (user.EmergencyContactConsentAt is not null)
+        // CR-038 review: one transaction, so a consent record is never stored without "who agreed" (the new user's id).
+        await using (var tx = await db.Database.BeginTransactionAsync())
         {
-            user.EmergencyContactConsentByUserId = user.Id; // ticked by the elder themselves
+            db.Users.Add(user);
             await db.SaveChangesAsync();
+            if (user.EmergencyContactConsentAt is not null)
+            {
+                user.EmergencyContactConsentByUserId = user.Id; // ticked by the elder themselves
+                await db.SaveChangesAsync();
+            }
+            await tx.CommitAsync();
         }
         // CR-009: tokens go in httpOnly cookies only; the body carries just the profile.
         await sessions.SignInAsync(user, HttpContext);

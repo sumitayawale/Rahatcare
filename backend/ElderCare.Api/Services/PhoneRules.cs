@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using ElderCare.Api.Domain;
 
@@ -10,7 +11,8 @@ namespace ElderCare.Api.Services;
 /// - Spaces, dashes, dots and brackets are ignored; "00" at the start means "+".
 /// - India: a 10-digit mobile starting 6–9, optionally after 0, 91 or +91 → +91XXXXXXXXXX.
 ///   <see cref="PhoneKind.Any"/> (a doctor's number) also allows 10-digit landlines starting 1–5 (e.g. 020 2553 1234).
-/// - UAE: a mobile 5XXXXXXXX (or 05…, 971…, +971…) → +9715XXXXXXXX; landlines 2/3/4/6/7/9 + 7 digits → +971…
+/// - UAE: a mobile 5XXXXXXXX (or 05…, 971…, +971…) → +9715XXXXXXXX. <see cref="PhoneKind.Any"/> (a doctor's number)
+///   also allows landlines 2/3/4/6/7/9 + 7 digits → +971…
 /// - Any other number typed WITH "+" and its country code (families abroad: UK, US…): 8–15 digits, first digit 1–9.
 /// </summary>
 public static class PhoneRules
@@ -36,13 +38,15 @@ public static class PhoneRules
     public static bool TryNormalize(string? input, Country country, out string e164, PhoneKind kind = PhoneKind.Mobile)
     {
         e164 = "";
-        if (string.IsNullOrWhiteSpace(input) || input.Length > MaxInputLength) return false;
+        if (string.IsNullOrWhiteSpace(input)) return false;
+        var trimmed = input.Trim();
+        if (trimmed.Length > MaxInputLength) return false; // the limit applies to what is left after trimming
         var sb = new StringBuilder();
-        foreach (var ch in input.Trim())
+        foreach (var ch in trimmed)
         {
             if (char.IsAsciiDigit(ch)) sb.Append(ch);
             else if (ch == '+' && sb.Length == 0) sb.Append(ch);
-            else if (ch is ' ' or '-' or '.' or '(' or ')' or '\u00a0') continue;
+            else if (ch is '-' or '.' or '(' or ')' or '\t' || IsInvisibleOrSpace(ch)) continue;
             else return false; // letters, a "+" in the middle, anything else
         }
         var s = sb.ToString();
@@ -53,13 +57,13 @@ public static class PhoneRules
             if (digits.Length == 0 || digits.Contains('+')) return false;
             // Our two markets keep their own exact rules, also when typed with the country code.
             if (digits.StartsWith("91")) return India(TrimTrunkZero(digits[2..]), kind, out e164);
-            if (digits.StartsWith("971")) return Uae(TrimTrunkZero(digits[3..]), out e164);
+            if (digits.StartsWith("971")) return Uae(TrimTrunkZero(digits[3..]), kind, out e164);
             if (digits.Length is < 8 or > 15 || digits[0] == '0') return false;
             e164 = s;
             return true;
         }
         return country == Country.UAE
-            ? (s.StartsWith("971") && s.Length > 9 ? Uae(TrimTrunkZero(s[3..]), out e164) : Uae(TrimTrunkZero(s), out e164))
+            ? (s.StartsWith("971") && s.Length > 9 ? Uae(TrimTrunkZero(s[3..]), kind, out e164) : Uae(TrimTrunkZero(s), kind, out e164))
             : (s.StartsWith("91") && s.Length == 12 ? India(s[2..], kind, out e164) : India(TrimTrunkZero(s), kind, out e164));
     }
 
@@ -78,6 +82,10 @@ public static class PhoneRules
         return e164;
     }
 
+    /// <summary>Spaces of any kind and invisible format characters (e.g. from copy-paste): ignored.</summary>
+    private static bool IsInvisibleOrSpace(char ch) =>
+        CharUnicodeInfo.GetUnicodeCategory(ch) is UnicodeCategory.SpaceSeparator or UnicodeCategory.Format;
+
     private static string TrimTrunkZero(string national) => national.StartsWith('0') ? national[1..] : national;
 
     private static bool India(string national, PhoneKind kind, out string e164)
@@ -91,12 +99,12 @@ public static class PhoneRules
         return true;
     }
 
-    private static bool Uae(string national, out string e164)
+    private static bool Uae(string national, PhoneKind kind, out string e164)
     {
         e164 = "";
         if (!national.All(char.IsAsciiDigit)) return false;
         var mobile = national.Length == 9 && national[0] == '5';
-        var landline = national.Length == 8 && national[0] is '2' or '3' or '4' or '6' or '7' or '9';
+        var landline = kind == PhoneKind.Any && national.Length == 8 && national[0] is '2' or '3' or '4' or '6' or '7' or '9';
         if (!mobile && !landline) return false;
         e164 = "+971" + national;
         return true;

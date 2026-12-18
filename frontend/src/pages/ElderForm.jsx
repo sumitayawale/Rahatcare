@@ -46,7 +46,8 @@ export default function ElderForm() {
     sending.current = true
     setBusy(true); setError('')
     // CR-038: empty contact = the family member themselves (the server fills in their name and phone)
-    const body = { ...form, pincode: isIndia ? form.pincode : '', emergencyContactDetails: useMe ? null : contactBody(contact) }
+    // CR-038 review: "Me" is sent as an explicit choice; otherwise the details entered (no details = unchanged)
+    const body = { ...form, pincode: isIndia ? form.pincode : '', useFamilyAsContact: useMe, emergencyContactDetails: useMe ? null : contactBody(contact) }
     try {
       await api(id ? `/family/elders/${id}` : '/family/elders', { method: id ? 'PUT' : 'POST', body })
       navigate('/family')

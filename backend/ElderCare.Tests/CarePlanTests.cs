@@ -98,6 +98,31 @@ public class CarePlanTests : IDisposable
         Assert.Equal(404, ex.StatusCode);
     }
 
+    /// <summary>CR-038 review: an edit without a contact keeps it (old free text included); the family default needs a usable phone.</summary>
+    [Fact]
+    public async Task EditWithoutContact_LeavesItUnchanged_OldFamilyPhoneIsNeverCopied()
+    {
+        var elder = await _family.AddElderAsync(_familyUser.Id, PuneMother());
+        await _db.Users.Where(u => u.Id == elder.Id).ExecuteUpdateAsync(s => s
+            .SetProperty(u => u.EmergencyContactPhone, "").SetProperty(u => u.EmergencyContactName, "")
+            .SetProperty(u => u.EmergencyContact, "ask the neighbour")); // old text the data step could not read
+        var edited = await _family.UpdateElderAsync(_familyUser.Id, elder.Id, PuneMother() with { CareNotes = "New notes" });
+        Assert.Equal(("ask the neighbour", "", "New notes"), (edited.EmergencyContact, edited.EmergencyContactPhone, edited.CareNotes));
+
+        // a family member whose own phone is still in an old, unreadable form
+        var oldFamily = new User { FullName = "Old Format", Email = "old@x.com", Phone = "12", Role = UserRole.Family, Country = Country.UAE };
+        _db.Add(oldFamily); await _db.SaveChangesAsync();
+        var parent = await _family.AddElderAsync(oldFamily.Id, PuneMother());
+        Assert.Equal(("", (EmergencyRelation?)null, (DateTime?)null), (parent.EmergencyContactPhone, parent.EmergencyContactRelation, parent.EmergencyContactConsentAt));
+        var ex = await Assert.ThrowsAsync<BookingException>(() => _family.AddElderAsync(oldFamily.Id, PuneMother() with { UseFamilyAsContact = true }));
+        Assert.Contains("isn't in a form we can use", ex.Message);
+
+        // an old-format family phone that CAN be read is normalised before it is copied
+        var spaced = new User { FullName = "Spaced", Email = "sp@x.com", Phone = "050 000 0004", Role = UserRole.Family, Country = Country.UAE };
+        _db.Add(spaced); await _db.SaveChangesAsync();
+        Assert.Equal("+971500000004", (await _family.AddElderAsync(spaced.Id, PuneMother())).EmergencyContactPhone);
+    }
+
     [Fact]
     public async Task BookingOnBehalf_WithoutPlan_IsPricedInInr_AndUsesCareNotes()
     {

@@ -21,10 +21,12 @@ function india(n, kind) {
   if (!/^\d{10}$/.test(n)) return null
   return /^[6-9]/.test(n) || (kind === 'any' && /^[1-5]/.test(n)) ? `+91${n}` : null
 }
-function uae(n) {
-  if (/^5\d{8}$/.test(n) || /^[234679]\d{7}$/.test(n)) return `+971${n}`
+function uae(n, kind) {
+  if (/^5\d{8}$/.test(n) || (kind === 'any' && /^[234679]\d{7}$/.test(n))) return `+971${n}` // landlines: doctor only
   return null
 }
+// Spaces of any kind, tabs and invisible format characters (e.g. from copy-paste) are ignored, as on the server.
+const IGNORED = /[\p{Zs}\p{Cf}\t\-.()]/u
 
 /** What the person typed → "+919876543210", or null when it isn't a number we can use. */
 export function normalizePhone(input, country, kind = 'mobile') {
@@ -32,9 +34,9 @@ export function normalizePhone(input, country, kind = 'mobile') {
   if (!raw || raw.length > MAX) return null
   let s = ''
   for (const ch of raw) {
-    if (/\d/.test(ch)) s += ch
+    if (/[0-9]/.test(ch)) s += ch
     else if (ch === '+' && s === '') s += ch
-    else if (' -.()\u00a0'.includes(ch)) continue
+    else if (IGNORED.test(ch)) continue
     else return null
   }
   if (s.startsWith('00')) s = `+${s.slice(2)}`
@@ -42,10 +44,10 @@ export function normalizePhone(input, country, kind = 'mobile') {
     const d = s.slice(1)
     if (!d) return null
     if (d.startsWith('91')) return india(trunk(d.slice(2)), kind)
-    if (d.startsWith('971')) return uae(trunk(d.slice(3)))
+    if (d.startsWith('971')) return uae(trunk(d.slice(3)), kind)
     return d.length >= 8 && d.length <= 15 && d[0] !== '0' ? s : null
   }
-  if (country === 'UAE') return s.startsWith('971') && s.length > 9 ? uae(trunk(s.slice(3))) : uae(trunk(s))
+  if (country === 'UAE') return s.startsWith('971') && s.length > 9 ? uae(trunk(s.slice(3)), kind) : uae(trunk(s), kind)
   return s.startsWith('91') && s.length === 12 ? india(s.slice(2), kind) : india(trunk(s), kind)
 }
 

@@ -65,15 +65,23 @@ public class FamilyService(AppDbContext db, TimeProvider clock)
             ? phone : throw new BookingException("Their phone: " + PhoneRules.MessageFor(country)); // CR-038
         elder.Country = country;
         (elder.AddressLine, elder.Locality, elder.City, elder.Pincode) = (address.AddressLine, address.Locality, address.City, address.Pincode);
-        // CR-038: optional structured contact; empty = the family member themselves (the default, as before).
-        SetEmergencyContact(elder, req.EmergencyContactDetails, family);
+        // CR-038 review: "the family member is the contact" only when asked (UseFamilyAsContact); new details replace the
+        // contact; nothing in the request leaves it unchanged — except for a new parent, who gets the family member.
+        var isNew = elder.Id == 0;
+        if (req.UseFamilyAsContact) UseFamily(elder, family, explicitChoice: true);
+        else if (!EmergencyContactRules.IsEmpty(req.EmergencyContactDetails)) EmergencyContactRules.Apply(elder, req.EmergencyContactDetails, family.Id, Now);
+        else if (isNew) UseFamily(elder, family, explicitChoice: false);
         elder.CareNotes = req.CareNotes?.Trim() ?? "";
     }
 
-    private void SetEmergencyContact(User elder, EmergencyContactRequest? contact, User family)
+    /// <summary>
+    /// The family member as the contact. If their own (old-format) phone can't be read: when they chose it, a clear 400
+    /// so they enter someone's details; when it was only the default for a new parent, the contact stays empty.
+    /// </summary>
+    private void UseFamily(User elder, User family, bool explicitChoice)
     {
-        if (EmergencyContactRules.IsEmpty(contact)) EmergencyContactRules.DefaultToFamily(elder, family, Now);
-        else EmergencyContactRules.Apply(elder, contact, family.Id, Now);
+        if (!EmergencyContactRules.DefaultToFamily(elder, family, Now) && explicitChoice)
+            throw new BookingException(EmergencyContactRules.FamilyPhoneUnusableMessage);
     }
 
     /// <summary>CR-038: the parent's emergency contact (family member who manages them only).</summary>
@@ -82,7 +90,8 @@ public class FamilyService(AppDbContext db, TimeProvider clock)
         var family = await FamilyAsync(familyUserId);
         var elder = await db.Users.FirstOrDefaultAsync(u => u.Id == elderId && u.Role == UserRole.Elder && u.ManagedByUserId == familyUserId)
                     ?? throw new BookingException("Elder not found", 404);
-        SetEmergencyContact(elder, req, family);
+        if (req.UseFamilyAsContact) UseFamily(elder, family, explicitChoice: true);
+        else EmergencyContactRules.Apply(elder, req, family.Id, Now); // empty details = 400 (use UseFamilyAsContact to reset)
         await db.SaveChangesAsync();
         return elder;
     }

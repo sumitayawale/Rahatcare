@@ -20,7 +20,7 @@ public record RegisterRequest(
     [StringLength(AddressRules.PartMax)] string? Locality,
     [StringLength(AddressRules.PartMax)] string? City,
     [RegularExpression(AddressRules.PincodePattern, ErrorMessage = AddressRules.PincodeMessage)] string? Pincode,
-    string? EmergencyContact, // legacy free text — no longer used (CR-038: EmergencyContactDetails)
+    [StringLength(200)] string? EmergencyContact, // legacy free text — no longer used (CR-038: EmergencyContactDetails)
     List<ServiceCategory>? Skills,
     string? Bio,
     CaregiverGender? Gender = null, // CR-032: required for caregivers
@@ -32,7 +32,8 @@ public record EmergencyContactRequest(
     [StringLength(100)] string? Name,
     EmergencyRelation? Relation,
     [StringLength(PhoneRules.MaxInputLength)] string? Phone,
-    bool Consent = false);
+    bool Consent = false,
+    bool UseFamilyAsContact = false); // CR-038 review: family only — "make me (the family member) the contact"
 
 /// <summary>CR-038: the stored contact. ConsentBy = "Elder" or "Family"; null ConsentAt = "not confirmed yet".</summary>
 public record EmergencyContactDto(string Name, string? Relation, string Phone, DateTime? ConsentAt, string? ConsentBy, string? ConsentVersion);
@@ -149,7 +150,8 @@ public record UpsertManagedElderRequest(
     [RegularExpression(AddressRules.PincodePattern, ErrorMessage = AddressRules.PincodeMessage)] string? Pincode,
     [StringLength(200)] string? EmergencyContact, // legacy free text — no longer used (CR-038)
     [StringLength(500)] string? CareNotes,
-    EmergencyContactRequest? EmergencyContactDetails = null); // CR-038: optional; empty = the family member
+    EmergencyContactRequest? EmergencyContactDetails = null, // CR-038: optional; on edit, missing = leave unchanged
+    bool UseFamilyAsContact = false); // CR-038 review: explicit "the family member is the contact"
 
 public record CarePlanItemDto(int ServiceId, string ServiceName, int VisitsPerMonth);
 

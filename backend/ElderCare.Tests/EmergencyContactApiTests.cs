@@ -138,9 +138,19 @@ public class EmergencyContactApiTests(ApiFactory factory) : IClassFixture<ApiFac
         Assert.Equal("Mr Joshi (neighbour) +91 98765 33333", changed.GetProperty("display").GetString());
         Assert.Equal(JsonValueKind.Null, changed.GetProperty("details").GetProperty("consentAt").ValueKind);
 
-        // empty = back to the family member (as when adding a parent)
-        var back = Parse(await (await family.PutAsync($"/api/family/elders/{id}/emergency-contact", Body("""{"name":"","phone":""}"""))).Content.ReadAsStringAsync());
+        // CR-038 review: an empty contact is refused; going back to the family member is an explicit choice
+        Assert.Equal(HttpStatusCode.BadRequest, (await family.PutAsync($"/api/family/elders/{id}/emergency-contact", Body("""{"name":"","phone":""}"""))).StatusCode);
+        var back = Parse(await (await family.PutAsync($"/api/family/elders/{id}/emergency-contact", Body("""{"useFamilyAsContact":true}"""))).Content.ReadAsStringAsync());
         Assert.Equal("Family", back.GetProperty("details").GetProperty("relation").GetString());
+
+        // editing other details without a contact in the request leaves the contact as it is
+        await family.PutAsync($"/api/family/elders/{id}/emergency-contact", Body("""{"name":"Mr Joshi","relation":"Neighbour","phone":"98765 33333","consent":true}"""));
+        var edited = Parse(await (await family.PutAsync($"/api/family/elders/{id}", Body(
+            """{"fullName":"Meena R","phone":"98765 22222","country":"India","addressLine":"1 Road","locality":"Camp","city":"Pune","pincode":"411001"}"""))).Content.ReadAsStringAsync());
+        Assert.Equal("Mr Joshi", edited.GetProperty("emergencyContactDetails").GetProperty("name").GetString());
+        var reset = Parse(await (await family.PutAsync($"/api/family/elders/{id}", Body(
+            """{"fullName":"Meena R","phone":"98765 22222","country":"India","addressLine":"1 Road","locality":"Camp","city":"Pune","pincode":"411001","useFamilyAsContact":true}"""))).Content.ReadAsStringAsync());
+        Assert.Equal("Family", reset.GetProperty("emergencyContactDetails").GetProperty("relation").GetString());
 
         Assert.Equal(HttpStatusCode.BadRequest, (await family.PostAsync("/api/family/elders", Body(
             """{"fullName":"Meena","phone":"12","country":"India","addressLine":"1 Road","locality":"Camp","city":"Pune","pincode":"411001"}"""))).StatusCode);

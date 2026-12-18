@@ -39,14 +39,23 @@ public static class EmergencyContactRules
         // else: the same contact was already confirmed — keep the original record (time, who, text version)
     }
 
-    /// <summary>The managing family member as the contact; they are the one agreeing, so consent is recorded now.</summary>
-    public static void DefaultToFamily(User elder, User family, DateTime now)
+    public const string FamilyPhoneUnusableMessage =
+        "Your own phone number isn't in a form we can use yet. Please enter the emergency contact's name, relationship and phone instead.";
+
+    /// <summary>
+    /// The managing family member as the contact; they are the one agreeing, so consent is recorded now.
+    /// CR-038 review: their phone goes through the same rules first. An old number that can't be read is never copied:
+    /// returns false and changes nothing, so the family enters the contact themselves.
+    /// </summary>
+    public static bool DefaultToFamily(User elder, User family, DateTime now)
     {
-        var unchanged = elder.EmergencyContactRelation == EmergencyRelation.Family && elder.EmergencyContactPhone == family.Phone
+        if (!PhoneRules.TryNormalize(family.Phone, family.Country, out var phone)) return false;
+        var unchanged = elder.EmergencyContactRelation == EmergencyRelation.Family && elder.EmergencyContactPhone == phone
                         && elder.EmergencyContactName == family.FullName && elder.EmergencyContactConsentAt is not null;
-        (elder.EmergencyContactName, elder.EmergencyContactRelation, elder.EmergencyContactPhone) = (family.FullName, EmergencyRelation.Family, family.Phone);
+        (elder.EmergencyContactName, elder.EmergencyContactRelation, elder.EmergencyContactPhone) = (family.FullName, EmergencyRelation.Family, phone);
         if (!unchanged)
             (elder.EmergencyContactConsentAt, elder.EmergencyContactConsentByUserId, elder.EmergencyContactConsentVersion) = (now, family.Id, ConsentTexts.Version);
+        return true;
     }
 
     private static void ClearConsent(User u) =>

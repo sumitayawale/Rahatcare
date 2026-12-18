@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using System.Data.Common;
 using ElderCare.Api.Data;
 using ElderCare.Api.Domain;
 using ElderCare.Api.Dtos;
@@ -32,8 +34,11 @@ public class PhoneRulesTests
     [InlineData("UAE", "+971 50 123 4567", "+971501234567")]
     [InlineData("UAE", "00971 50 123 4567", "+971501234567")]
     [InlineData("UAE", "+971 050 123 4567", "+971501234567")]
-    [InlineData("UAE", "04 123 4567", "+97141234567")]
-    [InlineData("UAE", "+971 2 123 4567", "+97121234567")]
+    // pasted with invisible characters: no-break and thin spaces, zero-width space, a tab, a direction mark
+    [InlineData("India", "98765\u00a043210", "+919876543210")]
+    [InlineData("India", "\u200b98765\u2009432\t10\u200e", "+919876543210")]
+    [InlineData("UAE", "050\u202f123\u20604567", "+971501234567")]
+    [InlineData("India", "   98765 43210                       ", "+919876543210")] // long only because of outer spaces
     // Other countries, typed with "+": accepted whatever the user's country (families abroad)
     [InlineData("India", "+44 7700 900123", "+447700900123")]
     [InlineData("UAE", "+1 (415) 555-0100", "+14155550100")]
@@ -66,6 +71,8 @@ public class PhoneRulesTests
     [InlineData("UAE", "5012345678")]            // too long
     [InlineData("UAE", "+971 50 123 456")]
     [InlineData("UAE", "+971 1 123 4567")]       // no such UAE area code
+    [InlineData("UAE", "04 123 4567")]           // a UAE landline is not a mobile (doctor's numbers only)
+    [InlineData("UAE", "+971 2 123 4567")]
     [InlineData("India", "+1234567")]            // too short (7 digits)
     [InlineData("India", "+1234567890123456")]   // too long (16 digits)
     [InlineData("India", "+0 123 456 789")]      // country codes don't start with 0
@@ -85,6 +92,8 @@ public class PhoneRulesTests
     [InlineData("India", "1123456789", "+911123456789")]     // Delhi landline
     [InlineData("India", "98765 43210", "+919876543210")]
     [InlineData("UAE", "04 123 4567", "+97141234567")]
+    [InlineData("UAE", "+971 2 123 4567", "+97121234567")]
+    [InlineData("UAE", "050 123 4567", "+971501234567")]
     public void AnyKind_AlsoAllowsLandlines(string country, string input, string expected)
     {
         Assert.True(PhoneRules.TryNormalize(input, Enum.Parse<Country>(country), out var e164, PhoneKind.Any));
@@ -237,6 +246,25 @@ public class PhoneDataUpgradeTests : IDisposable
 
     private static (string, EmergencyRelation?, string) Contact(User u) => (u.EmergencyContactName, u.EmergencyContactRelation, u.EmergencyContactPhone);
 
+    [Fact]
+    public void HostileLegacyText_IsSkippedQuickly_AndLeftForAPerson()
+    {
+        var hostile = new string(' ', 4999) + "x"; // made catastrophic backtracking possible before the review fix
+        var odd = Add("Odd", UserRole.Elder, Country.India, "+919876543210", hostile);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var r = PhoneDataUpgrade.Run(_db, NullLogger.Instance);
+        sw.Stop();
+        Assert.True(sw.ElapsedMilliseconds < 1000, $"took {sw.ElapsedMilliseconds} ms");
+        Assert.Equal(new PhoneDataUpgrade.Result(0, 0, 0), r);
+        var u = _db.Users.AsNoTracking().Single(x => x.Id == odd.Id);
+        Assert.Equal(hostile, u.EmergencyContact); // untouched
+        Assert.Equal("", u.EmergencyContactPhone);  // so it shows in the admin's "phone numbers to fix"
+        // a near-limit (200) adversarial text is also quick: the regex has a match timeout as well
+        sw.Restart();
+        Assert.False(PhoneDataUpgrade.TryParseLegacyContact(new string(' ', 199) + "x", Country.India, null, out _, out _, out _));
+        Assert.True(sw.ElapsedMilliseconds < 1000);
+    }
+
     [Theory]
     [InlineData("Ravi (wife) 9000000099", EmergencyRelation.Spouse)]
     [InlineData("Ravi (Brother) 9000000099", EmergencyRelation.Sibling)]
@@ -246,5 +274,48 @@ public class PhoneDataUpgradeTests : IDisposable
     {
         Assert.True(PhoneDataUpgrade.TryParseLegacyContact(text, Country.India, null, out var name, out var relation, out var phone));
         Assert.Equal(("Ravi", expected, "+919000000099"), (name, relation, phone));
+    }
+}
+
+/// <summary>CR-038 review: the data step reads only what it needs and does nothing on a clean database.</summary>
+public class PhoneDataUpgradeQueryTests : IDisposable
+{
+    private sealed class Recorder : DbCommandInterceptor
+    {
+        public List<string> Commands { get; } = [];
+        public bool On { get; set; }
+        private void Note(DbCommand c) { if (On) Commands.Add(c.CommandText); }
+        public override InterceptionResult<DbDataReader> ReaderExecuting(DbCommand c, CommandEventData e, InterceptionResult<DbDataReader> r) { Note(c); return r; }
+        public override InterceptionResult<int> NonQueryExecuting(DbCommand c, CommandEventData e, InterceptionResult<int> r) { Note(c); return r; }
+    }
+
+    private readonly SqliteConnection _conn = new("Data Source=:memory:");
+    private readonly Recorder _rec = new();
+    private readonly AppDbContext _db;
+
+    public PhoneDataUpgradeQueryTests()
+    {
+        _conn.Open();
+        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_conn).AddInterceptors(_rec).Options);
+        _db.Database.Migrate();
+        SeedData.Seed(_db, "Admin@12345", NullLogger.Instance); // demo data: already in the new form
+    }
+
+    public void Dispose() { _db.Dispose(); _conn.Dispose(); }
+
+    [Fact]
+    public void CleanDatabase_TouchesNoRows_AndNeverReadsPasswordsOrHealthData()
+    {
+        _rec.On = true;
+        Assert.Equal(new PhoneDataUpgrade.Result(0, 0, 0), PhoneDataUpgrade.Run(_db, NullLogger.Instance));
+        Assert.DoesNotContain(_rec.Commands, c => c.Contains("UPDATE", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(_rec.Commands, c => c.Contains("PasswordHash") || c.Contains("Allergies") || c.Contains("CareNotes"));
+    }
+
+    [Fact]
+    public void AnError_NeverBlocksStartup()
+    {
+        _db.Dispose(); // a broken context: the step logs and returns
+        Assert.Equal(new PhoneDataUpgrade.Result(0, 0, 0), PhoneDataUpgrade.Run(_db, NullLogger.Instance));
     }
 }

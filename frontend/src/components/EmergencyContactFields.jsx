@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useRef } from 'react'
 import PhoneField from './PhoneField'
 import { useAuth } from '../auth'
 
@@ -23,6 +23,17 @@ export default function EmergencyContactFields({ value, onChange, country, requi
   const { config } = useAuth()
   const consentText = config?.consent?.emergencyContact ?? DEFAULT_CONSENT_TEXT
   const change = patch => onChange({ ...value, ...patch, consent: 'consent' in patch ? patch.consent : false })
+  // CR-038 review: a real radio group — one Tab stop (the chosen option, else the first), arrow keys move and choose.
+  const group = useRef(null)
+  const chosen = RELATIONS.findIndex(([v]) => v === value.relation)
+  const onKey = (e, i) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? RELATIONS.length - 1 : step ? (i + step + RELATIONS.length) % RELATIONS.length : null
+    if (to === null) return
+    e.preventDefault()
+    change({ relation: RELATIONS[to][0] })
+    group.current?.querySelectorAll('[role="radio"]')[to]?.focus()
+  }
   return (
     <fieldset className="contact-fields">
       <legend>{legend}{!required && <span className="hint"> (optional)</span>}</legend>
@@ -32,9 +43,10 @@ export default function EmergencyContactFields({ value, onChange, country, requi
         onChange={e => change({ name: e.target.value })} placeholder="e.g. Ravi" />
       <div className="field">
         <span id={`${id}-rel`} className="field-label">How are they related to you?</span>
-        <div className="relation-grid" role="radiogroup" aria-labelledby={`${id}-rel`}>
-          {RELATIONS.map(([v, text]) => (
+        <div className="relation-grid" role="radiogroup" aria-labelledby={`${id}-rel`} ref={group}>
+          {RELATIONS.map(([v, text], i) => (
             <button key={v} type="button" role="radio" aria-checked={value.relation === v} className="pick"
+              tabIndex={i === (chosen >= 0 ? chosen : 0) ? 0 : -1} onKeyDown={e => onKey(e, i)}
               onClick={() => change({ relation: v })}>{text}</button>
           ))}
         </div>

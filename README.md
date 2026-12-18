@@ -25,7 +25,7 @@ Launch markets: **India** (prices in ₹ INR) and the **UAE** (prices in AED). E
 
 The demo data, the login sessions and the admin password are reset every time the demo starts. Because every visitor
 comes through the same Codespaces proxy, the demo allows 60 login attempts per minute in total (normally 10 per
-visitor). The demo runs in production mode (no Swagger page). To restart it by hand: `bash scripts/demo.sh` in the
+visitor). The demo runs in the production-like `Demo` environment (no Swagger page; CR-044). To restart it by hand: `bash scripts/demo.sh` in the
 terminal (`PORT=5199 bash scripts/demo.sh` for another port).
 
 - `backend/` — ASP.NET Core 8 Web API (EF Core + SQLite, cookie-based login, Swagger), xUnit tests

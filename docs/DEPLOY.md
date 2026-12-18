@@ -12,13 +12,15 @@ from configuration.
 
 | Setting | Required | Example / default | Notes |
 |---|---|---|---|
-| `Jwt__Key` | **yes** | 32+ random characters | Secret. Generate with `openssl rand -base64 48`. Never commit it. |
+| `ASPNETCORE_ENVIRONMENT` | no | `Production` (image default) · `Demo` | CR-044: `Production` for real users (demo mode refused); `Demo` for a hosted demo with demo data only. See "Production safety (CR-044)". |
+| `Jwt__Key` | **yes** | 32+ random characters | Secret. Generate with `openssl rand -base64 48`. Never commit it. Placeholder/development keys are refused outside Development. |
 | `Database__Provider` | no | `Sqlite` (default) or `PostgreSQL` | CR-043: SQLite for the demo, Codespaces and tests; PostgreSQL for production. |
 | `ConnectionStrings__Default` | no (SQLite) / **yes** (PostgreSQL) | `Data Source=/data/rahatcare.db` · `Host=db.example;Database=rahatcare;Username=rahatcare_app;Password=…;SSL Mode=Require` | SQLite file path (default in the image), or the PostgreSQL connection string — **a secret**: set it in the environment / secret store, never in git. The app refuses to start on PostgreSQL without it. |
 | `Database__MigrateOnStartup` | no | `false` (image default) | `true` applies migrations at startup. OK for the demo; see "Migrations". |
-| `Demo__Enabled` | no | `false` | `true` seeds demo elder/caregiver accounts (India + UAE) and a Dubai family member with a mother in Pune on the care plan (all password `Demo@123`), and shows demo-login buttons and a "Demo version" banner. The approved service catalogue is always present (it comes from a migration). |
+| `Demo__Enabled` | no | `false` | Only allowed with `ASPNETCORE_ENVIRONMENT=Demo` (or Development); Production refuses to start with it. `true` seeds demo elder/caregiver accounts (India + UAE) and a Dubai family member with a mother in Pune on the care plan (all password `Demo@123`), and shows demo-login buttons and a "Demo version" banner. The approved service catalogue is always present (it comes from a migration). |
 | `Demo__AdminPassword` | no (secret) | strong random password | Demo mode only: creates `admin@rahatcare.demo` with this password. Not set → no demo admin is created (a warning is logged). There is no one-tap admin button. |
-| `Cors__Origins__0` | no | `http://localhost:5173` | Only needed if the frontend is served from another origin (not the case in the container). |
+| `Cors__Origins__0` | no | empty (no cross-origin access) | CR-044: not needed — the app and API share one origin (and Vite's dev server proxies `/api`). Only if another site must call the API: its `https://` origin; `*`, `http://` and localhost are refused outside Development. |
+| `FirstAdmin__Email` / `FirstAdmin__Password` | only for `--create-admin` | — | CR-044: one-time first admin (see "First admin account"). The password is a secret; remove both after use. |
 | `RateLimiting__Auth__PermitLimit` | no | `10` | Login/register attempts per minute per client IP. |
 | `Jwt__AccessTokenMinutes` / `Jwt__RefreshTokenDays` | no | `30` / `7` | Session lifetimes. |
 | `Jwt__RefreshReuseGraceSeconds` | no | `30` | Two browser tabs renewing the session at once within this many seconds is not treated as token theft (CR-015). `0` turns it off. |
@@ -94,6 +96,7 @@ change.
 ```bash
 docker build -t rahatcare .
 docker run --rm -p 8080:8080 \
+  -e ASPNETCORE_ENVIRONMENT=Demo \
   -e Jwt__Key="$(openssl rand -base64 48)" \
   -e Demo__Enabled=true \
   -e Database__MigrateOnStartup=true \
@@ -140,6 +143,7 @@ az webapp config set -g rg-rahatcare-demo -n rahatcare-demo --generic-configurat
 # 3. Settings (Jwt__Key and Demo__AdminPassword are secrets: for anything beyond a demo, keep it in Key Vault and use a Key Vault reference)
 az webapp config appsettings set -g rg-rahatcare-demo -n rahatcare-demo --settings \
   WEBSITES_PORT=8080 \
+  ASPNETCORE_ENVIRONMENT=Demo \
   Jwt__Key="$(openssl rand -base64 48)" \
   Demo__Enabled=true \
   Database__MigrateOnStartup=true \
@@ -212,6 +216,94 @@ Set `Database__Provider=PostgreSQL` and `ConnectionStrings__Default` (from the p
 - **The SQLite default in `appsettings.json` is never used for PostgreSQL**: with `Database__Provider=PostgreSQL` the app
   refuses to start unless `ConnectionStrings__Default` is a real PostgreSQL connection string (it names a `Host=`).
 
+## Production safety (CR-044)
+
+**Environments.** `Development` and `Testing` (a laptop, Codespaces, the automated tests) are not checked. Every other
+environment is treated as a hosted site:
+- `Demo` (`scripts/demo.sh`, the Azure demo): demo mode allowed, demo data only.
+- `Production` (the image default, and any other name such as `Staging`): real users.
+
+**The app refuses to start** (and the log lists every reason) when, outside Development/Testing:
+- `Demo__Enabled=true` and the environment is not `Demo` — demo accounts with a published password must never exist
+  next to real data;
+- `Jwt__Key` is shorter than 32 characters, is a placeholder (contains e.g. `dev-only`, `change-me`, `example`) or is too
+  simple — generate one with `openssl rand -base64 48`;
+- a `Cors__Origins__*` entry is `*`, `http://…`, localhost or not a bare origin;
+- `Demo__Enabled=true` with `Database__Provider=PostgreSQL` (in any hosted environment, Demo included): PostgreSQL is the
+  production database and never gets demo accounts. A hosted demo uses SQLite;
+- the database holds the accounts the demo seed creates (`elder@rahatcare.demo` and the others) and the environment is
+  not `Demo`. Outside Development, Testing and Demo, sign-up refuses every `@rahatcare.demo` address ("That email
+  address is not allowed."), so visitors can't create look-alike accounts; the check looks only for the seeded accounts.
+
+**No demo data in Production.** Demo users are only created in Development, Testing and Demo. **A database that has
+ever held demo data must never be reused for Production** — not even after deleting the demo accounts: always start
+Production on a fresh, empty database. The app refuses to start in Production on a database with demo accounts, and
+`--create-admin` refuses it too. A real database starts
+with no accounts at all (the service catalogue and care plan come from the migrations); the first admin is created as
+below, and staff/caregiver accounts from there.
+
+### First admin account
+
+There is **no web page or API call that creates an admin**. Run the image once with the `--create-admin` command, with
+the same database settings as the website (PostgreSQL connection string, migrations already applied) and the account
+details in **environment variables** (never on the command line, which ends up in shell history):
+
+```bash
+read -r -p "Admin email: " FA_EMAIL; read -r -s -p "Admin password: " FA_PASSWORD; echo
+docker run --rm \
+  -e Database__Provider=PostgreSQL -e ConnectionStrings__Default="$DATABASE_URL" \
+  -e FirstAdmin__Email="$FA_EMAIL" -e FirstAdmin__Password="$FA_PASSWORD" \
+  -e FirstAdmin__FullName="Sumit" \
+  rahatcare --create-admin
+unset FA_EMAIL FA_PASSWORD
+```
+
+(Without Docker: `FirstAdmin__Email=… FirstAdmin__Password=… dotnet ElderCare.Api.dll --create-admin`.)
+- It creates the account, prints one line and exits (code 0); the website is not started. It never prints or logs the
+  password. Exit code 1 with a plain message means nothing was changed.
+- **Refuses if an admin already exists**, so it can't be used later to slip in a second admin. To add another admin on
+  purpose, set `FirstAdmin__AllowAdditional=true` for that one run. It also refuses an email that already has an
+  account, demo (`@rahatcare.demo`) addresses, and any database that holds demo accounts (use a fresh database).
+  The check and the insert are one serializable transaction, so runs started at the same moment create exactly one admin
+  (on PostgreSQL the others retry and then refuse; EF Core's error logging for those retried attempts is switched off
+  for this command, so its output is only its own result line).
+- **Password rule:** at least 14 characters (at most 72 bytes), at least three of lower-case / capitals / numbers /
+  symbols, not containing the email name, "rahatcare" or "password". A password manager's generated password is ideal.
+- The database must be reachable from where you run it (e.g. allow your IP on the Azure PostgreSQL firewall for the
+  run, then remove the rule). Remove the variables afterwards and log in on the website.
+
+### Security headers
+
+Every response (pages, API, files, errors) carries:
+
+| Header | Value | Why |
+|---|---|---|
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` | Only our own scripts and styles run (no inline scripts: the early display-preference script is `/display-prefs.js`); arrival-photo previews use `blob:` URLs. |
+| `Strict-Transport-Security` | `max-age=31536000` | Hosted environments only (not Development/Testing, not localhost). Subdomains are not included; add `includeSubDomains`/preload only once the whole domain is HTTPS-only (needs Sumit's decision). |
+| `X-Content-Type-Options` | `nosniff` | |
+| `X-Frame-Options` | `DENY` | With `frame-ancestors 'none'`: the app can't be put inside another site's frame. |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | Other sites (e.g. WhatsApp links) see only our domain, never the page address. |
+| `Permissions-Policy` | `geolocation=(self), camera=(self), microphone=(), …` | Location for the caregiver's arrival check-in and the camera for the arrival selfie; everything else off. |
+
+Swagger UI (Development only) is served without the CSP, because it needs inline scripts. If a future change adds a
+third-party script, font or analytics, the CSP must be extended in `Services/SecurityHeaders.cs` (a separate CR).
+
+### Errors and logs
+
+- An unexpected error returns a plain-language message and a **reference** (the request id) — JSON for API calls,
+  a small page for page loads — never the exception text or a stack trace. Every API error (`application/problem+json`)
+  also has `requestId`. The log line `Request <id> failed with <error type>` next to ASP.NET Core's error entry lets
+  support find it.
+- Logs hold no personal data: SQL statements are not logged (`Microsoft.EntityFrameworkCore.Database.Command` at
+  `Warning`, and never with parameter values), request logs are off (`Microsoft.AspNetCore` at `Warning`), and the
+  app's own log lines contain counts, types and ids only.
+
+### Behind Azure's front end
+
+Configure the trusted proxy as in "Client IP behind a proxy (CR-012)". Until it is set, the app logs a startup warning,
+all visitors share one login limit, and the app sees plain HTTP (HSTS is still sent; cookies are always `Secure`
+outside Development). Keep App Service's **HTTPS only** on; the app does not redirect HTTP itself.
+
 ## Migrations
 
 - **Demo:** `Database__MigrateOnStartup=true` applies pending migrations when the container starts. Acceptable because
@@ -228,7 +320,9 @@ Set `Database__Provider=PostgreSQL` and `ConnectionStrings__Default` (from the p
 
 ## Checklist before sharing the link
 - [ ] Sumit approved this deployment.
-- [ ] `Demo__Enabled=true` and the "Demo version" banner shows; no real personal data loaded.
+- [ ] Demo: `ASPNETCORE_ENVIRONMENT=Demo`, `Demo__Enabled=true` and the "Demo version" banner shows; no real personal data loaded.
+- [ ] Production: `ASPNETCORE_ENVIRONMENT=Production`, `Demo__Enabled` not set; first admin created with `--create-admin`
+      and the `FirstAdmin__*` variables removed; trusted proxy set (no startup warning about it).
 - [ ] `Jwt__Key` is random and not reused anywhere else.
 - [ ] HTTPS only; `/api/health` returns `{"status":"ok"}`.
 - [ ] `Demo__AdminPassword` is a strong password known only to the demo team (or not set, if no admin is needed).

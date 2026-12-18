@@ -9,10 +9,25 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
-var builder = WebApplication.CreateBuilder(args);
+// CR-044: `--create-admin` creates the first admin account from environment variables and exits (see FirstAdminSetup).
+var createAdmin = args.Contains(FirstAdminSetup.CommandFlag);
+var builder = WebApplication.CreateBuilder(args.Where(a => a != FirstAdminSetup.CommandFlag).ToArray());
+if (createAdmin)
+{
+    // CR-044 review: runs at the same moment retry on a PostgreSQL serialization failure (DbRetry); EF Core would log each
+    // retried attempt as an error, which looks like a failure. The command prints its own result, and a real failure
+    // still ends it with an exception and exit code ≠ 0.
+    builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Critical);
+    builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Transaction", LogLevel.Critical);
+    builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Update", LogLevel.Critical);
+}
+
+// CR-044: a hosted instance (Production, Demo, …) refuses unsafe settings: demo mode outside Demo, a placeholder Jwt:Key,
+// unsafe CORS origins. Development and Testing are not checked.
+ProductionSafety.EnsureSafe(builder.Environment, builder.Configuration);
 
 var jwt = builder.Configuration.GetSection("Jwt").Get<JwtOptions>() ?? new JwtOptions();
-if (string.IsNullOrWhiteSpace(jwt.Key) || jwt.Key.Length < 32)
+if (!createAdmin && (string.IsNullOrWhiteSpace(jwt.Key) || jwt.Key.Length < 32))
     throw new InvalidOperationException("Jwt:Key must be configured with at least 32 characters (use user-secrets or an environment variable).");
 builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton(TimeProvider.System);
@@ -82,7 +97,8 @@ builder.Services.AddControllers(o => o.ModelBinderProviders.Insert(0, new Strict
     .AddJsonOptions(o =>
     // CR-001: enums must be sent as names ("Elder"), never as numbers (e.g. 99), so undefined values are rejected.
     o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
-builder.Services.AddProblemDetails();
+// CR-044: every ProblemDetails response carries a request id that support can look up in the logs.
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ErrorResponses.AddRequestId);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
@@ -112,8 +128,13 @@ builder.Services.AddRateLimiter(o =>
         detail: "Too many attempts, please wait a minute and try again").ExecuteAsync(ctx.HttpContext));
 });
 
-var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"];
-builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+// CR-044: the app and its API share one origin (the API serves the React build; Vite's dev server proxies /api), so no
+// cross-origin access is allowed by default. Only origins listed in Cors:Origins (https only outside Development/Testing,
+// checked by ProductionSafety) may call the API from another site.
+var corsOrigins = (builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [])
+    .Where(o => !string.IsNullOrWhiteSpace(o)).Select(o => o.Trim().TrimEnd('/')).ToArray();
+if (corsOrigins.Length > 0)
+    builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
 // CR-012: forwarded headers from trusted proxies only (validated at startup; null = none trusted).
 var forwardedHeaderWarnings = new List<string>();
@@ -121,8 +142,14 @@ var forwardedHeaders = ForwardedHeadersSetup.FromConfig(builder.Configuration, f
 
 var app = builder.Build();
 
+// CR-044: security headers (CSP, HSTS on hosted sites, nosniff, framing, referrer, permissions) on every response.
+app.UseSecurityHeaders(app.Environment);
+
 // CR-012: first in the pipeline, so the real client IP / scheme is used by rate limiting, auth and cookie decisions.
 foreach (var w in forwardedHeaderWarnings) app.Logger.LogWarning("{Warning}", w);
+if (forwardedHeaders is null && !ProductionSafety.IsLocal(app.Environment) && !createAdmin)
+    app.Logger.LogWarning("No proxy is trusted (ForwardedHeaders:KnownProxies / KnownNetworks are empty): behind Azure's front end " +
+                          "all visitors share one login limit and the app sees plain HTTP. See docs/DEPLOY.md, 'Client IP behind a proxy'.");
 // CR-012 review: temporary, opt-in diagnostic (Diagnostics:LogConnectionPeer, off by default) to find the proxy's address
 // when setting up KnownProxies / KnownNetworks. Logs only the TCP peer address (before forwarded headers are applied)
 // and whether an X-Forwarded-For header was present — never the header's value. Turn it off again after use.
@@ -145,11 +172,21 @@ using (var scope = app.Services.CreateScope())
     // CR-010: schema via EF Core migrations (auto-apply only where configured; see README).
     DatabaseStartup.Prepare(db, app.Configuration.GetValue("Database:MigrateOnStartup", false),
         scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DatabaseStartup"));
+    if (createAdmin)
+    {
+        // CR-044: create the first admin and exit; the website is not started and no demo data is added.
+        var result = await FirstAdminSetup.RunAsync(db, Environment.GetEnvironmentVariable);
+        (result.Created ? Console.Out : Console.Error).WriteLine(result.Message);
+        return result.Created ? 0 : 1;
+    }
+    // CR-044 review: outside Demo/Development/Testing, refuse a database that holds demo accounts (published password).
+    ProductionSafety.EnsureSafe(app.Environment, app.Configuration, db);
     // CR-038: old phone numbers / free-text emergency contacts to the new form (idempotent; unclear values are left as they are).
     PhoneDataUpgrade.Run(db, scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("PhoneDataUpgrade"));
     // CR-020: demo mode seeds demo data (and lets the frontend show demo-login buttons). Off by default.
     // The service catalogue comes from the LaunchCatalogue migration; only demo users depend on demo mode.
-    if (app.Configuration.GetValue("Demo:Enabled", false))
+    // CR-044: never outside Development, Testing and Demo (ProductionSafety already refuses to start in that case).
+    if (app.Configuration.GetValue("Demo:Enabled", false) && ProductionSafety.DemoModeAllowed(app.Environment))
         SeedData.Seed(db, app.Configuration["Demo:AdminPassword"],
             scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("SeedData"));
 }
@@ -161,8 +198,9 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI(c => c.UseRequestInterceptor(
         $"(req) => {{ req.headers['{AuthSessionService.CsrfHeader}'] = '{AuthSessionService.CsrfHeaderValue}'; return req; }}"));
 }
-app.UseExceptionHandler();
-app.UseCors();
+// CR-044: a plain-language error with a reference, never exception details (Development keeps the developer error page).
+app.UseExceptionHandler(new ExceptionHandlerOptions { ExceptionHandler = ErrorResponses.Handle });
+if (corsOrigins.Length > 0) app.UseCors();
 app.UseRateLimiter();
 // CR-009 CSRF defence (with SameSite=Strict): a state-changing /api request authenticated by our cookies must
 // carry the custom header, which a cross-site form cannot send and cross-site scripts cannot send without CORS.
@@ -197,6 +235,7 @@ if (File.Exists(Path.Combine(app.Environment.WebRootPath ?? Path.Combine(app.Env
     app.MapFallbackToFile("{*path:regex(^(?!api(/|$)).*$):nonfile}", "index.html");
 
 app.Run();
+return 0;
 
 public partial class Program;
 

@@ -33,9 +33,15 @@ public class ApiFactory : WebApplicationFactory<Program>
     /// <summary>CR-022: the app's clock (null = the real clock). Tests that depend on the calendar month pin it.</summary>
     protected virtual TimeProvider? Clock => null;
 
+    /// <summary>CR-044: the hosting environment (Production / Demo tests override it).</summary>
+    protected virtual string EnvironmentName => "Testing";
+
+    /// <summary>CR-044: Jwt:Key. Hosted environments refuse placeholder keys such as the default below.</summary>
+    protected virtual string JwtKey => "test-only-jwt-key-0123456789abcdef-0123456789";
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Testing");
+        builder.UseEnvironment(EnvironmentName);
         // CR-043: SQLite file by default; a fresh PostgreSQL database when ELDERCARE_TEST_DB=postgres.
         if (TestDb.IsPostgres)
         {
@@ -44,7 +50,7 @@ public class ApiFactory : WebApplicationFactory<Program>
             builder.UseSetting("ConnectionStrings:Default", _pgConnection);
         }
         else builder.UseSetting("ConnectionStrings:Default", $"Data Source={_dbPath};Pooling=False");
-        builder.UseSetting("Jwt:Key", "test-only-jwt-key-0123456789abcdef-0123456789");
+        builder.UseSetting("Jwt:Key", JwtKey);
         builder.UseSetting("Demo:Enabled", DemoEnabled ? "true" : "false");
         if (DemoAdminPassword is not null) builder.UseSetting("Demo:AdminPassword", DemoAdminPassword);
         builder.UseSetting("Database:MigrateOnStartup", "true"); // CR-010

@@ -1,6 +1,6 @@
 # CR-020: one deployable for the shareable demo. The API serves the built React app from wwwroot (single origin).
 #   docker build -t rahatcare .
-#   docker run --rm -p 8080:8080 -e Jwt__Key="$(openssl rand -base64 48)" -e Demo__Enabled=true \
+#   docker run --rm -p 8080:8080 -e ASPNETCORE_ENVIRONMENT=Demo -e Jwt__Key="$(openssl rand -base64 48)" -e Demo__Enabled=true \
 #     -e Database__MigrateOnStartup=true -v rahatcare-data:/data rahatcare
 #   (add -e Demo__AdminPassword=<strong password> if you need the demo admin account; see docs/DEPLOY.md)
 # Secrets come only from environment variables; nothing secret is baked into the image.
@@ -38,7 +38,9 @@ ENV ASPNETCORE_ENVIRONMENT=Production \
     ConnectionStrings__Default="Data Source=/data/rahatcare.db" \
     Database__MigrateOnStartup=false \
     Demo__Enabled=false
-# Jwt__Key is required at runtime (the app refuses to start without a 32+ character key).
+# Jwt__Key is required at runtime (the app refuses to start without a 32+ character random key).
+# CR-044: Production refuses Demo__Enabled=true; a hosted demo sets ASPNETCORE_ENVIRONMENT=Demo.
+# First admin of a real deployment: docker run --rm -e FirstAdmin__Email=… -e FirstAdmin__Password=… <db settings> rahatcare --create-admin
 
 # SQLite lives on a mounted volume so data survives container restarts / redeploys.
 VOLUME ["/data"]

@@ -37,6 +37,9 @@ public class AuthController(AppDbContext db, AuthSessionService sessions) : ApiC
         if (!PhoneRules.TryNormalize(req.Phone, country, out var phone))
             return Problem(detail: PhoneRules.MessageFor(country), statusCode: 400);
         var email = req.Email.Trim().ToLowerInvariant();
+        // CR-044 review: demo-domain addresses belong to demo mode only (a real site never has them).
+        if (SeedData.IsDemoEmail(email) && !ProductionSafety.DemoModeAllowed(HttpContext.RequestServices.GetRequiredService<IHostEnvironment>()))
+            return Problem(detail: "That email address is not allowed.", statusCode: 400);
         if (await db.Users.AnyAsync(u => u.Email == email))
             return Problem(detail: "An account with this email already exists", statusCode: 409);
 

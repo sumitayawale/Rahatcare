@@ -73,8 +73,9 @@ fi
 umask 077
 printf '%s\n' "$ADMIN_PASSWORD" > "$PASSWORD_FILE"
 
-# All demo settings explicitly (Production mode reads no appsettings.Development.json).
-export ASPNETCORE_ENVIRONMENT=Production
+# All demo settings explicitly. CR-044: the "Demo" environment behaves like Production (reads no
+# appsettings.Development.json, same security checks) but allows demo mode; Production refuses it.
+export ASPNETCORE_ENVIRONMENT=Demo
 export ASPNETCORE_URLS="http://0.0.0.0:$PORT"
 export ConnectionStrings__Default="Data Source=$DB"
 export Database__MigrateOnStartup=true

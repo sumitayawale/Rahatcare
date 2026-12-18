@@ -7,14 +7,8 @@
     <meta name="description" content="RahatCare — verified caregivers for bathing, nursing, physiotherapy and everyday help at home, in India and the UAE. Care plans for families abroad." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>RahatCare — Elder Care at Home</title>
-    <script>
-      // CR-034: apply the saved text size / high contrast before the first paint (display preferences only).
-      // With no saved choice, the last role's default is used (elders start at A+); see src/prefs.jsx.
-      try { var p = JSON.parse(localStorage.getItem('rahatcare.displayPrefs') || '{}');
-        var t = [0, 1, 2, 3, 4].indexOf(p.textSize) >= 0 ? p.textSize : ([1, 2].indexOf(p.roleDefault) >= 0 ? p.roleDefault : 1);
-        document.documentElement.dataset.textSize = String(t);
-        if (p.highContrast === true) document.documentElement.classList.add('hc'); } catch (e) {}
-    </script>
+    <!-- CR-034: saved text size / high contrast before the first paint. CR-044: a file, not inline, for the CSP. -->
+    <script src="/display-prefs.js"></script>
   </head>
   <body>
     <div id="root"></div>

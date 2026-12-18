@@ -57,15 +57,18 @@ public class SafetyController(CheckInService checkIns, CallbackService callbacks
 
     /// <summary>
     /// The Medical ID of a booking's elder: for the elder, their family, admins, and the assigned caregiver only while the
-    /// booking is Accepted / InProgress (same rule as the CR-002 contact details). Anyone else gets 403.
+    /// booking is Accepted / InProgress (CR-002) AND only on the visit day, without the doctor's phone or insurance (CR-050).
+    /// Anyone else gets 403.
     /// </summary>
     [HttpGet("bookings/{id:int}/medical-id"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public Task<IActionResult> BookingMedicalId(int id) =>
-        Run(async () =>
+        Run<object>(async () =>
         {
             var b = await bookings.GetAsync(id);
             if (!Mapping.CanSeeElderContact(b, CurrentUserId, CurrentRole))
                 throw new BookingException("You can see the Medical ID only while you are assigned to this visit", 403);
+            // CR-050: the caregiver gets a reduced view, on the visit day only.
+            if (CurrentRole == UserRole.Caregiver) return await medical.GetForCaregiverAsync(b);
             return await medical.GetAsync(b.ElderId);
         });
 }

@@ -8,7 +8,7 @@ namespace ElderCare.Api.Services;
 /// <summary>
 /// CR-029: Medical ID — sensitive health data. Never logged, never put in URLs (only ids are).
 /// Who can see it: the elder, their managing family member, admins, and the caregiver assigned to an Accepted or
-/// InProgress booking (the CR-002 contact-details rule). Never in open-job views. Only the elder or their managing
+/// InProgress booking, on the visit day only and without the doctor's phone or insurance (CR-050). Never in open-job views. Only the elder or their managing
 /// family member can edit it. Access checks are done by the callers (controllers) with the ids from the JWT.
 /// </summary>
 public class MedicalIdService(AppDbContext db, TimeProvider clock)
@@ -23,6 +23,22 @@ public class MedicalIdService(AppDbContext db, TimeProvider clock)
     public async Task<MedicalIdDto> GetAsync(int elderId) =>
         ((await db.MedicalInfos.AsNoTracking().FirstOrDefaultAsync(m => m.ElderId == elderId))?.ToDto() ?? Empty)
             with { Schedule = (await SchedulesAsync([elderId])).GetValueOrDefault(elderId, []) };
+
+    /// <summary>
+    /// CR-050: the caregiver's view: only on the visit day (the booking's local calendar day, CR-024), and never the doctor's
+    /// phone or the insurance details. Amendment: a visit already InProgress stays open past local midnight. Callers have already checked that the caregiver is assigned and the booking is active.
+    /// </summary>
+    public static bool CaregiverVisitOpen(Booking b, DateTime nowUtc) =>
+        b.Status == BookingStatus.InProgress
+        || CareCalendar.LocalDateKey(b.Country, b.ScheduledAt) == CareCalendar.LocalDateKey(b.Country, nowUtc);
+
+    public async Task<CaregiverMedicalIdDto> GetForCaregiverAsync(Booking b)
+    {
+        if (!CaregiverVisitOpen(b, clock.GetUtcNow().UtcDateTime))
+            throw new BookingException("You can see the Medical ID only on the day of your visit", 403);
+        var m = await GetAsync(b.ElderId);
+        return new(m.BloodGroup, m.Allergies, m.Conditions, m.Medicines, m.DoctorName, m.Notes, m.UpdatedAt, m.Schedule);
+    }
 
     public async Task<Dictionary<int, MedicalIdDto>> GetManyAsync(IEnumerable<int> elderIds)
     {

@@ -204,14 +204,21 @@ public class MultiTabRefreshApiTests(ApiFactory factory) : IClassFixture<ApiFact
         var refresh = login.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith(AuthSessionService.RefreshCookie + "="));
         refresh = refresh[..refresh.IndexOf(';')];
 
-        async Task<HttpStatusCode> Tab()
+        async Task<(int Index, HttpStatusCode Status, string Body)> Tab(int index)
         {
             var req = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh");
             req.Headers.Add("Cookie", refresh);
             req.Headers.Add(AuthSessionService.CsrfHeader, AuthSessionService.CsrfHeaderValue);
-            return (await factory.Browser(handleCookies: false).SendAsync(req)).StatusCode;
+            var res = await factory.Browser(handleCookies: false).SendAsync(req);
+            return (index, res.StatusCode, await res.Content.ReadAsStringAsync());
         }
-        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(Tab)));
-        Assert.All(results, r => Assert.Equal(HttpStatusCode.OK, r));
+        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(i => Task.Run(() => Tab(i))));
+        // CR-036: if any tab fails, say which, with its status and body (an intermittent failure must be diagnosable).
+        Assert.True(results.All(r => r.Status == HttpStatusCode.OK), DescribeAll(results));
     }
+
+    /// <summary>Every request's index, status and body, for a failure message.</summary>
+    internal static string DescribeAll(IEnumerable<(int Index, HttpStatusCode Status, string Body)> results) =>
+        "Concurrent refresh results:" + string.Concat(results.Select(r =>
+            $"\n  request {r.Index}: {(int)r.Status} {r.Status} — {(r.Body.Length > 2000 ? r.Body[..2000] + "…" : r.Body)}"));
 }

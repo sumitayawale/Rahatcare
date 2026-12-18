@@ -360,4 +360,4 @@ Approved by Sumit on 18 Dec 2026 ("Approve all six"), as proposed in `docs/GO_LI
 ### CR-051 — Honest consent wording and a stale comment
 - Status: **Approved by Sumit on 18 Dec 2026** → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: XS
 - Scope: reword the emergency-contact and family consent sentences so they do not promise automatic messages the app does not send yet (new consent version `v2-2026-12`; old records keep their version); fix the comment in `CareTrackingController.cs` that says the caregiver can see the arrival selfie.
-- **CR-050/051 result (18 Dec):** reviewer APPROVE; 405/405 tests ×3; no schema change. Open recommendation (needs Sumit's decision): a visit that is still In Progress at local midnight (overnight care) currently loses the Medical ID at 00:00; proposal = keep access while the visit is In Progress.
+- **CR-050/051 result (18 Dec):** reviewer APPROVE; 405/405 tests ×3; no schema change. Amendment **approved by Sumit on 18 Dec 2026**: a visit still In Progress at local midnight (overnight care) keeps the caregiver's Medical ID access (reduced view) until it is completed; Accepted-not-started stays visit-day only.

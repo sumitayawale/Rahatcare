@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth, homeFor } from '../auth'
 import Alert from '../components/Alert'
 import Icon from '../components/Icon'
+import CareIllustration from '../components/Illustration'
+import { usePageMeta } from './public/usePublic'
 
 // CR-018: demo users in Pune (India) and Dubai (UAE). No one-tap admin: the demo admin's password is a server secret.
 const DEMO = [
@@ -37,6 +39,7 @@ export default function Login() {
   const [form, setForm] = useState({ email: '', password: '' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  usePageMeta('RahatCare — Log in', 'Log in to RahatCare to book help, see your visits and stay in touch with your family.')
 
   const submit = async e => {
     e.preventDefault()
@@ -47,7 +50,8 @@ export default function Login() {
   }
 
   return (
-    <div className="auth-wrap">
+    <div className="pub-auth pub-auth-split">
+     <div className="auth-wrap">
       <div className="card">
         <h1>Welcome back</h1>
         <p className="muted">Log in to book help, see your visits and stay in touch with your family.</p>
@@ -71,6 +75,8 @@ export default function Login() {
           </div>
         </section>
       )}
+     </div>
+     <div className="pub-auth-art" aria-hidden="true"><CareIllustration /></div>
     </div>
   )
 }

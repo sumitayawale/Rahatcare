@@ -290,6 +290,15 @@ Sumit reviewed the phase 1 before/after page and asked for changes in these area
 - Why: Missed check-ins, missed medicines, SOS and "caregiver arrived" only show inside the app, so someone must watch the dashboard. Sumit asked for a plan for SMS / WhatsApp alerts.
 - Scope: `docs/NOTIFICATIONS_PLAN.md` — what to send to whom, channels, providers and indicative costs for India and the UAE, rules and consent, privacy (no health details in messages), architecture, rollout and decisions needed from Sumit. Nothing is built until Sumit approves a follow-up CR.
 
+### CR-039 — Front pages redesign: three premium public pages, smaller type
+- Status: **Approved by Sumit on 17 Dec 2026** ("make 3 pages of the 1st intro page … premium looks for front pages … fonts also very big … use your best design") → Reviewer APPROVE → Pull request opened · Risk: Low (frontend only; public pages) · Effort: M
+- Why: After watching the latest demo video, Sumit found the single long intro page "weird": a boxed hero with very large fonts, an illustration cut off at 1280×720, and everything on one page.
+- Scope (frontend only; no backend/API changes; no new dependencies; only true claims — no testimonials, ratings, counts, certifications or stock photos):
+  1. **Three public pages:** Home (`/`), Services and prices (`/services`), For families abroad (`/families`), with a premium public header (Home · Services · For families · Log in · Sign up · Text size; phone menu) and footer.
+  2. **Premium look:** editorial, airy layout; refined hero that fits above the fold at 1280×720 and 1440×900; richer inline-SVG illustrations; gold hairlines, soft shadows; subtle motion that respects reduced-motion.
+  3. **Smaller, better-proportioned type on the public pages** (headline ≈ 44px, section titles ≈ 30px, body ≈ 17px on computers), still accessible (text-size control, AA contrast).
+  4. Log in and Sign up pages share the premium public frame.
+
 ### CR-040 — Concurrent login renewals can fail with "database is locked" and log users out
 - Status: **Approved by Sumit on 18 Dec 2026** (fixes A, B and D) → Reviewer APPROVE → Pull request opened · Risk: Low · Effort: S
 - Finding (CR-036): when several browser tabs renew the login at the same moment, one request can get HTTP 500 (`SQLite Error 5: database is locked`, while saving the new refresh token) and the frontend then logs the user out. Measured: 1 in 200 on a quiet machine; 9% under load; 4.7% with production-like settings; 0 of 600 with WAL.
@@ -297,3 +306,7 @@ Sumit reviewed the phase 1 before/after page and asked for changes in these area
 - Approved fix: **(A)** SQLite WAL mode at startup (one-time `PRAGMA journal_mode=WAL`) plus an explicit busy timeout; **(B)** the frontend retries a failed renewal once and logs the user out only on a real 401 (not on a server error or network error); **(D)** rotation and new-token insert in one transaction (or retry the insert) so a failed insert never leaves the old token rotated — with a test that forces the insert to fail and checks the old token can still be renewed. (C, avoiding `RETURNING`, only if A and D are not enough.)
 - WAL notes: fine on the local `/data` volume and Codespaces; **unsafe on network file systems** (Azure Files / App Service `/home` — `docs/DEPLOY.md` must say so); backups must include or checkpoint the `-wal` file; several instances still need PostgreSQL.
 - **Result (18 Dec):** stress test 0 failures in 1,200 runs (was 55); reviewer re-ran 400 parallel renewals, 0 failures; 310/310 tests ×3. Minor open notes: DB errors before the retry loop return 500 instead of 503; other 4xx (408/429) on renewal log out; focus is not moved after "Try again"; worst-case request can hold ~45 s before 503.
+
+### CR-041 — Go-live plan for 1 January 2027 (document only)
+- Status: **Approved by Sumit on 18 Dec 2026** ("Plan for this date for go live") → Pull request opened · Risk: None (no code) · Effort: S
+- Scope: `docs/GO_LIVE_PLAN_1_JAN_2027.md` — honest feasibility, what "go live on 1 Jan" can mean, launch blockers, day-by-day plan, decisions needed from Sumit, go/no-go gates, fallback dates, risks and indicative costs. Nothing is built or deployed by this document; each item becomes its own change request that Sumit approves.

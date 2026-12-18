@@ -289,3 +289,7 @@ Sumit reviewed the phase 1 before/after page and asked for changes in these area
 - Status: **Approved by Sumit on 17 Dec 2026** → Reviewer findings applied → Pull request opened · Risk: None (no code) · Effort: S
 - Why: Missed check-ins, missed medicines, SOS and "caregiver arrived" only show inside the app, so someone must watch the dashboard. Sumit asked for a plan for SMS / WhatsApp alerts.
 - Scope: `docs/NOTIFICATIONS_PLAN.md` — what to send to whom, channels, providers and indicative costs for India and the UAE, rules and consent, privacy (no health details in messages), architecture, rollout and decisions needed from Sumit. Nothing is built until Sumit approves a follow-up CR.
+
+### CR-041 — Go-live plan for 1 January 2027 (document only)
+- Status: **Approved by Sumit on 18 Dec 2026** ("Plan for this date for go live") → Pull request opened · Risk: None (no code) · Effort: S
+- Scope: `docs/GO_LIVE_PLAN_1_JAN_2027.md` — honest feasibility, what "go live on 1 Jan" can mean, launch blockers, day-by-day plan, decisions needed from Sumit, go/no-go gates, fallback dates, risks and indicative costs. Nothing is built or deployed by this document; each item becomes its own change request that Sumit approves.

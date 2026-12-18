@@ -11,3 +11,10 @@ Prepared by the Project Manager agent for Sumit's lawyer. **Nothing here is revi
 
 Placeholders in `[SQUARE BRACKETS]` need Sumit's input (company legal name, address, grievance officer, contact details, service hours).
 Consent sentences already in the app are in `backend/ElderCare.Api/Services/ConsentTexts.cs` (version `v1-2026-12`); a reviewed v2 replaces them and the version id is stored with every consent record.
+
+## Statements the Reviewer must check against the code before publishing
+- What a caregiver can see about an elder (privacy policy "Who sees it": address, care needed, any health notes?).
+- Arrival photo visibility (family, admin, elder, not caregiver) and 30-day deletion.
+- Cookies: login cookies only, no analytics.
+- Caregiver share 75%; emergency numbers; SOS hours (CR-047).
+- Hosting region (CR-042 / CR-043).

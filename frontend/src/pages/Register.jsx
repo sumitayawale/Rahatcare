@@ -7,6 +7,7 @@ import Icon, { IconTile } from '../components/Icon'
 import { PasswordInput } from './Login'
 import PhoneField from '../components/PhoneField'
 import EmergencyContactFields, { EMPTY_CONTACT, contactBody } from '../components/EmergencyContactFields'
+import { usePageMeta } from './public/usePublic'
 
 const ROLES = [
   ['Elder', 'I need care', 'Book help at home for myself.', 'user', 'Nursing'],
@@ -27,6 +28,7 @@ export default function Register() {
   const [chosen, setChosen] = useState(['Caregiver', 'Family', 'Elder'].includes(params.get('role')))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  usePageMeta('RahatCare — Sign up', 'Create a RahatCare account: book care for yourself, arrange care for a parent, or join as a caregiver.')
   const set = key => e => setForm({ ...form, [key]: e.target.value })
   const toggleSkill = s => setForm({ ...form, skills: form.skills.includes(s) ? form.skills.filter(x => x !== s) : [...form.skills, s] })
   const isCaregiver = form.role === 'Caregiver'

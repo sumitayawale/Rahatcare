@@ -20,7 +20,7 @@ const NAV = {
   Admin: [['/admin', 'Operations', 'chart']],
 }
 
-function DisplayControls() {
+export function DisplayControls() {
   const { prefs, setPrefs } = usePrefs()
   return (
     <>
@@ -40,7 +40,7 @@ function DisplayControls() {
 }
 
 /** The menu behind the person/"Text size" button: name, text size, high contrast, log out. Esc or a click outside closes it. */
-function HeaderMenu() {
+export function HeaderMenu() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)

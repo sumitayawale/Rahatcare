@@ -4,14 +4,11 @@ import { useId } from 'react'
  * CR-034: a sunlit living room — an elder in an armchair with a cup of tea, a caregiver beside him with a gentle hand
  * on his shoulder, and a phone message from his daughter abroad. An illustration only: no real people, names or numbers.
  */
-export default function CareIllustration({ className = 'hero-art' }) {
-  const u = useId().replace(/:/g, '')
-  const g = name => `${name}-${u}`
-  const url = name => `url(#${g(name)})`
+
+/** The colours and gradients the living-room scene paints with. Render inside a <defs>; `g(name)` makes ids unique per SVG. */
+export function SceneDefs({ g }) {
   return (
-    <svg viewBox="0 0 560 460" className={className} role="img"
-      aria-label="Illustration: a caregiver beside an older man having tea in a sunny living room. A phone message from his daughter says: Dad is OK today.">
-      <defs>
+    <>
         <linearGradient id={g('room')} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fbf3e2" /><stop offset="1" stopColor="#f1e4c9" /></linearGradient>
         <linearGradient id={g('floor')} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#e6d3ad" /><stop offset="1" stopColor="#d9c195" /></linearGradient>
         <linearGradient id={g('sky')} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fffaf0" /><stop offset="1" stopColor="#f7dfa8" /></linearGradient>
@@ -20,11 +17,15 @@ export default function CareIllustration({ className = 'hero-art' }) {
         <linearGradient id={g('scrubs')} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#13807a" /><stop offset="1" stopColor="#0c5a54" /></linearGradient>
         <linearGradient id={g('gold')} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ecd49a" /><stop offset="1" stopColor="#c9a45c" /></linearGradient>
         <radialGradient id={g('glow')} cx=".5" cy=".5" r=".5"><stop offset="0" stopColor="#ffe7a8" /><stop offset="1" stopColor="#ffe7a8" stopOpacity="0" /></radialGradient>
-        <clipPath id={g('clip')}><rect width="560" height="460" rx="40" /></clipPath>
-        <filter id={g('shadow')} x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="8" stdDeviation="10" floodColor="#14262a" floodOpacity=".16" /></filter>
-      </defs>
-      <g clipPath={url('clip')}>
-        <rect width="560" height="460" fill={url('room')} />
+    </>
+  )
+}
+
+/** The living-room scene itself (560 × 460). Draw it inside a clipped group. */
+export function SceneBody({ g }) {
+  const url = name => `url(#${g(name)})`
+  return (
+    <>
         {/* wall trim + floor */}
         <rect y="318" width="560" height="142" fill={url('floor')} />
         <rect y="312" width="560" height="8" fill="#c9a45c" opacity=".45" />
@@ -85,6 +86,24 @@ export default function CareIllustration({ className = 'hero-art' }) {
         {/* plant */}
         <path d="M500 330h44l-6 60h-32Z" fill="#b8924c" />
         <path d="M522 330c-4-40-30-56-36-84 20 10 34 34 36 84ZM522 330c0-44 14-70 30-88 2 30-12 60-30 88ZM522 330c-14-26-38-30-52-44 22 0 44 14 52 44Z" fill="#2f7d57" />
+    </>
+  )
+}
+
+export default function CareIllustration({ className = 'hero-art' }) {
+  const u = useId().replace(/:/g, '')
+  const g = name => `${name}-${u}`
+  const url = name => `url(#${g(name)})`
+  return (
+    <svg viewBox="0 0 560 460" className={className} role="img"
+      aria-label="Illustration: a caregiver beside an older man having tea in a sunny living room. A phone message from his daughter says: Dad is OK today.">
+      <defs>
+        <SceneDefs g={g} />
+        <clipPath id={g('clip')}><rect width="560" height="460" rx="40" /></clipPath>
+        <filter id={g('shadow')} x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="8" stdDeviation="10" floodColor="#14262a" floodOpacity=".16" /></filter>
+      </defs>
+      <g clipPath={url('clip')}>
+        <SceneBody g={g} />
         {/* the family-abroad update */}
         <g filter={url('shadow')} transform="translate(340 34)">
           <rect width="196" height="84" rx="18" fill="#ffffff" />
